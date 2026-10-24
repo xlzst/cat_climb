@@ -42,11 +42,32 @@ namespace MyProject.UI
                 }
                 else
                 {
-                    // Adjust card and existing buttons slightly to fit Continue, Settings, and Home cleanly
+                    // Adjust card and existing elements to fit Title, Subtitle, Continue, Settings, and Home cleanly
                     RectTransform cardRt = card != null ? card.GetComponent<RectTransform>() : null;
-                    if (cardRt != null && cardRt.sizeDelta.y < 600f)
+                    if (cardRt != null && cardRt.sizeDelta.y < 620f)
                     {
                         cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, 620f);
+                    }
+
+                    if (titleText != null)
+                    {
+                        RectTransform titleRt = titleText.GetComponent<RectTransform>();
+                        if (titleRt != null)
+                        {
+                            titleRt.anchorMin = new Vector2(0.5f, 0.83f);
+                            titleRt.anchorMax = new Vector2(0.5f, 0.83f);
+                        }
+                    }
+
+                    Transform pauseSubTr = parentTransform.Find("PauseSub");
+                    if (pauseSubTr != null)
+                    {
+                        RectTransform subRt = pauseSubTr.GetComponent<RectTransform>();
+                        if (subRt != null)
+                        {
+                            subRt.anchorMin = new Vector2(0.5f, 0.72f);
+                            subRt.anchorMax = new Vector2(0.5f, 0.72f);
+                        }
                     }
 
                     if (continueButton != null)
@@ -54,8 +75,8 @@ namespace MyProject.UI
                         RectTransform contRt = continueButton.GetComponent<RectTransform>();
                         if (contRt != null)
                         {
-                            contRt.anchorMin = new Vector2(0.5f, 0.56f);
-                            contRt.anchorMax = new Vector2(0.5f, 0.56f);
+                            contRt.anchorMin = new Vector2(0.5f, 0.54f);
+                            contRt.anchorMax = new Vector2(0.5f, 0.54f);
                         }
                     }
 
@@ -64,16 +85,16 @@ namespace MyProject.UI
                         RectTransform homeRt = homeButton.GetComponent<RectTransform>();
                         if (homeRt != null)
                         {
-                            homeRt.anchorMin = new Vector2(0.5f, 0.18f);
-                            homeRt.anchorMax = new Vector2(0.5f, 0.18f);
+                            homeRt.anchorMin = new Vector2(0.5f, 0.16f);
+                            homeRt.anchorMax = new Vector2(0.5f, 0.16f);
                         }
                     }
 
                     GameObject btnGo = new GameObject("PauseSettingsButton", typeof(RectTransform), typeof(Image), typeof(Button), typeof(ButtonPressFeedback));
                     btnGo.transform.SetParent(parentTransform, false);
                     RectTransform rt = btnGo.GetComponent<RectTransform>();
-                    rt.anchorMin = new Vector2(0.5f, 0.37f);
-                    rt.anchorMax = new Vector2(0.5f, 0.37f);
+                    rt.anchorMin = new Vector2(0.5f, 0.35f);
+                    rt.anchorMax = new Vector2(0.5f, 0.35f);
                     rt.pivot = new Vector2(0.5f, 0.5f);
                     rt.sizeDelta = new Vector2(460f, 82f);
 

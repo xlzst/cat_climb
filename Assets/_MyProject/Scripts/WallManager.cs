@@ -3,6 +3,86 @@ using UnityEngine;
 
 namespace MyProject
 {
+    /// <summary>
+    /// Shared wall-lane and passable-gap geometry used by WallManager and PlatformManager
+    /// to guarantee that at every height at least one path remains passable and all gaps
+    /// (left/right/top/bottom and platform-to-wall) are either flush (0) or wide enough for the cat.
+    /// </summary>
+    public static class WallLanes
+    {
+        public const float LeftWallX = -2.6125f;
+        public const float RightWallX = 2.6125f;
+        public const float TouchEpsilon = 0.02f;
+
+        // Runtime-tunable (pushed from WallManager's serialized fields in Awake)
+        public static float LaneWidth = 1.0f;         // Wall climbing lane width
+        public static float MinLaneStagger = 1.6f;    // Vertical stagger required between opposite-wall blockers
+        public static float MinPassableGap = 1.0f;    // Minimum passable gap (horizontal, vertical, or wall)
+        public static float MinOpeningWidth = 1.8f;   // Option B: minimum horizontal opening between opposing blockers
+        public static float StepMinBelow = 0.6f;      // Option B: stepping-stone top min distance below blockade bottom
+        public static float StepMaxBelow = 2.2f;      // Option B: stepping-stone top max distance below blockade bottom
+
+        public static bool IntrudesLeftLane(Rect r) => r.xMin < LeftWallX + LaneWidth;
+        public static bool IntrudesRightLane(Rect r) => r.xMax > RightWallX - LaneWidth;
+
+        /// <summary>
+        /// True if two vertical bands are closer than MinLaneStagger (edge-to-edge).
+        /// </summary>
+        public static bool BandsConflict(float aMin, float aMax, float bMin, float bMax)
+        {
+            return aMin < bMax + MinLaneStagger && bMin < aMax + MinLaneStagger;
+        }
+
+        /// <summary>
+        /// True if a gap between a platform and a wall is either flush (touching within TouchEpsilon)
+        /// or at least MinPassableGap wide. Rejects penetrating (< -TouchEpsilon) or narrow gaps.
+        /// </summary>
+        public static bool IsWallGapValid(float gap)
+        {
+            if (gap < -TouchEpsilon) return false;
+            if (gap <= TouchEpsilon) return true; // Completely flush against wall
+            return gap >= MinPassableGap;
+        }
+
+        /// <summary>
+        /// True if two platform rects (already expanded by any vertical movement range)
+        /// are separated by at least MinPassableGap in all directions (side-to-side, top-to-bottom, and diagonal).
+        /// </summary>
+        public static bool ArePlatformRectsSeparatedEnough(Rect r1, Rect r2)
+        {
+            // Horizontal separation between the two rects (0 if overlapping in X)
+            float dx = 0f;
+            if (r1.xMin > r2.xMax) dx = r1.xMin - r2.xMax;
+            else if (r2.xMin > r1.xMax) dx = r2.xMin - r1.xMax;
+
+            // Vertical separation between the two rects (0 if overlapping in Y)
+            float dy = 0f;
+            if (r1.yMin > r2.yMax) dy = r1.yMin - r2.yMax;
+            else if (r2.yMin > r1.yMax) dy = r2.yMin - r1.yMax;
+
+            // 1. Direct overlap
+            if (dx <= 0f && dy <= 0f)
+            {
+                return false;
+            }
+
+            // 2. Vertically overlapping/aligned -> side-to-side gap must be >= MinPassableGap
+            if (dy == 0f)
+            {
+                return dx >= MinPassableGap;
+            }
+
+            // 3. Horizontally overlapping/aligned -> top-to-bottom gap must be >= MinPassableGap
+            if (dx == 0f)
+            {
+                return dy >= MinPassableGap;
+            }
+
+            // 4. Diagonal corner-to-corner clearance -> Euclidean distance between nearest corners must be >= MinPassableGap
+            return (dx * dx + dy * dy) >= (MinPassableGap * MinPassableGap);
+        }
+    }
+
     public class WallManager : MonoBehaviour
     {
         [Header("Recycle Settings")]
@@ -16,8 +96,28 @@ namespace MyProject
         [Tooltip("The triangle sprite to represent spikes. Assigned programmatically by the scene builder.")]
         public Sprite spikeSprite;
 
-        [Tooltip("Vertical distance threshold within which opposite wall spikes are considered at the same Y position.")]
-        [SerializeField] private float sameYSpikeThreshold = 2.2f;
+        [Header("Wall Lane & Clearance Rules")]
+        [Tooltip("Width of each wall's climbing lane in world units.")]
+        [SerializeField] private float laneWidth = 1.0f;
+
+        [Tooltip("Minimum vertical stagger (edge-to-edge) required between blockers on opposite walls.")]
+        [SerializeField] private float minLaneStagger = 1.6f;
+
+        [Tooltip("Minimum passable gap between platforms or between a platform and a wall (when not flush).")]
+        [SerializeField] private float minPassableGap = 1.0f;
+
+        [Tooltip("Minimum central opening width required when opposite walls are blocked with a stepping-stone platform below.")]
+        [SerializeField] private float minOpeningWidth = 1.8f;
+
+        [Tooltip("Minimum distance below a dual-wall blockade for a stepping-stone platform's top surface.")]
+        [SerializeField] private float stepMinBelow = 0.6f;
+
+        [Tooltip("Maximum distance below a dual-wall blockade for a stepping-stone platform's top surface.")]
+        [SerializeField] private float stepMaxBelow = 2.2f;
+
+        private const float SpikeHalfHeight = 0.32f;
+        private const float LeftSpikeInnerEdgeX = -2.1125f;
+        private const float RightSpikeInnerEdgeX = 2.1125f;
 
         private List<Transform> leftWallSegments = new List<Transform>();
         private List<Transform> rightWallSegments = new List<Transform>();
@@ -30,6 +130,21 @@ namespace MyProject
         private float spikeSuppressionY = float.NegativeInfinity;
 
         public static WallManager Instance { get; private set; }
+
+        public void SyncWallLanes()
+        {
+            WallLanes.LaneWidth = Mathf.Max(0.5f, laneWidth);
+            WallLanes.MinLaneStagger = Mathf.Max(0.8f, minLaneStagger);
+            WallLanes.MinPassableGap = Mathf.Max(0.6f, minPassableGap);
+            WallLanes.MinOpeningWidth = Mathf.Max(1.0f, minOpeningWidth);
+            WallLanes.StepMinBelow = Mathf.Max(0.2f, stepMinBelow);
+            WallLanes.StepMaxBelow = Mathf.Max(WallLanes.StepMinBelow + 0.4f, stepMaxBelow);
+        }
+
+        private void OnValidate()
+        {
+            SyncWallLanes();
+        }
 
         public void SetSpikeSuppressionUntil(float yThreshold)
         {
@@ -67,6 +182,7 @@ namespace MyProject
             {
                 Instance = this;
             }
+            SyncWallLanes();
         }
 
         private void OnDestroy()
@@ -79,6 +195,7 @@ namespace MyProject
 
         public void EnsureInitialized()
         {
+            SyncWallLanes();
             if (leftWallSegments.Count == 0)
             {
                 if (cameraTransform == null && Camera.main != null)
@@ -143,7 +260,7 @@ namespace MyProject
                 PositionSpikesForSegment(false, i, rightY);
             }
 
-            // Run initial validation to ensure no dual-spike blockages exist
+            // Run initial validation to ensure no dual-wall blockages exist
             ValidateSpikePositions();
 
             Debug.Log("Successfully initialized infinite wall pools and hazards (3 segments, 6 spikes per side).");
@@ -156,17 +273,22 @@ namespace MyProject
             float recycleThresholdY = cameraTransform.position.y - recycleOffset;
 
             // Recycle left wall segments & hazards
-            RecycleWallListIfBelowThreshold(leftWallSegments, recycleThresholdY, true);
+            bool recycledLeft = RecycleWallListIfBelowThreshold(leftWallSegments, recycleThresholdY, true);
 
             // Recycle right wall segments & hazards
-            RecycleWallListIfBelowThreshold(rightWallSegments, recycleThresholdY, false);
+            bool recycledRight = RecycleWallListIfBelowThreshold(rightWallSegments, recycleThresholdY, false);
 
-            // Enforce that active spikes on opposing walls at the same Y position must have a middle platform
-            ValidateSpikePositions();
+            // Only validate newly recycled off-screen spikes above the camera viewport so visible on-screen spikes never pop out
+            if (recycledLeft || recycledRight)
+            {
+                float offscreenTopY = cameraTransform.position.y + 5.5f;
+                ValidateSpikePositions(offscreenTopY);
+            }
         }
 
-        private void RecycleWallListIfBelowThreshold(List<Transform> segments, float thresholdY, bool isLeft)
+        private bool RecycleWallListIfBelowThreshold(List<Transform> segments, float thresholdY, bool isLeft)
         {
+            bool anyRecycled = false;
             for (int i = 0; i < segments.Count; i++)
             {
                 Transform segment = segments[i];
@@ -179,8 +301,10 @@ namespace MyProject
 
                     // Re-randomize and position spikes on the recycled segment
                     PositionSpikesForSegment(isLeft, i, newY);
+                    anyRecycled = true;
                 }
             }
+            return anyRecycled;
         }
 
         private float GetHighestWallY(List<Transform> segments)
@@ -216,8 +340,12 @@ namespace MyProject
                 if (spikeSprite != null)
                 {
                     renderer.sprite = spikeSprite;
+                    renderer.color = Color.white; // Render full pixel-art colors of WallSpike.png
                 }
-                renderer.color = new Color(0.75f, 0.25f, 0.25f, 1f); // Warning dark red/metallic hazard tint
+                else
+                {
+                    renderer.color = new Color(0.75f, 0.25f, 0.25f, 1f); // Warning dark red/metallic hazard tint fallback
+                }
                 renderer.sortingOrder = 5;
 
                 // Add standard solid collider matching the triangle shape (cat will collide physically)
@@ -312,19 +440,64 @@ namespace MyProject
             return false;
         }
 
+        /// <summary>
+        /// Returns true if any active spike on the specified wall lane conflicts vertically (within MinLaneStagger)
+        /// with the given [bandMinY, bandMaxY] range. Outputs the spike's inner edge X and lowest Y bound.
+        /// </summary>
+        public bool IsLaneBlockedBySpike(bool leftLane, float bandMinY, float bandMaxY, GameObject ignore, out float mostInnerEdgeX, out float blockerMinY)
+        {
+            mostInnerEdgeX = leftLane ? LeftSpikeInnerEdgeX : RightSpikeInnerEdgeX;
+            blockerMinY = float.MaxValue;
+            bool found = false;
+
+            List<List<GameObject>> spikesList = leftLane ? leftSpikesList : rightSpikesList;
+            if (spikesList == null) return false;
+
+            for (int seg = 0; seg < spikesList.Count; seg++)
+            {
+                List<GameObject> segmentSpikes = spikesList[seg];
+                if (segmentSpikes == null) continue;
+                for (int i = 0; i < segmentSpikes.Count; i++)
+                {
+                    GameObject sp = segmentSpikes[i];
+                    if (sp == null || sp == ignore || !sp.activeInHierarchy) continue;
+
+                    float sy = sp.transform.position.y;
+                    float sMin = sy - SpikeHalfHeight;
+                    float sMax = sy + SpikeHalfHeight;
+
+                    if (WallLanes.BandsConflict(bandMinY, bandMaxY, sMin, sMax))
+                    {
+                        found = true;
+                        if (sMin < blockerMinY)
+                        {
+                            blockerMinY = sMin;
+                        }
+                    }
+                }
+            }
+
+            return found;
+        }
+
         private bool IsConflictWithItemOrPlatform(float candidateY, bool isLeft)
         {
-            // 1. Check against active FishTreats
+            // 1. Check against active stationary FishTreats (ignore treats currently flying toward magnetized player)
             for (int i = 0; i < FishTreat.ActiveFishTreats.Count; i++)
             {
                 FishTreat treat = FishTreat.ActiveFishTreats[i];
-                if (treat != null && treat.gameObject.activeInHierarchy)
+                if (treat != null && treat.gameObject.activeInHierarchy && !treat.IsAttracted)
                 {
                     Vector3 treatPos = treat.transform.position;
                     bool onSameSide = isLeft ? (treatPos.x < -1.0f) : (treatPos.x > 1.0f);
-                    if (onSameSide && Mathf.Abs(candidateY - treatPos.y) < 1.35f)
+                    if (onSameSide)
                     {
-                        return true;
+                        MovingPlatform mp = treat.GetComponentInParent<MovingPlatform>();
+                        float moveExpand = (mp != null && mp.IsMoving) ? mp.MoveRange : 0f;
+                        if (Mathf.Abs(candidateY - treatPos.y) < (1.35f + moveExpand))
+                        {
+                            return true;
+                        }
                     }
                 }
             }
@@ -337,9 +510,14 @@ namespace MyProject
                 {
                     Vector3 magnetPos = magnet.transform.position;
                     bool onSameSide = isLeft ? (magnetPos.x < -1.0f) : (magnetPos.x > 1.0f);
-                    if (onSameSide && Mathf.Abs(candidateY - magnetPos.y) < 1.35f)
+                    if (onSameSide)
                     {
-                        return true;
+                        MovingPlatform mp = magnet.GetComponentInParent<MovingPlatform>();
+                        float moveExpand = (mp != null && mp.IsMoving) ? mp.MoveRange : 0f;
+                        if (Mathf.Abs(candidateY - magnetPos.y) < (1.35f + moveExpand))
+                        {
+                            return true;
+                        }
                     }
                 }
             }
@@ -353,18 +531,16 @@ namespace MyProject
                     GameObject plat = pm.PlatformPool[i];
                     if (plat != null && plat.activeInHierarchy)
                     {
-                        Vector3 platPos = plat.transform.position;
-                        Vector3 platScale = plat.transform.localScale;
-                        float platHalfWidth = (platScale.x * 1.28f) * 0.5f;
-                        float platHalfHeight = (platScale.y * 1.28f) * 0.5f;
-
-                        bool isNearThisWall = isLeft 
-                            ? ((platPos.x - platHalfWidth) < -2.0f) 
-                            : ((platPos.x + platHalfWidth) > 2.0f);
+                        Rect platRect = pm.GetEffectivePlatformWorldRect(plat);
+                        bool isNearThisWall = isLeft
+                            ? WallLanes.IntrudesLeftLane(platRect)
+                            : WallLanes.IntrudesRightLane(platRect);
 
                         if (isNearThisWall)
                         {
-                            if (Mathf.Abs(candidateY - platPos.y) < (platHalfHeight + 0.6f))
+                            float sMin = candidateY - SpikeHalfHeight;
+                            float sMax = candidateY + SpikeHalfHeight;
+                            if (sMin < platRect.yMax + WallLanes.MinPassableGap && platRect.yMin < sMax + WallLanes.MinPassableGap)
                             {
                                 return true;
                             }
@@ -374,6 +550,63 @@ namespace MyProject
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Checks whether placing or keeping a spike at candidateY on the specified wall creates an unfair
+        /// dual-wall blockade (opposite wall blocked by a spike or wall-flush platform within MinLaneStagger
+        /// without a wide central opening >= MinOpeningWidth and a valid stepping-stone platform below).
+        /// </summary>
+        public bool IsSpikeBlockadeUnfair(float candidateY, bool isLeft, GameObject ignoreSpike = null)
+        {
+            float sMin = candidateY - SpikeHalfHeight;
+            float sMax = candidateY + SpikeHalfHeight;
+
+            PlatformManager pm = PlatformManager.Instance;
+            if (pm == null)
+            {
+                pm = FindFirstObjectByType<PlatformManager>();
+            }
+
+            bool oppSpikeBlocked = IsLaneBlockedBySpike(!isLeft, sMin, sMax, ignoreSpike, out float oppSpikeInnerX, out float oppSpikeMinY);
+            float oppPlatInnerX = 0f;
+            float oppPlatMinY = float.MaxValue;
+            bool oppPlatBlocked = pm != null && pm.IsLaneBlockedByPlatform(!isLeft, sMin, sMax, null, out oppPlatInnerX, out oppPlatMinY);
+
+            if (!oppSpikeBlocked && !oppPlatBlocked)
+            {
+                return false; // Opposite lane is completely open
+            }
+
+            // Compute horizontal opening between this spike and the opposite blocker(s)
+            float leftInnerX;
+            float rightInnerX;
+            if (isLeft)
+            {
+                leftInnerX = LeftSpikeInnerEdgeX;
+                rightInnerX = float.MaxValue;
+                if (oppSpikeBlocked) rightInnerX = Mathf.Min(rightInnerX, oppSpikeInnerX);
+                if (oppPlatBlocked) rightInnerX = Mathf.Min(rightInnerX, oppPlatInnerX);
+            }
+            else
+            {
+                rightInnerX = RightSpikeInnerEdgeX;
+                leftInnerX = float.MinValue;
+                if (oppSpikeBlocked) leftInnerX = Mathf.Max(leftInnerX, oppSpikeInnerX);
+                if (oppPlatBlocked) leftInnerX = Mathf.Max(leftInnerX, oppPlatInnerX);
+            }
+
+            float blockadeBottomY = sMin;
+            if (oppSpikeBlocked) blockadeBottomY = Mathf.Min(blockadeBottomY, oppSpikeMinY);
+            if (oppPlatBlocked) blockadeBottomY = Mathf.Min(blockadeBottomY, oppPlatMinY);
+
+            // Option B exception: valid only if central opening >= MinOpeningWidth and a safe stepping-stone platform sits below
+            if (pm != null && pm.HasSteppingStone(blockadeBottomY, leftInnerX, rightInnerX, null))
+            {
+                return false;
+            }
+
+            return true;
         }
 
         private void PositionSingleSpike(GameObject spike, float targetX, float minY, float maxY, bool isLeft, float activationChance = 0.5f)
@@ -393,87 +626,37 @@ namespace MyProject
                 return;
             }
 
-            // Try up to 12 attempts to find a candidate position that doesn't create an impassable dual-spike barrier or overlap items/platforms
+            // Try up to 12 attempts to find a candidate position that doesn't create an impassable dual-wall barrier or overlap items/platforms
             for (int attempt = 0; attempt < 12; attempt++)
             {
                 float candidateY = Random.Range(minY, maxY);
 
-                // Spatial exclusion: Never place a spike where a collectible or platform already sits
+                // Spatial exclusion: Never place a spike where a collectible or same-wall platform already sits
                 if (IsConflictWithItemOrPlatform(candidateY, isLeft))
                 {
                     continue;
                 }
 
-                if (IsConflictWithOppositeSpike(candidateY, isLeft, out float oppY))
+                // Dual-wall blockade check (against both opposite spikes and opposite wall-flush platforms)
+                if (IsSpikeBlockadeUnfair(candidateY, isLeft, spike))
                 {
-                    float checkMinY = Mathf.Min(candidateY, oppY) - 1.5f;
-                    float checkMaxY = Mathf.Max(candidateY, oppY) + 1.5f;
+                    continue;
+                }
 
-                    if (HasMiddlePlatformNear(checkMinY, checkMaxY))
-                    {
-                        // Middle platform exists, candidate Y is valid!
-                        spike.transform.position = new Vector3(targetX, candidateY, 0f);
-                        spike.SetActive(true);
-                        return;
-                    }
-                    // Conflict exists and no middle platform, try another candidate Y
-                }
-                else
-                {
-                    // No conflict with opposite spike!
-                    spike.transform.position = new Vector3(targetX, candidateY, 0f);
-                    spike.SetActive(true);
-                    return;
-                }
+                spike.transform.position = new Vector3(targetX, candidateY, 0f);
+                spike.SetActive(true);
+                return;
             }
 
-            // Fallback: If no candidate Y in range resolves the conflict without a middle platform, deactivate spike
+            // Fallback: If no candidate Y in range resolves the conflict, deactivate spike
             float fallbackY = Random.Range(minY, maxY);
             spike.transform.position = new Vector3(targetX, fallbackY, 0f);
             spike.SetActive(false);
         }
 
-        private bool IsConflictWithOppositeSpike(float candidateY, bool isCandidateLeft, out float conflictingOppositeY)
+        public void ValidateSpikePositions(float minYThreshold = float.NegativeInfinity)
         {
-            conflictingOppositeY = 0f;
-            List<List<GameObject>> oppositeSpikesList = isCandidateLeft ? rightSpikesList : leftSpikesList;
-
-            for (int seg = 0; seg < oppositeSpikesList.Count; seg++)
-            {
-                List<GameObject> segmentSpikes = oppositeSpikesList[seg];
-                for (int i = 0; i < segmentSpikes.Count; i++)
-                {
-                    GameObject oppSpike = segmentSpikes[i];
-                    if (oppSpike != null && oppSpike.activeInHierarchy)
-                    {
-                        float oppY = oppSpike.transform.position.y;
-                        if (Mathf.Abs(candidateY - oppY) < sameYSpikeThreshold)
-                        {
-                            conflictingOppositeY = oppY;
-                            return true;
-                        }
-                    }
-                }
-            }
-            return false;
-        }
-
-        private bool HasMiddlePlatformNear(float minY, float maxY)
-        {
-            PlatformManager pm = PlatformManager.Instance;
-            if (pm == null)
-            {
-                pm = FindFirstObjectByType<PlatformManager>();
-            }
-            if (pm != null)
-            {
-                return pm.HasMiddlePlatformNearY(minY, maxY);
-            }
-            return false;
-        }
-
-        private void ValidateSpikePositions()
-        {
+            // 1. Validate left spikes (at or above minYThreshold) against opposite spikes and opposite wall-flush platforms
             for (int lSeg = 0; lSeg < leftSpikesList.Count; lSeg++)
             {
                 List<GameObject> leftSegmentSpikes = leftSpikesList[lSeg];
@@ -483,39 +666,40 @@ namespace MyProject
                     if (leftSpike == null || !leftSpike.activeInHierarchy) continue;
 
                     float ly = leftSpike.transform.position.y;
+                    if (ly < minYThreshold) continue;
 
-                    for (int rSeg = 0; rSeg < rightSpikesList.Count; rSeg++)
+                    if (IsConflictWithItemOrPlatform(ly, true) || IsSpikeBlockadeUnfair(ly, true, leftSpike))
                     {
-                        List<GameObject> rightSegmentSpikes = rightSpikesList[rSeg];
-                        for (int r = 0; r < rightSegmentSpikes.Count; r++)
-                        {
-                            GameObject rightSpike = rightSegmentSpikes[r];
-                            if (rightSpike == null || !rightSpike.activeInHierarchy) continue;
-
-                            float ry = rightSpike.transform.position.y;
-
-                            if (Mathf.Abs(ly - ry) < sameYSpikeThreshold)
-                            {
-                                float minY = Mathf.Min(ly, ry) - 1.5f;
-                                float maxY = Mathf.Max(ly, ry) + 1.5f;
-
-                                if (!HasMiddlePlatformNear(minY, maxY))
-                                {
-                                    // Deactivate right spike to break impossible dual-spike barrier without middle platform
-                                    rightSpike.SetActive(false);
-                                }
-                            }
-                        }
+                        leftSpike.SetActive(false);
                     }
                 }
             }
 
-            // Prevent active spikes from overlapping any active FishTreat or MagnetItem
-            ValidateSpikesAgainstItems(leftSpikesList, true);
-            ValidateSpikesAgainstItems(rightSpikesList, false);
+            // 2. Validate right spikes (at or above minYThreshold) against opposite spikes and opposite wall-flush platforms
+            for (int rSeg = 0; rSeg < rightSpikesList.Count; rSeg++)
+            {
+                List<GameObject> rightSegmentSpikes = rightSpikesList[rSeg];
+                for (int r = 0; r < rightSegmentSpikes.Count; r++)
+                {
+                    GameObject rightSpike = rightSegmentSpikes[r];
+                    if (rightSpike == null || !rightSpike.activeInHierarchy) continue;
+
+                    float ry = rightSpike.transform.position.y;
+                    if (ry < minYThreshold) continue;
+
+                    if (IsConflictWithItemOrPlatform(ry, false) || IsSpikeBlockadeUnfair(ry, false, rightSpike))
+                    {
+                        rightSpike.SetActive(false);
+                    }
+                }
+            }
+
+            // Prevent newly spawned spikes from overlapping any stationary FishTreat or MagnetItem
+            ValidateSpikesAgainstItems(leftSpikesList, true, minYThreshold);
+            ValidateSpikesAgainstItems(rightSpikesList, false, minYThreshold);
         }
 
-        private void ValidateSpikesAgainstItems(List<List<GameObject>> spikesList, bool isLeft)
+        private void ValidateSpikesAgainstItems(List<List<GameObject>> spikesList, bool isLeft, float minYThreshold = float.NegativeInfinity)
         {
             for (int seg = 0; seg < spikesList.Count; seg++)
             {
@@ -526,12 +710,13 @@ namespace MyProject
                     if (spike == null || !spike.activeInHierarchy) continue;
 
                     float sy = spike.transform.position.y;
+                    if (sy < minYThreshold) continue;
 
-                    // 1. Check against active FishTreats
+                    // 1. Check against active stationary FishTreats (never deactivate a spike because a magnetized treat flies past it)
                     for (int f = 0; f < FishTreat.ActiveFishTreats.Count; f++)
                     {
                         FishTreat treat = FishTreat.ActiveFishTreats[f];
-                        if (treat != null && treat.gameObject.activeInHierarchy)
+                        if (treat != null && treat.gameObject.activeInHierarchy && !treat.IsAttracted)
                         {
                             Vector3 ty = treat.transform.position;
                             bool onSameSide = isLeft ? (ty.x < -1.0f) : (ty.x > 1.0f);
@@ -563,5 +748,39 @@ namespace MyProject
                 }
             }
         }
+
+#if UNITY_EDITOR
+        private void OnDrawGizmos()
+        {
+            // Draw blocked wall lane bands in red for visual verification in Scene View
+            Gizmos.color = new Color(1f, 0.2f, 0.2f, 0.35f);
+            DrawSpikeLaneGizmos(leftSpikesList, true);
+            DrawSpikeLaneGizmos(rightSpikesList, false);
+        }
+
+        private void DrawSpikeLaneGizmos(List<List<GameObject>> spikesList, bool isLeft)
+        {
+            if (spikesList == null) return;
+            float laneCenterX = isLeft
+                ? (WallLanes.LeftWallX + WallLanes.LaneWidth * 0.5f)
+                : (WallLanes.RightWallX - WallLanes.LaneWidth * 0.5f);
+
+            for (int seg = 0; seg < spikesList.Count; seg++)
+            {
+                var list = spikesList[seg];
+                if (list == null) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    GameObject sp = list[i];
+                    if (sp != null && sp.activeInHierarchy)
+                    {
+                        Vector3 center = new Vector3(laneCenterX, sp.transform.position.y, 0f);
+                        Vector3 size = new Vector3(WallLanes.LaneWidth, SpikeHalfHeight * 2f, 0.1f);
+                        Gizmos.DrawCube(center, size);
+                    }
+                }
+            }
+        }
+#endif
     }
 }

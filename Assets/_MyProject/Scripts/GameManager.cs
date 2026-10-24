@@ -228,8 +228,10 @@ namespace MyProject
 
         public void StartGame()
         {
-            int totalRuns = PlayerPrefs.GetInt("CatClimb_TotalRuns", 0);
-            PlayerPrefs.SetInt("CatClimb_TotalRuns", totalRuns + 1);
+            int totalRuns = Mathf.Max(PlayerPrefs.GetInt("CatClimb_TotalRuns", 0), SaveData.Current.totalRuns) + 1;
+            PlayerPrefs.SetInt("CatClimb_TotalRuns", totalRuns);
+            SaveData.Current.totalRuns = totalRuns;
+            SaveData.MarkDirty();
 
             if (player != null)
             {

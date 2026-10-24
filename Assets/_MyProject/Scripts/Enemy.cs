@@ -8,8 +8,10 @@ namespace MyProject
         {
             Debug.Log($"[Enemy] {gameObject.name} took damage and was defeated!");
 
-            int defeated = PlayerPrefs.GetInt("CatClimb_DefeatedEnemies", 0);
-            PlayerPrefs.SetInt("CatClimb_DefeatedEnemies", defeated + 1);
+            int defeated = Mathf.Max(PlayerPrefs.GetInt("CatClimb_DefeatedEnemies", 0), SaveData.Current.lifetimeDefeatedEnemies) + 1;
+            PlayerPrefs.SetInt("CatClimb_DefeatedEnemies", defeated);
+            SaveData.Current.lifetimeDefeatedEnemies = defeated;
+            SaveData.MarkDirty();
 
             GameManager.Instance?.RecordMouseDefeated();
             Haptics.Medium();

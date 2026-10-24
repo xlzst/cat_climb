@@ -123,6 +123,18 @@ namespace MyProject
                 spriteRenderer.enabled = false;
             }
 
+            // Hide any uncollected items sitting on this platform so they don't float in mid-air
+            Transform fishTr = transform.Find("FishTreat");
+            if (fishTr != null && fishTr.gameObject.activeSelf)
+            {
+                fishTr.gameObject.SetActive(false);
+            }
+            Transform magnetTr = transform.Find("MagnetItem");
+            if (magnetTr != null && magnetTr.gameObject.activeSelf)
+            {
+                magnetTr.gameObject.SetActive(false);
+            }
+
             // Screen shake trauma on platform collapse
             CameraFollowTarget.Instance?.AddTrauma(0.22f);
 

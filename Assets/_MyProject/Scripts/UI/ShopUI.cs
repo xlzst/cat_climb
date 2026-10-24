@@ -32,13 +32,15 @@ namespace MyProject.UI
         [SerializeField] private Text coinsText;
         [SerializeField] private Button backButton;
 
+        private static readonly string[] LegacySkinCardIds = { "orange", "pink", "ninja", "gold", "cyan" };
+
         public static readonly List<CatSkinItem> AvailableSkins = new List<CatSkinItem>
         {
-            new CatSkinItem { id = "orange", skinName = "Classic Orange", tintColor = Color.white, unlockScore = 0, coinPrice = 0, description = "The classic nimble climber.", category = CosmeticCategory.Skins },
-            new CatSkinItem { id = "pink", skinName = "Sakura Pink", tintColor = new Color(1f, 0.65f, 0.8f, 1f), unlockScore = 20, coinPrice = 30, description = "Cute & ultra bouncy cat.", category = CosmeticCategory.Skins },
-            new CatSkinItem { id = "ninja", skinName = "Shadow Ninja", tintColor = new Color(0.35f, 0.35f, 0.45f, 1f), unlockScore = 50, coinPrice = 60, description = "Silent master of the night.", category = CosmeticCategory.Skins },
-            new CatSkinItem { id = "gold", skinName = "Champion Gold", tintColor = new Color(1f, 0.84f, 0.1f, 1f), unlockScore = 100, coinPrice = 120, description = "Shines bright at high altitudes!", category = CosmeticCategory.Skins },
-            new CatSkinItem { id = "cyan", skinName = "Cyber Neon", tintColor = new Color(0.2f, 0.9f, 1f, 1f), unlockScore = 200, coinPrice = 200, description = "Futuristic high-tech agility.", category = CosmeticCategory.Skins }
+            new CatSkinItem { id = "orange", skinName = "Orange Tabby", tintColor = new Color(0.95f, 0.55f, 0.15f, 1f), unlockScore = 0, coinPrice = 0, description = "Classic ginger mackerel tabby with white socks.", category = CosmeticCategory.Skins },
+            new CatSkinItem { id = "calico", skinName = "Calico Cat", tintColor = new Color(0.96f, 0.72f, 0.42f, 1f), unlockScore = 20, coinPrice = 30, description = "Lucky tri-color coat of snow white, orange & black.", category = CosmeticCategory.Skins },
+            new CatSkinItem { id = "siamese", skinName = "Siamese Cat", tintColor = new Color(0.92f, 0.85f, 0.72f, 1f), unlockScore = 50, coinPrice = 60, description = "Regal cream coat with dark chocolate seal points.", category = CosmeticCategory.Skins },
+            new CatSkinItem { id = "russian_blue", skinName = "Russian Blue", tintColor = new Color(0.42f, 0.50f, 0.64f, 1f), unlockScore = 100, coinPrice = 120, description = "Plush silver-slate coat & vivid emerald eyes.", category = CosmeticCategory.Skins },
+            new CatSkinItem { id = "tuxedo", skinName = "Tuxedo Cat", tintColor = new Color(0.18f, 0.20f, 0.26f, 1f), unlockScore = 200, coinPrice = 200, description = "Dapper jet-black coat with a snowy white bib.", category = CosmeticCategory.Skins }
         };
 
         public static readonly List<CatSkinItem> AvailableHats = new List<CatSkinItem>
@@ -115,6 +117,10 @@ namespace MyProject.UI
                 for (int i = 0; i < AvailableSkins.Count; i++)
                 {
                     Transform cardTr = shopPanel.transform.Find($"SkinCard_{AvailableSkins[i].id}");
+                    if (cardTr == null && i < LegacySkinCardIds.Length)
+                    {
+                        cardTr = shopPanel.transform.Find($"SkinCard_{LegacySkinCardIds[i]}");
+                    }
                     if (cardTr == null) continue;
 
                     CardView cv = new CardView
@@ -203,7 +209,7 @@ namespace MyProject.UI
                     barRt.anchorMax = new Vector2(0.5f, 0.78f);
                     barRt.sizeDelta = new Vector2(920f, 68f);
 
-                    tabSkinsBtn = CreateTabButton(tabsBar.transform, font, "TabSkins", "FUR SKINS", new Vector2(0.18f, 0.5f));
+                    tabSkinsBtn = CreateTabButton(tabsBar.transform, font, "TabSkins", "CAT BREEDS", new Vector2(0.18f, 0.5f));
                     tabHatsBtn = CreateTabButton(tabsBar.transform, font, "TabHats", "HATS (4)", new Vector2(0.50f, 0.5f));
                     tabTrailsBtn = CreateTabButton(tabsBar.transform, font, "TabTrails", "TRAILS (3)", new Vector2(0.82f, 0.5f));
 
@@ -278,7 +284,19 @@ namespace MyProject.UI
                     return PlayerPrefs.GetString(PlayerController.SELECTED_TRAIL_KEY, "none");
                 case CosmeticCategory.Skins:
                 default:
-                    return PlayerPrefs.GetString(PlayerController.SELECTED_SKIN_KEY, "orange");
+                    return PlayerController.NormalizeSkinId(PlayerPrefs.GetString(PlayerController.SELECTED_SKIN_KEY, "orange"));
+            }
+        }
+
+        private static string GetLegacySkinId(string id)
+        {
+            switch (id)
+            {
+                case "calico": return "pink";
+                case "siamese": return "ninja";
+                case "russian_blue": return "gold";
+                case "tuxedo": return "cyan";
+                default: return id;
             }
         }
 
@@ -316,7 +334,7 @@ namespace MyProject.UI
                 string hatId = GetSelectedId(CosmeticCategory.Hats);
                 string trailId = GetSelectedId(CosmeticCategory.Trails);
 
-                string skinTitle = AvailableSkins.Find(s => s.id == skinId)?.skinName ?? "Classic Orange";
+                string skinTitle = AvailableSkins.Find(s => s.id == skinId)?.skinName ?? "Orange Tabby";
                 string hatTitle = AvailableHats.Find(h => h.id == hatId)?.skinName ?? "No Hat";
                 string trailTitle = AvailableTrails.Find(t => t.id == trailId)?.skinName ?? "No Trail";
 
@@ -349,7 +367,13 @@ namespace MyProject.UI
 
                 if (cv.previewIcon != null)
                 {
-                    if (activeCategory == CosmeticCategory.Hats && item.id != "none")
+                    if (activeCategory == CosmeticCategory.Skins)
+                    {
+                        Sprite skinSp = PlayerController.GetOrCreateRuntimeBreedPreviewSprite(item.id);
+                        cv.previewIcon.sprite = skinSp;
+                        cv.previewIcon.color = skinSp != null ? Color.white : item.tintColor;
+                    }
+                    else if (activeCategory == CosmeticCategory.Hats && item.id != "none")
                     {
                         Sprite hatSp = PlayerController.GetOrCreateRuntimeHatSprite(item.id);
                         cv.previewIcon.sprite = hatSp;
@@ -363,9 +387,19 @@ namespace MyProject.UI
                 }
 
                 string unlockKey = GetUnlockPrefKey(activeCategory, item.id);
+                string legacyId = GetLegacySkinId(item.id);
+                string legacyUnlockKey = GetUnlockPrefKey(activeCategory, legacyId);
+                bool savedUnlock = false;
+                var save = SaveData.Current;
+                if (activeCategory == CosmeticCategory.Hats) savedUnlock = save.unlockedHats != null && save.unlockedHats.Contains(item.id);
+                else if (activeCategory == CosmeticCategory.Trails) savedUnlock = save.unlockedTrails != null && save.unlockedTrails.Contains(item.id);
+                else savedUnlock = save.unlockedSkins != null && (save.unlockedSkins.Contains(item.id) || save.unlockedSkins.Contains(legacyId));
+
                 bool isUnlocked = (item.unlockScore == 0 && item.coinPrice == 0)
                     || (item.unlockScore > 0 && currentHighScore >= item.unlockScore)
-                    || (PlayerPrefs.GetInt(unlockKey, 0) == 1);
+                    || (PlayerPrefs.GetInt(unlockKey, 0) == 1)
+                    || (PlayerPrefs.GetInt(legacyUnlockKey, 0) == 1)
+                    || savedUnlock;
                 bool isSelected = selectedId == item.id;
 
                 if (cv.statusText != null)
@@ -433,9 +467,19 @@ namespace MyProject.UI
 
             int currentHighScore = GameManager.Instance != null ? GameManager.Instance.BestMeters : PlayerPrefs.GetInt(GameManager.BEST_METERS_KEY, 0);
             string unlockKey = GetUnlockPrefKey(item.category, item.id);
+            string legacyId = GetLegacySkinId(item.id);
+            string legacyUnlockKey = GetUnlockPrefKey(item.category, legacyId);
+            var save = SaveData.Current;
+            bool savedUnlock = false;
+            if (item.category == CosmeticCategory.Hats) savedUnlock = save.unlockedHats != null && save.unlockedHats.Contains(item.id);
+            else if (item.category == CosmeticCategory.Trails) savedUnlock = save.unlockedTrails != null && save.unlockedTrails.Contains(item.id);
+            else savedUnlock = save.unlockedSkins != null && (save.unlockedSkins.Contains(item.id) || save.unlockedSkins.Contains(legacyId));
+
             bool isUnlocked = (item.unlockScore == 0 && item.coinPrice == 0)
                 || (item.unlockScore > 0 && currentHighScore >= item.unlockScore)
-                || (PlayerPrefs.GetInt(unlockKey, 0) == 1);
+                || (PlayerPrefs.GetInt(unlockKey, 0) == 1)
+                || (PlayerPrefs.GetInt(legacyUnlockKey, 0) == 1)
+                || savedUnlock;
 
             if (isUnlocked)
             {
@@ -444,7 +488,20 @@ namespace MyProject.UI
             else if (GameManager.Instance != null && GameManager.Instance.TrySpendCoins(item.coinPrice))
             {
                 PlayerPrefs.SetInt(unlockKey, 1);
-                PlayerPrefs.Save();
+                if (item.category == CosmeticCategory.Hats)
+                {
+                    if (!save.unlockedHats.Contains(item.id)) save.unlockedHats.Add(item.id);
+                }
+                else if (item.category == CosmeticCategory.Trails)
+                {
+                    if (!save.unlockedTrails.Contains(item.id)) save.unlockedTrails.Add(item.id);
+                }
+                else
+                {
+                    if (!save.unlockedSkins.Contains(item.id)) save.unlockedSkins.Add(item.id);
+                }
+                SaveData.MarkDirty();
+                SaveData.Flush();
                 AudioManager.Instance?.PlayStreak();
                 Haptics.DoublePulse();
                 EquipItem(item.category, item.id);
@@ -453,7 +510,8 @@ namespace MyProject.UI
 
         public void OnSkinCardClicked(string skinId, int coinPrice, int unlockScore)
         {
-            CatSkinItem item = AvailableSkins.Find(s => s.id == skinId);
+            string normalized = PlayerController.NormalizeSkinId(skinId);
+            CatSkinItem item = AvailableSkins.Find(s => s.id == normalized);
             if (item != null)
             {
                 OnCosmeticItemClicked(item);
@@ -462,20 +520,25 @@ namespace MyProject.UI
 
         private void EquipItem(CosmeticCategory category, string itemId)
         {
+            var save = SaveData.Current;
             switch (category)
             {
                 case CosmeticCategory.Hats:
                     PlayerPrefs.SetString(PlayerController.SELECTED_HAT_KEY, itemId);
+                    save.selectedHat = itemId;
                     break;
                 case CosmeticCategory.Trails:
                     PlayerPrefs.SetString(PlayerController.SELECTED_TRAIL_KEY, itemId);
+                    save.selectedTrail = itemId;
                     break;
                 case CosmeticCategory.Skins:
                 default:
                     PlayerPrefs.SetString(PlayerController.SELECTED_SKIN_KEY, itemId);
+                    save.selectedSkin = itemId;
                     break;
             }
-            PlayerPrefs.Save();
+            SaveData.MarkDirty();
+            SaveData.Flush();
 
             if (PlayerController.Instance != null)
             {

@@ -23,6 +23,8 @@ namespace MyProject
 
         public bool IsMoving => isMoving;
         public int ShapeChoice => shapeChoice;
+        public float MoveRange => moveRange;
+        public float InitialY => initialY;
 
         private void Awake()
         {
@@ -106,7 +108,8 @@ namespace MyProject
             if (boxCollider == null) return false;
 
             Bounds b = boxCollider.bounds;
-            float checkDist = stepDistance + safetyMargin;
+            float effectiveMargin = Mathf.Max(safetyMargin, WallLanes.MinPassableGap);
+            float checkDist = stepDistance + effectiveMargin;
 
             Vector2 checkCenter;
             Vector2 checkSize;

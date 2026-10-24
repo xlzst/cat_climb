@@ -3,7 +3,7 @@ guid: e842c7fb1a3364e629eb7dadf6941438
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 8447137555358091271
+      213: 7447137555358091272
     second: GroundHorizontal_0
   externalObjects: {}
   serializedVersion: 13
@@ -142,7 +142,7 @@ TextureImporter:
       tessellationDetail: -1
       bones: []
       spriteID: 7080bfb0ad24a3570800000000000000
-      internalID: 8447137555358091271
+      internalID: 7447137555358091272
       vertices: []
       indices: 
       edges: []
@@ -161,7 +161,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      GroundHorizontal_0: 8447137555358091271
+      GroundHorizontal_0: 7447137555358091272
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

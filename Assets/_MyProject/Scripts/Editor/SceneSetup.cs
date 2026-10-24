@@ -325,6 +325,7 @@ namespace MyProject.Editor
             string pixelCatRise2Path = Path.Combine(spritesDir, "pixel_cat_rise_2.png");
             string pixelCatJumpPath = Path.Combine(spritesDir, "pixel_cat_jump.png");
             string pixelCatJumpUpPath = Path.Combine(spritesDir, "pixel_cat_jump_up.png");
+            string pixelCatLandPath = Path.Combine(spritesDir, "pixel_cat_land.png");
             string pixelCatClimbPath = Path.Combine(spritesDir, "pixel_cat_climb.png");
             string pixelCatWalk2Path = Path.Combine(spritesDir, "pixel_cat_walk_2.png");
             string pixelCatClimb2Path = Path.Combine(spritesDir, "pixel_cat_climb_2.png");
@@ -348,6 +349,7 @@ namespace MyProject.Editor
             if (File.Exists(pixelCatRise2Path)) SetAsSprite(pixelCatRise2Path);
             if (File.Exists(pixelCatJumpPath)) SetAsSprite(pixelCatJumpPath);
             if (File.Exists(pixelCatJumpUpPath)) SetAsSprite(pixelCatJumpUpPath);
+            if (File.Exists(pixelCatLandPath)) SetAsSprite(pixelCatLandPath);
             if (File.Exists(pixelCatClimbPath)) SetAsSprite(pixelCatClimbPath);
             if (File.Exists(pixelCatWalk2Path)) SetAsSprite(pixelCatWalk2Path);
             if (File.Exists(pixelCatClimb2Path)) SetAsSprite(pixelCatClimb2Path);
@@ -739,12 +741,33 @@ namespace MyProject.Editor
                     }
                 }
             }
+            string[] breedFiles = { "Skin_Calico.png", "Skin_Siamese.png", "Skin_RussianBlue.png", "Skin_Tuxedo.png" };
+            for (int b = 0; b < breedFiles.Length; b++)
+            {
+                string bp = Path.Combine(spritesDir, breedFiles[b]);
+                if (File.Exists(bp))
+                {
+                    SetAsSprite(bp);
+                    TextureImporter breedImp = AssetImporter.GetAtPath(bp) as TextureImporter;
+                    if (breedImp != null)
+                    {
+                        breedImp.filterMode = FilterMode.Point;
+                        breedImp.isReadable = true;
+                        breedImp.textureCompression = TextureImporterCompression.Uncompressed;
+                        breedImp.SaveAndReimport();
+                    }
+                }
+            }
             if (playerCtrl != null)
             {
                 playerCtrl.hatCrownSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatCrown.png"));
                 playerCtrl.hatNinjaBandSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatNinjaBand.png"));
                 playerCtrl.hatPartySprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatParty.png"));
                 playerCtrl.hatAstroSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatAstro.png"));
+                playerCtrl.skinCalicoSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_Calico.png"));
+                playerCtrl.skinSiameseSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_Siamese.png"));
+                playerCtrl.skinRussianBlueSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_RussianBlue.png"));
+                playerCtrl.skinTuxedoSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_Tuxedo.png"));
             }
 
             // Create Audio Manager & Biome Manager
@@ -1061,10 +1084,15 @@ namespace MyProject.Editor
                     needsSave = true;
                 }
 
-                FilterMode targetFilter = (path.Contains("pixel_cat") || path.Contains("pixel_wall_tile") || path.Contains("GroundSprite") || path.Contains("GroundSquare") || path.Contains("GroundVertical") || path.Contains("GroundHorizontal") || path.Contains("GroundDirtOnly") || path.Contains("EnemyMouse") || path.Contains("MagnetItem") || path.Contains("FishTreat")) ? FilterMode.Point : FilterMode.Bilinear;
+                FilterMode targetFilter = (path.Contains("pixel_cat") || path.Contains("Skin_") || path.Contains("pixel_wall_tile") || path.Contains("GroundSprite") || path.Contains("GroundSquare") || path.Contains("GroundVertical") || path.Contains("GroundHorizontal") || path.Contains("GroundDirtOnly") || path.Contains("EnemyMouse") || path.Contains("WallSpike") || path.Contains("MagnetItem") || path.Contains("FishTreat") || path.Contains("Hat")) ? FilterMode.Point : FilterMode.Bilinear;
                 if (importer.filterMode != targetFilter)
                 {
                     importer.filterMode = targetFilter;
+                    needsSave = true;
+                }
+                if ((path.Contains("pixel_cat") || path.Contains("Skin_")) && !importer.isReadable)
+                {
+                    importer.isReadable = true;
                     needsSave = true;
                 }
 
@@ -1614,31 +1642,31 @@ namespace MyProject.Editor
             pauseCardRect.anchorMin = new Vector2(0.5f, 0.5f);
             pauseCardRect.anchorMax = new Vector2(0.5f, 0.5f);
             pauseCardRect.pivot = new Vector2(0.5f, 0.5f);
-            pauseCardRect.sizeDelta = new Vector2(720, 560);
+            pauseCardRect.sizeDelta = new Vector2(720, 620);
 
             GameObject pauseTitleGo = CreateUIText(pauseCardGo.transform, "PauseTitle", "GAME PAUSED", 56, FontStyle.Bold, new Color(1f, 0.85f, 0.3f, 1f), TextAnchor.MiddleCenter);
             RectTransform pauseTitleRect = pauseTitleGo.GetComponent<RectTransform>();
-            pauseTitleRect.anchorMin = new Vector2(0.5f, 0.78f);
-            pauseTitleRect.anchorMax = new Vector2(0.5f, 0.78f);
+            pauseTitleRect.anchorMin = new Vector2(0.5f, 0.83f);
+            pauseTitleRect.anchorMax = new Vector2(0.5f, 0.83f);
             pauseTitleRect.sizeDelta = new Vector2(650, 80);
 
             GameObject pauseSubGo = CreateUIText(pauseCardGo.transform, "PauseSub", "Take a breather!", 24, FontStyle.Italic, new Color(0.7f, 0.75f, 0.85f, 1f), TextAnchor.MiddleCenter);
             RectTransform pauseSubRect = pauseSubGo.GetComponent<RectTransform>();
-            pauseSubRect.anchorMin = new Vector2(0.5f, 0.66f);
-            pauseSubRect.anchorMax = new Vector2(0.5f, 0.66f);
+            pauseSubRect.anchorMin = new Vector2(0.5f, 0.72f);
+            pauseSubRect.anchorMax = new Vector2(0.5f, 0.72f);
             pauseSubRect.sizeDelta = new Vector2(650, 40);
 
             GameObject continueBtnGo = CreateUIButton(pauseCardGo.transform, "ContinueButton", "CONTINUE", 36, new Color(0.2f, 0.75f, 0.5f, 1f), Color.white);
             RectTransform continueBtnRect = continueBtnGo.GetComponent<RectTransform>();
-            continueBtnRect.anchorMin = new Vector2(0.5f, 0.44f);
-            continueBtnRect.anchorMax = new Vector2(0.5f, 0.44f);
+            continueBtnRect.anchorMin = new Vector2(0.5f, 0.54f);
+            continueBtnRect.anchorMax = new Vector2(0.5f, 0.54f);
             continueBtnRect.sizeDelta = new Vector2(480, 90);
             UnityEngine.UI.Button continueBtn = continueBtnGo.GetComponent<UnityEngine.UI.Button>();
 
             GameObject homeBtnGo = CreateUIButton(pauseCardGo.transform, "HomeButton", "HOME", 36, new Color(0.85f, 0.35f, 0.35f, 1f), Color.white);
             RectTransform homeBtnRect = homeBtnGo.GetComponent<RectTransform>();
-            homeBtnRect.anchorMin = new Vector2(0.5f, 0.22f);
-            homeBtnRect.anchorMax = new Vector2(0.5f, 0.22f);
+            homeBtnRect.anchorMin = new Vector2(0.5f, 0.16f);
+            homeBtnRect.anchorMax = new Vector2(0.5f, 0.16f);
             homeBtnRect.sizeDelta = new Vector2(480, 90);
             UnityEngine.UI.Button homeBtn = homeBtnGo.GetComponent<UnityEngine.UI.Button>();
 

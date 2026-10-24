@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace MyProject.UI
 {
@@ -76,12 +75,13 @@ namespace MyProject.UI
             int userHighScore = GameManager.Instance != null ? GameManager.Instance.BestMeters : PlayerPrefs.GetInt(GameManager.BEST_METERS_KEY, 0);
 
             // Construct leaderboard list including user
-            List<RankingEntry> leaderboard = new List<RankingEntry>(baseBots);
+            List<RankingEntry> leaderboard = new List<RankingEntry>(baseBots.Count + 1);
+            leaderboard.AddRange(baseBots);
             RankingEntry userEntry = new RankingEntry("YOU (Your Cat)", userHighScore, true);
             leaderboard.Add(userEntry);
 
-            // Sort descending by score
-            leaderboard = leaderboard.OrderByDescending(e => e.score).ToList();
+            // Sort descending by score in-place (zero LINQ allocations)
+            leaderboard.Sort((a, b) => b.score.CompareTo(a.score));
 
             // Find user rank (1-indexed)
             int userRank = leaderboard.IndexOf(userEntry) + 1;

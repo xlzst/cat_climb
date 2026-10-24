@@ -29,6 +29,7 @@ namespace MyProject.UI
         private GameObject comboBadgeGo;
         private Text comboBadgeText;
         private Coroutine comboPulseCoroutine;
+        private int lastDisplayedMagnetTenths = -1;
 
         private void Awake()
         {
@@ -299,11 +300,14 @@ namespace MyProject.UI
                 if (magnetBadge != null && !magnetBadge.activeSelf)
                 {
                     magnetBadge.SetActive(true);
+                    lastDisplayedMagnetTenths = -1;
                 }
 
-                if (magnetBadgeText != null)
+                int currentTenths = Mathf.Max(0, Mathf.CeilToInt(player.MagnetRemainingTime * 10f));
+                if (magnetBadgeText != null && currentTenths != lastDisplayedMagnetTenths)
                 {
-                    magnetBadgeText.text = $"MAGNET: {player.MagnetRemainingTime:F1}s";
+                    lastDisplayedMagnetTenths = currentTenths;
+                    magnetBadgeText.text = $"MAGNET: {(currentTenths * 0.1f):F1}s";
                 }
             }
             else
@@ -311,6 +315,7 @@ namespace MyProject.UI
                 if (magnetBadge != null && magnetBadge.activeSelf)
                 {
                     magnetBadge.SetActive(false);
+                    lastDisplayedMagnetTenths = -1;
                 }
             }
         }

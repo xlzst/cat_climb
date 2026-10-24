@@ -207,6 +207,34 @@ namespace MyProject
             return new Rect(platformPos.x - worldWidth / 2f, platformPos.y - worldHeight / 2f, worldWidth, worldHeight);
         }
 
+        public Rect GetEffectivePlatformWorldRect(GameObject platform)
+        {
+            Vector3 pos = platform.transform.position;
+            Vector3 scale = platform.transform.localScale;
+            float worldWidth = scale.x * 1.28f;
+            float worldHeight = scale.y * 1.28f;
+
+            float centerY = pos.y;
+            float expandY = 0f;
+            MovingPlatform mp = platform.GetComponent<MovingPlatform>();
+            if (mp != null && mp.IsMoving)
+            {
+                centerY = mp.InitialY;
+                expandY = mp.MoveRange;
+            }
+
+            float totalHeight = worldHeight + expandY * 2f;
+            return new Rect(pos.x - worldWidth / 2f, centerY - totalHeight / 2f, worldWidth, totalHeight);
+        }
+
+        public bool IsPlatformSolidAndActive(GameObject p)
+        {
+            if (p == null || !p.activeInHierarchy) return false;
+            BoxCollider2D col = p.GetComponent<BoxCollider2D>();
+            if (col != null && !col.enabled) return false;
+            return true;
+        }
+
         private Rect GetEnemyWorldRect(Vector3 platformPos, Vector3 platformScale, Vector3 enemyLocalPos)
         {
             float enemyWorldX = platformPos.x + enemyLocalPos.x * platformScale.x;
@@ -222,28 +250,13 @@ namespace MyProject
                     r1.yMax + margin > r2.yMin);
         }
 
-        private bool IsWallGapInvalid(Rect platformRect, float minClearance = 0.55f)
+        private bool IsWallGapInvalid(Rect platformRect)
         {
-            float leftWallX = -2.6125f;
-            float rightWallX = 2.6125f;
+            float leftWallGap = platformRect.xMin - WallLanes.LeftWallX;
+            float rightWallGap = WallLanes.RightWallX - platformRect.xMax;
 
-            float leftWallGap = platformRect.xMin - leftWallX;
-            float rightWallGap = rightWallX - platformRect.xMax;
-
-            // Reject if penetrating either wall
-            if (leftWallGap < -0.02f || rightWallGap < -0.02f)
-            {
-                return true;
-            }
-
-            // Reject if gap to left wall is narrow (between 0.02 and minClearance)
-            if (leftWallGap >= 0.02f && leftWallGap < minClearance)
-            {
-                return true;
-            }
-
-            // Reject if gap to right wall is narrow (between 0.02 and minClearance)
-            if (rightWallGap >= 0.02f && rightWallGap < minClearance)
+            // Either completely flush against the wall (gap ~ 0) or wide enough for the cat (>= WallLanes.MinPassableGap)
+            if (!WallLanes.IsWallGapValid(leftWallGap) || !WallLanes.IsWallGapValid(rightWallGap))
             {
                 return true;
             }
@@ -251,59 +264,199 @@ namespace MyProject
             return false;
         }
 
-        private bool RectsOverlapOrNarrowGap(Rect r1, Rect r2, float minClearance = 0.55f)
+        private bool RectsOverlapOrNarrowGap(Rect r1, Rect r2)
         {
-            // 1. Direct overlap check with safety margin
-            if (r1.xMin - 0.05f < r2.xMax &&
-                r1.xMax + 0.05f > r2.xMin &&
-                r1.yMin - 0.05f < r2.yMax &&
-                r1.yMax + 0.05f > r2.yMin)
+            return !WallLanes.ArePlatformRectsSeparatedEnough(r1, r2);
+        }
+
+        /// <summary>
+        /// Returns true if any active, solid platform on the specified wall lane conflicts vertically
+        /// (within MinLaneStagger) with [bandMinY, bandMaxY]. Outputs the most inward edge X and lowest Y bound.
+        /// </summary>
+        public bool IsLaneBlockedByPlatform(bool leftLane, float bandMinY, float bandMaxY, GameObject ignore, out float mostInnerEdgeX, out float blockerMinY)
+        {
+            mostInnerEdgeX = leftLane ? WallLanes.LeftWallX : WallLanes.RightWallX;
+            blockerMinY = float.MaxValue;
+            bool found = false;
+
+            for (int i = 0; i < platformPool.Count; i++)
             {
-                return true;
-            }
+                GameObject p = platformPool[i];
+                if (p == ignore || !IsPlatformSolidAndActive(p)) continue;
 
-            // 2. Only check horizontal gap if platforms are close in vertical height range
-            float yOverlap = Mathf.Min(r1.yMax, r2.yMax) - Mathf.Max(r1.yMin, r2.yMin);
-            bool nearVertically = yOverlap > -0.6f;
+                Rect r = GetEffectivePlatformWorldRect(p);
+                bool inLane = leftLane ? WallLanes.IntrudesLeftLane(r) : WallLanes.IntrudesRightLane(r);
+                if (!inLane) continue;
 
-            if (nearVertically)
-            {
-                float hGap = -1f;
-                if (r1.xMin > r2.xMax) hGap = r1.xMin - r2.xMax;
-                else if (r2.xMin > r1.xMax) hGap = r2.xMin - r1.xMax;
-
-                // Reject if horizontal gap is positive but smaller than minClearance (narrow impassable gap)
-                if (hGap >= 0f && hGap < minClearance)
+                if (WallLanes.BandsConflict(bandMinY, bandMaxY, r.yMin, r.yMax))
                 {
-                    return true;
+                    found = true;
+                    if (leftLane)
+                    {
+                        if (r.xMax > mostInnerEdgeX) mostInnerEdgeX = r.xMax;
+                    }
+                    else
+                    {
+                        if (r.xMin < mostInnerEdgeX) mostInnerEdgeX = r.xMin;
+                    }
+                    if (r.yMin < blockerMinY)
+                    {
+                        blockerMinY = r.yMin;
+                    }
                 }
             }
 
-            return false;
+            return found;
         }
 
-        private bool IsValidPlacement(GameObject currentPlatform, Vector3 candidatePos, Vector3 platformScale, bool hasEnemy, Vector3 enemyLocalPos)
+        /// <summary>
+        /// Option B check: returns true if the horizontal opening between two opposite-wall blockers is at least
+        /// MinOpeningWidth wide AND there is a solid, non-fragile, non-moving, enemy-free middle platform sitting
+        /// StepMinBelow..StepMaxBelow underneath the blockade and aligned under the opening.
+        /// </summary>
+        public bool HasSteppingStone(float blockadeBottomY, float openingMinX, float openingMaxX, GameObject ignore = null)
         {
-            Rect candidatePlatformRect = GetPlatformWorldRect(candidatePos, platformScale);
-
-            // 1. Check Platform vs Wall Gap (Left Wall & Right Wall)
-            if (IsWallGapInvalid(candidatePlatformRect, 0.55f))
+            if (openingMaxX - openingMinX < WallLanes.MinOpeningWidth)
             {
                 return false;
             }
 
-            // 2. Check Platform vs Active Wall Spikes
+            float minTopY = blockadeBottomY - WallLanes.StepMaxBelow;
+            float maxTopY = blockadeBottomY - WallLanes.StepMinBelow;
+
+            for (int i = 0; i < platformPool.Count; i++)
+            {
+                GameObject p = platformPool[i];
+                if (p == ignore || !IsPlatformSolidAndActive(p)) continue;
+
+                // Must not be fragile
+                FragilePlatform fragile = p.GetComponent<FragilePlatform>();
+                if (fragile != null && fragile.enabled) continue;
+
+                // Must not be moving
+                MovingPlatform mp = p.GetComponent<MovingPlatform>();
+                if (mp != null && mp.IsMoving) continue;
+
+                // Must not have an active enemy mouse
+                Transform enemy = p.transform.Find("Enemy");
+                if (enemy != null && enemy.gameObject.activeSelf) continue;
+
+                Rect r = GetPlatformWorldRect(p.transform.position, p.transform.localScale);
+
+                // Must be truly in the middle (not intruding into either wall lane)
+                if (WallLanes.IntrudesLeftLane(r) || WallLanes.IntrudesRightLane(r)) continue;
+
+                // Top surface must sit within the reachable jump window below the blockade
+                if (r.yMax < minTopY || r.yMax > maxTopY) continue;
+
+                // Center of the stepping stone must lie beneath the central opening
+                if (r.center.x < openingMinX || r.center.x > openingMaxX) continue;
+
+                // Must not have an active wall spike dangerously close
+                if (WallManager.Instance != null && WallManager.Instance.IsSpikeNear(r.center.x, r.center.y, 1.35f)) continue;
+
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Checks if placing a wall-lane-intruding platform with candidateRect creates an unfair dual-wall blockade
+        /// against any opposite-wall spike or opposite-wall platform.
+        /// </summary>
+        public bool IsBlockadeUnfair(Rect candidateRect, bool blockingLeft, GameObject ignore = null)
+        {
+            bool oppSpikeBlocked = false;
+            float oppSpikeInnerX = 0f;
+            float oppSpikeMinY = float.MaxValue;
+
+            if (WallManager.Instance != null)
+            {
+                oppSpikeBlocked = WallManager.Instance.IsLaneBlockedBySpike(
+                    !blockingLeft,
+                    candidateRect.yMin,
+                    candidateRect.yMax,
+                    null,
+                    out oppSpikeInnerX,
+                    out oppSpikeMinY);
+            }
+
+            bool oppPlatBlocked = IsLaneBlockedByPlatform(
+                !blockingLeft,
+                candidateRect.yMin,
+                candidateRect.yMax,
+                ignore,
+                out float oppPlatInnerX,
+                out float oppPlatMinY);
+
+            if (!oppSpikeBlocked && !oppPlatBlocked)
+            {
+                return false; // Opposite wall lane is open
+            }
+
+            float leftInnerX;
+            float rightInnerX;
+            if (blockingLeft)
+            {
+                leftInnerX = candidateRect.xMax;
+                rightInnerX = float.MaxValue;
+                if (oppSpikeBlocked) rightInnerX = Mathf.Min(rightInnerX, oppSpikeInnerX);
+                if (oppPlatBlocked) rightInnerX = Mathf.Min(rightInnerX, oppPlatInnerX);
+            }
+            else
+            {
+                rightInnerX = candidateRect.xMin;
+                leftInnerX = float.MinValue;
+                if (oppSpikeBlocked) leftInnerX = Mathf.Max(leftInnerX, oppSpikeInnerX);
+                if (oppPlatBlocked) leftInnerX = Mathf.Max(leftInnerX, oppPlatInnerX);
+            }
+
+            float blockadeBottomY = candidateRect.yMin;
+            if (oppSpikeBlocked) blockadeBottomY = Mathf.Min(blockadeBottomY, oppSpikeMinY);
+            if (oppPlatBlocked) blockadeBottomY = Mathf.Min(blockadeBottomY, oppPlatMinY);
+
+            return !HasSteppingStone(blockadeBottomY, leftInnerX, rightInnerX, ignore);
+        }
+
+        private bool IsValidPlacement(GameObject currentPlatform, Vector3 candidatePos, Vector3 platformScale, bool hasEnemy, Vector3 enemyLocalPos, float verticalMoveExpand = 0f)
+        {
+            Rect baseRect = GetPlatformWorldRect(candidatePos, platformScale);
+            Rect candidatePlatformRect = new Rect(
+                baseRect.xMin,
+                baseRect.yMin - verticalMoveExpand,
+                baseRect.width,
+                baseRect.height + verticalMoveExpand * 2f);
+
+            // 1. Check Platform vs Wall Gap (Left Wall & Right Wall: either completely flush or >= MinPassableGap)
+            if (IsWallGapInvalid(candidatePlatformRect))
+            {
+                return false;
+            }
+
+            // 2. Check Platform vs Active Same-Wall Spikes (must leave at least MinPassableGap vertically)
             if (WallManager.Instance != null)
             {
                 float halfHeight = candidatePlatformRect.height * 0.5f;
-                if (candidatePlatformRect.xMin < -2.0f && WallManager.Instance.IsSpikeNear(candidatePlatformRect.xMin, candidatePos.y, halfHeight + 0.45f))
+                float spikeClearance = halfHeight + WallLanes.MinPassableGap;
+                if (WallLanes.IntrudesLeftLane(candidatePlatformRect) && WallManager.Instance.IsSpikeNear(candidatePlatformRect.xMin, candidatePos.y, spikeClearance))
                 {
                     return false;
                 }
-                if (candidatePlatformRect.xMax > 2.0f && WallManager.Instance.IsSpikeNear(candidatePlatformRect.xMax, candidatePos.y, halfHeight + 0.45f))
+                if (WallLanes.IntrudesRightLane(candidatePlatformRect) && WallManager.Instance.IsSpikeNear(candidatePlatformRect.xMax, candidatePos.y, spikeClearance))
                 {
                     return false;
                 }
+            }
+
+            // 3. Check Opposite-Wall Blockade (spike or wall-flush platform on the opposite wall at same height)
+            if (WallLanes.IntrudesLeftLane(candidatePlatformRect) && IsBlockadeUnfair(candidatePlatformRect, true, currentPlatform))
+            {
+                return false;
+            }
+            if (WallLanes.IntrudesRightLane(candidatePlatformRect) && IsBlockadeUnfair(candidatePlatformRect, false, currentPlatform))
+            {
+                return false;
             }
 
             Rect candidateEnemyRect = hasEnemy ? GetEnemyWorldRect(candidatePos, platformScale, enemyLocalPos) : new Rect();
@@ -311,20 +464,18 @@ namespace MyProject
             for (int i = 0; i < platformPool.Count; i++)
             {
                 GameObject other = platformPool[i];
-                if (other == null || other == currentPlatform || !other.activeInHierarchy)
+                if (other == currentPlatform || !IsPlatformSolidAndActive(other))
                     continue;
 
-                Vector3 otherPos = other.transform.position;
-                Vector3 otherScale = other.transform.localScale;
-                Rect otherPlatformRect = GetPlatformWorldRect(otherPos, otherScale);
+                Rect otherPlatformRect = GetEffectivePlatformWorldRect(other);
 
-                // 2. Check Platform vs Platform overlap & narrow gap (Cat diameter 0.50f + 0.05f = 0.55f)
-                if (RectsOverlapOrNarrowGap(candidatePlatformRect, otherPlatformRect, 0.55f))
+                // 4. Check Platform vs Platform overlap & all directional gaps (left/right, top/bottom, diagonal >= MinPassableGap)
+                if (RectsOverlapOrNarrowGap(candidatePlatformRect, otherPlatformRect))
                 {
                     return false;
                 }
 
-                // 3. Check Platform vs Other Platform's active Enemy
+                // 5. Check Platform vs Other Platform's active Enemy
                 Transform otherEnemyTransform = other.transform.Find("Enemy");
                 if (otherEnemyTransform != null && otherEnemyTransform.gameObject.activeSelf)
                 {
@@ -335,19 +486,19 @@ namespace MyProject
                         enemyScale
                     );
 
-                    if (RectsOverlap(candidatePlatformRect, otherEnemyRect))
+                    if (RectsOverlap(candidatePlatformRect, otherEnemyRect, 0.25f))
                     {
                         return false;
                     }
 
-                    if (hasEnemy && RectsOverlap(candidateEnemyRect, otherEnemyRect))
+                    if (hasEnemy && RectsOverlap(candidateEnemyRect, otherEnemyRect, 0.25f))
                     {
                         return false;
                     }
                 }
 
-                // 4. Check Candidate Enemy vs Other Platform
-                if (hasEnemy && RectsOverlap(candidateEnemyRect, otherPlatformRect))
+                // 6. Check Candidate Enemy vs Other Platform
+                if (hasEnemy && RectsOverlap(candidateEnemyRect, otherPlatformRect, 0.25f))
                 {
                     return false;
                 }
@@ -381,8 +532,8 @@ namespace MyProject
 
                 Vector3 platformScale = platformInstance.transform.localScale;
                 float worldWidth = platformScale.x * 1.28f;
-                float maxX = Mathf.Max(0f, 2.6125f - (worldWidth / 2f));
-                float airMaxX = Mathf.Max(0f, 2.0625f - (worldWidth / 2f));
+                float maxX = Mathf.Max(0f, WallLanes.RightWallX - (worldWidth / 2f));
+                float airMaxX = Mathf.Max(0f, (WallLanes.RightWallX - WallLanes.MinPassableGap) - (worldWidth / 2f));
 
                 float enemyChance = DifficultyDirector.Instance != null
                     ? DifficultyDirector.Instance.GetEnemyChance(currentSpawnY)
@@ -410,7 +561,7 @@ namespace MyProject
                         }
                         else
                         {
-                            candidateX = Random.Range(-airMaxX, airMaxX); // Spawning freely in middle/air (70%)
+                            candidateX = Random.Range(-airMaxX, airMaxX); // Spawning freely in middle/air with >= MinPassableGap to walls (70%)
                         }
 
                         Vector3 candidatePos = new Vector3(candidateX, targetY, 0f);
@@ -439,21 +590,35 @@ namespace MyProject
                     }
                 }
 
+                // Safe centered fallback: x = 0f never touches either wall lane (leaves >= 1.65u to both walls)
                 if (!found)
                 {
-                    float candidateX = Random.Range(-maxX, maxX);
-                    chosenPos = new Vector3(candidateX, targetY, 0f);
                     if (shouldSpawnEnemy)
                     {
                         float localY = 0.64f + ((enemyScale / 2f) / platformScale.y);
                         chosenEnemyLocalPos = new Vector3(0f, localY, 0f);
+                    }
+                    for (int fallbackStep = 0; fallbackStep < 40; fallbackStep++)
+                    {
+                        Vector3 fallbackCandidate = new Vector3(0f, targetY, 0f);
+                        if (IsValidPlacement(platformInstance, fallbackCandidate, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos))
+                        {
+                            chosenPos = fallbackCandidate;
+                            found = true;
+                            break;
+                        }
+                        targetY += 0.25f;
+                    }
+                    if (!found)
+                    {
+                        chosenPos = new Vector3(0f, targetY, 0f);
                     }
                 }
 
                 platformInstance.transform.position = chosenPos;
                 platformInstance.SetActive(true);
 
-                // Configure MovingPlatform with final chosenPos.y
+                // Configure MovingPlatform with final chosenPos.y (only allow moving if full travel range remains valid)
                 MovingPlatform movingComp = platformInstance.GetComponent<MovingPlatform>();
                 if (movingComp != null)
                 {
@@ -464,6 +629,10 @@ namespace MyProject
                         ? DifficultyDirector.Instance.GetMovingSpeedMultiplier(chosenPos.y)
                         : 1f;
                     bool shouldMove = (shapeChoice == 0 || shapeChoice == 2) && (Random.value <= moveChance);
+                    if (shouldMove && !IsValidPlacement(platformInstance, chosenPos, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos, movingComp.MoveRange))
+                    {
+                        shouldMove = false;
+                    }
                     movingComp.ConfigureMovement(shapeChoice, shouldMove, speedMult);
                 }
 
@@ -474,11 +643,12 @@ namespace MyProject
                 bool shouldSpawnMagnet = !shouldSpawnEnemy && (Random.value <= magnetSpawnChance);
                 bool shouldSpawnFishTreat = !shouldSpawnEnemy && !shouldSpawnMagnet && (Random.value <= fishTreatSpawnChance);
 
-                // Ensure items never spawn on or dangerously near active wall spikes
+                // Ensure items never spawn on or dangerously near active wall spikes (accounting for moving platform travel range)
                 if (WallManager.Instance != null && (shouldSpawnMagnet || shouldSpawnFishTreat))
                 {
                     float itemWorldY = chosenPos.y + 0.64f * platformScale.y + (fishTreatScale * 0.5f + 0.25f);
-                    if (WallManager.Instance.IsSpikeNear(chosenPos.x, itemWorldY, 1.35f))
+                    float moveExpand = (movingComp != null && movingComp.IsMoving) ? movingComp.MoveRange : 0f;
+                    if (WallManager.Instance.IsSpikeNear(chosenPos.x, itemWorldY, 1.35f + moveExpand))
                     {
                         shouldSpawnMagnet = false;
                         shouldSpawnFishTreat = false;
@@ -529,6 +699,11 @@ namespace MyProject
             if (createdTemporaryTemplate)
             {
                 Destroy(template);
+            }
+
+            if (WallManager.Instance != null)
+            {
+                WallManager.Instance.ValidateSpikePositions();
             }
 
             Debug.Log($"Initialized platform pool with {poolSize} randomized platforms and pooled enemies.");
@@ -626,16 +801,12 @@ namespace MyProject
                 }
             }
 
-            // Attach and configure MovingPlatform component
+            // Attach MovingPlatform component (configured after final chosenPos is determined)
             MovingPlatform movingComp = platform.GetComponent<MovingPlatform>();
             if (movingComp == null)
             {
                 movingComp = platform.AddComponent<MovingPlatform>();
             }
-
-            bool isThresholdReached = (GameManager.Instance != null && GameManager.Instance.CurrentMeters >= movingPlatformScoreThreshold) || platform.transform.position.y >= movingPlatformScoreThreshold;
-            bool shouldMove = isThresholdReached && (shapeChoice == 0 || shapeChoice == 2) && (Random.value <= movingPlatformChance);
-            movingComp.ConfigureMovement(shapeChoice, shouldMove);
         }
 
         private void CreateEnemyChild(GameObject platform, bool shouldSpawnEnemy, Vector3 enemyLocalPos)
@@ -786,8 +957,8 @@ namespace MyProject
 
             Vector3 platformScale = platform.transform.localScale;
             float worldWidth = platformScale.x * 1.28f;
-            float maxX = Mathf.Max(0f, 2.6125f - (worldWidth / 2f));
-            float airMaxX = Mathf.Max(0f, 2.0625f - (worldWidth / 2f));
+            float maxX = Mathf.Max(0f, WallLanes.RightWallX - (worldWidth / 2f));
+            float airMaxX = Mathf.Max(0f, (WallLanes.RightWallX - WallLanes.MinPassableGap) - (worldWidth / 2f));
 
             // Dynamically anchor to the current highest active platform in the scene
             float baseTopY = GetHighestPlatformY(platform);
@@ -833,7 +1004,7 @@ namespace MyProject
                     }
                     else
                     {
-                        candidateX = Random.Range(-airMaxX, airMaxX); // Spawning freely in middle/air (70%)
+                        candidateX = Random.Range(-airMaxX, airMaxX); // Spawning freely in middle/air with >= MinPassableGap to walls (70%)
                     }
 
                     Vector3 candidatePos = new Vector3(candidateX, targetY, 0f);
@@ -862,21 +1033,35 @@ namespace MyProject
                 }
             }
 
+            // Safe centered fallback: x = 0f never touches either wall lane (leaves >= 1.65u to both walls)
             if (!found)
             {
-                float candidateX = Random.Range(-maxX, maxX);
-                chosenPos = new Vector3(candidateX, targetY, 0f);
                 if (shouldSpawnEnemy)
                 {
                     float localY = 0.64f + ((enemyScale / 2f) / platformScale.y);
                     chosenEnemyLocalPos = new Vector3(0f, localY, 0f);
+                }
+                for (int fallbackStep = 0; fallbackStep < 40; fallbackStep++)
+                {
+                    Vector3 fallbackCandidate = new Vector3(0f, targetY, 0f);
+                    if (IsValidPlacement(platform, fallbackCandidate, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos))
+                    {
+                        chosenPos = fallbackCandidate;
+                        found = true;
+                        break;
+                    }
+                    targetY += 0.25f;
+                }
+                if (!found)
+                {
+                    chosenPos = new Vector3(0f, targetY, 0f);
                 }
             }
 
             platform.transform.position = chosenPos;
             highestPlatformY = Mathf.Max(baseTopY, chosenPos.y);
 
-            // Re-anchor MovingPlatform initial Y position after recycling
+            // Re-anchor MovingPlatform initial Y position after recycling (only allow moving if full travel range remains valid)
             MovingPlatform movingComp = platform.GetComponent<MovingPlatform>();
             if (movingComp != null)
             {
@@ -887,6 +1072,10 @@ namespace MyProject
                     ? DifficultyDirector.Instance.GetMovingSpeedMultiplier(chosenPos.y)
                     : 1f;
                 bool shouldMove = (movingComp.ShapeChoice == 0 || movingComp.ShapeChoice == 2) && (Random.value <= moveChance);
+                if (shouldMove && !IsValidPlacement(platform, chosenPos, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos, movingComp.MoveRange))
+                {
+                    shouldMove = false;
+                }
                 movingComp.ConfigureMovement(movingComp.ShapeChoice, shouldMove, speedMult);
             }
 
@@ -912,11 +1101,12 @@ namespace MyProject
             bool shouldSpawnMagnet = !shouldSpawnEnemy && (Random.value <= magnetSpawnChance);
             bool shouldSpawnFishTreat = !shouldSpawnEnemy && !shouldSpawnMagnet && (Random.value <= fishTreatSpawnChance);
 
-            // Ensure items never spawn on or dangerously near active wall spikes
+            // Ensure items never spawn on or dangerously near active wall spikes (accounting for moving platform travel range)
             if (WallManager.Instance != null && (shouldSpawnMagnet || shouldSpawnFishTreat))
             {
                 float itemWorldY = chosenPos.y + 0.64f * platformScale.y + (fishTreatScale * 0.5f + 0.25f);
-                if (WallManager.Instance.IsSpikeNear(chosenPos.x, itemWorldY, 1.35f))
+                float moveExpand = (movingComp != null && movingComp.IsMoving) ? movingComp.MoveRange : 0f;
+                if (WallManager.Instance.IsSpikeNear(chosenPos.x, itemWorldY, 1.35f + moveExpand))
                 {
                     shouldSpawnMagnet = false;
                     shouldSpawnFishTreat = false;
@@ -1014,21 +1204,58 @@ namespace MyProject
             for (int i = 0; i < platformPool.Count; i++)
             {
                 GameObject p = platformPool[i];
-                if (p == null || !p.activeInHierarchy) continue;
+                if (!IsPlatformSolidAndActive(p)) continue;
 
-                float py = p.transform.position.y;
-                if (py >= minY && py <= maxY)
+                FragilePlatform fragile = p.GetComponent<FragilePlatform>();
+                if (fragile != null && fragile.enabled) continue;
+
+                MovingPlatform mp = p.GetComponent<MovingPlatform>();
+                if (mp != null && mp.IsMoving) continue;
+
+                Rect r = GetPlatformWorldRect(p.transform.position, p.transform.localScale);
+                if (WallLanes.IntrudesLeftLane(r) || WallLanes.IntrudesRightLane(r)) continue;
+
+                if (r.yMax >= minY && r.yMax <= maxY)
                 {
-                    float px = p.transform.position.x;
-                    // Check if platform is in the middle (not flush against either wall)
-                    if (Mathf.Abs(px) < 1.8f)
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
             return false;
         }
+
+#if UNITY_EDITOR
+        private void OnDrawGizmos()
+        {
+            if (platformPool == null) return;
+            for (int i = 0; i < platformPool.Count; i++)
+            {
+                GameObject p = platformPool[i];
+                if (!IsPlatformSolidAndActive(p)) continue;
+
+                Rect r = GetEffectivePlatformWorldRect(p);
+                bool blocksLane = WallLanes.IntrudesLeftLane(r) || WallLanes.IntrudesRightLane(r);
+                if (blocksLane)
+                {
+                    Gizmos.color = new Color(1f, 0.25f, 0.2f, 0.35f);
+                    Gizmos.DrawCube(new Vector3(r.center.x, r.center.y, 0f), new Vector3(r.width, r.height, 0.1f));
+                }
+                else
+                {
+                    FragilePlatform fragile = p.GetComponent<FragilePlatform>();
+                    MovingPlatform mp = p.GetComponent<MovingPlatform>();
+                    Transform enemy = p.transform.Find("Enemy");
+                    bool qualifiesAsSteppingStone = (fragile == null || !fragile.enabled)
+                        && (mp == null || !mp.IsMoving)
+                        && (enemy == null || !enemy.gameObject.activeSelf);
+                    if (qualifiesAsSteppingStone)
+                    {
+                        Gizmos.color = new Color(0.2f, 0.95f, 0.35f, 0.85f);
+                        Gizmos.DrawWireCube(new Vector3(r.center.x, r.center.y, 0f), new Vector3(r.width, r.height, 0.1f));
+                    }
+                }
+            }
+        }
+#endif
 
         public bool IsPlatform(GameObject go)
         {

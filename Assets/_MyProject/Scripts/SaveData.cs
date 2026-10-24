@@ -23,6 +23,10 @@ namespace MyProject
             public int lifetimeWallKicks = 0;
             public string selectedSkin = "orange";
             public List<string> unlockedSkins = new List<string> { "orange" };
+            public string selectedHat = "none";
+            public List<string> unlockedHats = new List<string> { "none" };
+            public string selectedTrail = "none";
+            public List<string> unlockedTrails = new List<string> { "none" };
 
             // Daily Missions tracking (resets at local midnight yyyyMMdd)
             public string dailyMissionDate = "";
@@ -96,6 +100,8 @@ namespace MyProject
             model.totalRuns = PlayerPrefs.GetInt("CatClimb_TotalRuns", 0);
             model.lifetimeDefeatedEnemies = PlayerPrefs.GetInt("CatClimb_DefeatedEnemies", 0);
             model.selectedSkin = PlayerPrefs.GetString("CatClimb_SelectedSkin", "orange");
+            model.selectedHat = PlayerPrefs.GetString("CatClimb_SelectedHat", "none");
+            model.selectedTrail = PlayerPrefs.GetString("CatClimb_SelectedTrail", "none");
 
             string[] skinIds = { "orange", "pink", "ninja", "gold", "cyan" };
             for (int i = 0; i < skinIds.Length; i++)
@@ -106,6 +112,32 @@ namespace MyProject
                     if (!model.unlockedSkins.Contains(id))
                     {
                         model.unlockedSkins.Add(id);
+                    }
+                }
+            }
+
+            string[] hatIds = { "none", "party", "ninja_band", "crown", "astro" };
+            for (int i = 0; i < hatIds.Length; i++)
+            {
+                string id = hatIds[i];
+                if (id == "none" || PlayerPrefs.GetInt("CatClimb_HatUnlocked_" + id, 0) == 1)
+                {
+                    if (!model.unlockedHats.Contains(id))
+                    {
+                        model.unlockedHats.Add(id);
+                    }
+                }
+            }
+
+            string[] trailIds = { "none", "sakura", "starlight", "cyber" };
+            for (int i = 0; i < trailIds.Length; i++)
+            {
+                string id = trailIds[i];
+                if (id == "none" || PlayerPrefs.GetInt("CatClimb_TrailUnlocked_" + id, 0) == 1)
+                {
+                    if (!model.unlockedTrails.Contains(id))
+                    {
+                        model.unlockedTrails.Add(id);
                     }
                 }
             }

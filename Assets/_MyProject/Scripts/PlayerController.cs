@@ -235,10 +235,46 @@ namespace MyProject
         public Sprite hatPartySprite;
         public Sprite hatAstroSprite;
 
+        [Header("Cat Breed Sprites")]
+        public Sprite skinCalicoSprite;
+        public Sprite skinSiameseSprite;
+        public Sprite skinRussianBlueSprite;
+        public Sprite skinTuxedoSprite;
+
         private SpriteRenderer hatRenderer;
         private TrailRenderer cosmeticTrail;
         private static Material sharedTrailMat;
         private static readonly System.Collections.Generic.Dictionary<string, Sprite> runtimeHatSprites = new System.Collections.Generic.Dictionary<string, Sprite>();
+        private static readonly System.Collections.Generic.Dictionary<string, Sprite> runtimeBreedPreviewSprites = new System.Collections.Generic.Dictionary<string, Sprite>();
+        private static readonly System.Collections.Generic.Dictionary<string, Sprite> runtimeBreedFrameSprites = new System.Collections.Generic.Dictionary<string, Sprite>();
+        private string activeHatId = "none";
+        private float activeHatScale = 0.30f;
+        private float activeHatOffsetX = 0f;
+        private float activeHatOffsetY = 0.04f;
+
+        private bool baseSpritesCached = false;
+        private Sprite baseWalkingSprite;
+        private Sprite baseWalkingSprite2;
+        private Sprite baseWalkingSprite3;
+        private Sprite baseWalkingSprite4;
+        private Sprite baseIdleSprite;
+        private Sprite baseTransitionSprite;
+        private Sprite baseCrouchSprite;
+        private Sprite baseCrouchDeepSprite;
+        private Sprite baseTakeoffSprite;
+        private Sprite baseLaunchSprite;
+        private Sprite baseRise1Sprite;
+        private Sprite baseRise2Sprite;
+        private Sprite baseJumpSprite;
+        private Sprite baseVerticalJumpSprite;
+        private Sprite baseClimbSprite;
+        private Sprite baseClimbSprite2;
+        private Sprite baseClimbSprite3;
+        private Sprite baseClimbSprite4;
+        private Sprite baseAttackSprite1;
+        private Sprite baseAttackSprite2;
+        private Sprite baseAttackSprite3;
+        private Sprite baseAttackSprite4;
 
         public bool IsTiltControlEnabled => useTiltControl;
 
@@ -297,6 +333,19 @@ namespace MyProject
             };
             circleCollider.sharedMaterial = frictionlessMaterial;
 
+            // Pre-warm runtime hat sprite cache from serialized references for standalone builds
+            if (hatCrownSprite != null) runtimeHatSprites["crown"] = hatCrownSprite;
+            if (hatNinjaBandSprite != null) runtimeHatSprites["ninja_band"] = hatNinjaBandSprite;
+            if (hatPartySprite != null) runtimeHatSprites["party"] = hatPartySprite;
+            if (hatAstroSprite != null) runtimeHatSprites["astro"] = hatAstroSprite;
+
+            EnsureBaseSpritesCached();
+            if (baseIdleSprite != null) runtimeBreedPreviewSprites["orange"] = baseIdleSprite;
+            if (skinCalicoSprite != null) runtimeBreedPreviewSprites["calico"] = skinCalicoSprite;
+            if (skinSiameseSprite != null) runtimeBreedPreviewSprites["siamese"] = skinSiameseSprite;
+            if (skinRussianBlueSprite != null) runtimeBreedPreviewSprites["russian_blue"] = skinRussianBlueSprite;
+            if (skinTuxedoSprite != null) runtimeBreedPreviewSprites["tuxedo"] = skinTuxedoSprite;
+
             ApplySelectedSkin();
         }
 
@@ -313,6 +362,59 @@ namespace MyProject
             }
         }
 
+        private void EnsureBaseSpritesCached()
+        {
+            if (baseSpritesCached) return;
+            if (idleSprite == null && walkingSprite == null) return;
+
+            baseWalkingSprite = walkingSprite;
+            baseWalkingSprite2 = walkingSprite2;
+            baseWalkingSprite3 = walkingSprite3;
+            baseWalkingSprite4 = walkingSprite4;
+            baseIdleSprite = idleSprite;
+            baseTransitionSprite = transitionSprite;
+            baseCrouchSprite = crouchSprite;
+            baseCrouchDeepSprite = crouchDeepSprite;
+            baseTakeoffSprite = takeoffSprite;
+            baseLaunchSprite = launchSprite;
+            baseRise1Sprite = rise1Sprite;
+            baseRise2Sprite = rise2Sprite;
+            baseJumpSprite = jumpSprite;
+            baseVerticalJumpSprite = verticalJumpSprite;
+            baseClimbSprite = climbSprite;
+            baseClimbSprite2 = climbSprite2;
+            baseClimbSprite3 = climbSprite3;
+            baseClimbSprite4 = climbSprite4;
+            baseAttackSprite1 = attackSprite1;
+            baseAttackSprite2 = attackSprite2;
+            baseAttackSprite3 = attackSprite3;
+            baseAttackSprite4 = attackSprite4;
+            baseSpritesCached = true;
+        }
+
+        public static string NormalizeSkinId(string skinId)
+        {
+            if (string.IsNullOrEmpty(skinId)) return "orange";
+            switch (skinId)
+            {
+                case "pink":
+                case "calico":
+                    return "calico";
+                case "ninja":
+                case "siamese":
+                    return "siamese";
+                case "gold":
+                case "russian_blue":
+                    return "russian_blue";
+                case "cyan":
+                case "tuxedo":
+                    return "tuxedo";
+                case "orange":
+                default:
+                    return "orange";
+            }
+        }
+
         public void ApplySelectedSkin()
         {
             if (spriteRenderer == null)
@@ -320,10 +422,45 @@ namespace MyProject
                 spriteRenderer = GetComponentInChildren<SpriteRenderer>();
             }
 
+            EnsureBaseSpritesCached();
+            string rawSkinId = PlayerPrefs.GetString(SELECTED_SKIN_KEY, "orange");
+            string selectedSkinId = NormalizeSkinId(rawSkinId);
+            if (rawSkinId != selectedSkinId)
+            {
+                PlayerPrefs.SetString(SELECTED_SKIN_KEY, selectedSkinId);
+            }
+
+            if (baseSpritesCached)
+            {
+                walkingSprite = GetBreedFrameSprite(baseWalkingSprite, selectedSkinId, false);
+                walkingSprite2 = GetBreedFrameSprite(baseWalkingSprite2, selectedSkinId, false);
+                walkingSprite3 = GetBreedFrameSprite(baseWalkingSprite3, selectedSkinId, false);
+                walkingSprite4 = GetBreedFrameSprite(baseWalkingSprite4, selectedSkinId, false);
+                idleSprite = GetBreedFrameSprite(baseIdleSprite, selectedSkinId, true);
+                transitionSprite = GetBreedFrameSprite(baseTransitionSprite, selectedSkinId, false);
+                crouchSprite = GetBreedFrameSprite(baseCrouchSprite, selectedSkinId, false);
+                crouchDeepSprite = GetBreedFrameSprite(baseCrouchDeepSprite, selectedSkinId, false);
+                takeoffSprite = GetBreedFrameSprite(baseTakeoffSprite, selectedSkinId, false);
+                launchSprite = GetBreedFrameSprite(baseLaunchSprite, selectedSkinId, false);
+                rise1Sprite = GetBreedFrameSprite(baseRise1Sprite, selectedSkinId, false);
+                rise2Sprite = GetBreedFrameSprite(baseRise2Sprite, selectedSkinId, false);
+                jumpSprite = GetBreedFrameSprite(baseJumpSprite, selectedSkinId, false);
+                verticalJumpSprite = GetBreedFrameSprite(baseVerticalJumpSprite, selectedSkinId, false);
+                climbSprite = GetBreedFrameSprite(baseClimbSprite, selectedSkinId, false);
+                climbSprite2 = GetBreedFrameSprite(baseClimbSprite2, selectedSkinId, false);
+                climbSprite3 = GetBreedFrameSprite(baseClimbSprite3, selectedSkinId, false);
+                climbSprite4 = GetBreedFrameSprite(baseClimbSprite4, selectedSkinId, false);
+                attackSprite1 = GetBreedFrameSprite(baseAttackSprite1, selectedSkinId, false);
+                attackSprite2 = GetBreedFrameSprite(baseAttackSprite2, selectedSkinId, false);
+                attackSprite3 = GetBreedFrameSprite(baseAttackSprite3, selectedSkinId, false);
+                attackSprite4 = GetBreedFrameSprite(baseAttackSprite4, selectedSkinId, false);
+            }
+
             if (spriteRenderer != null)
             {
-                string selectedSkinId = PlayerPrefs.GetString(SELECTED_SKIN_KEY, "orange");
-                spriteRenderer.color = GetSkinColor(selectedSkinId);
+                // Always render true pixel-art colors of each cat breed without flat color tinting
+                spriteRenderer.color = Color.white;
+                ApplySpriteState(currentVisualState);
             }
 
             ApplySelectedHat();
@@ -332,16 +469,347 @@ namespace MyProject
 
         public static Color GetSkinColor(string skinId)
         {
-            switch (skinId)
+            return Color.white;
+        }
+
+        public static Sprite GetOrCreateRuntimeBreedPreviewSprite(string skinId)
+        {
+            string breedId = NormalizeSkinId(skinId);
+            if (runtimeBreedPreviewSprites.TryGetValue(breedId, out Sprite cached) && cached != null)
             {
-                case "pink": return new Color(1f, 0.65f, 0.8f, 1f);
-                case "ninja": return new Color(0.35f, 0.35f, 0.45f, 1f);
-                case "gold": return new Color(1f, 0.84f, 0.1f, 1f);
-                case "cyan": return new Color(0.2f, 0.9f, 1f, 1f);
-                case "orange":
-                default:
-                    return Color.white;
+                return cached;
             }
+
+#if UNITY_EDITOR
+            string assetPath = "Assets/_MyProject/Sprites/pixel_cat_idle.png";
+            if (breedId == "calico") assetPath = "Assets/_MyProject/Sprites/Skin_Calico.png";
+            else if (breedId == "siamese") assetPath = "Assets/_MyProject/Sprites/Skin_Siamese.png";
+            else if (breedId == "russian_blue") assetPath = "Assets/_MyProject/Sprites/Skin_RussianBlue.png";
+            else if (breedId == "tuxedo") assetPath = "Assets/_MyProject/Sprites/Skin_Tuxedo.png";
+
+            Sprite loaded = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+            if (loaded != null)
+            {
+                runtimeBreedPreviewSprites[breedId] = loaded;
+                return loaded;
+            }
+#endif
+            if (Instance != null)
+            {
+                Instance.EnsureBaseSpritesCached();
+                if (breedId == "orange" && Instance.baseIdleSprite != null)
+                {
+                    runtimeBreedPreviewSprites[breedId] = Instance.baseIdleSprite;
+                    return Instance.baseIdleSprite;
+                }
+                if (breedId == "calico" && Instance.skinCalicoSprite != null)
+                {
+                    runtimeBreedPreviewSprites[breedId] = Instance.skinCalicoSprite;
+                    return Instance.skinCalicoSprite;
+                }
+                if (breedId == "siamese" && Instance.skinSiameseSprite != null)
+                {
+                    runtimeBreedPreviewSprites[breedId] = Instance.skinSiameseSprite;
+                    return Instance.skinSiameseSprite;
+                }
+                if (breedId == "russian_blue" && Instance.skinRussianBlueSprite != null)
+                {
+                    runtimeBreedPreviewSprites[breedId] = Instance.skinRussianBlueSprite;
+                    return Instance.skinRussianBlueSprite;
+                }
+                if (breedId == "tuxedo" && Instance.skinTuxedoSprite != null)
+                {
+                    runtimeBreedPreviewSprites[breedId] = Instance.skinTuxedoSprite;
+                    return Instance.skinTuxedoSprite;
+                }
+                if (Instance.baseIdleSprite != null)
+                {
+                    Sprite generated = CreateBreedRemappedSprite(Instance.baseIdleSprite, breedId);
+                    runtimeBreedPreviewSprites[breedId] = generated;
+                    return generated;
+                }
+            }
+            return null;
+        }
+
+        private Sprite GetBreedFrameSprite(Sprite baseSprite, string breedId, bool isIdle)
+        {
+            if (baseSprite == null) return null;
+            breedId = NormalizeSkinId(breedId);
+            if (breedId == "orange") return baseSprite;
+
+            if (isIdle)
+            {
+                Sprite preview = GetOrCreateRuntimeBreedPreviewSprite(breedId);
+                if (preview != null) return preview;
+            }
+
+            string cacheKey = breedId + "_" + baseSprite.GetInstanceID();
+            if (runtimeBreedFrameSprites.TryGetValue(cacheKey, out Sprite cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Sprite remapped = CreateBreedRemappedSprite(baseSprite, breedId);
+            runtimeBreedFrameSprites[cacheKey] = remapped;
+            return remapped;
+        }
+
+        private static Sprite CreateBreedRemappedSprite(Sprite sourceSprite, string breedId)
+        {
+            if (sourceSprite == null || sourceSprite.texture == null) return sourceSprite;
+            Texture2D srcTex = sourceSprite.texture;
+            int w = srcTex.width;
+            int h = srcTex.height;
+
+            Color32[] pixels = null;
+            if (srcTex.isReadable)
+            {
+                pixels = srcTex.GetPixels32();
+            }
+            else
+            {
+                RenderTexture rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                RenderTexture prev = RenderTexture.active;
+                Graphics.Blit(srcTex, rt);
+                RenderTexture.active = rt;
+                Texture2D tempRead = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                tempRead.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tempRead.Apply();
+                RenderTexture.active = prev;
+                RenderTexture.ReleaseTemporary(rt);
+                pixels = tempRead.GetPixels32();
+                Destroy(tempRead);
+            }
+
+            if (pixels == null || pixels.Length != w * h) return sourceSprite;
+
+            // Compute opaque bounding box so coat zones adapt naturally to crouch, jump, climb, and attack poses
+            int minX = w, maxX = 0, minY = h, maxY = 0;
+            for (int y = 0; y < h; y++)
+            {
+                int row = y * w;
+                for (int x = 0; x < w; x++)
+                {
+                    if (pixels[row + x].a > 128)
+                    {
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+
+            float spanX = Mathf.Max(1f, maxX - minX);
+            float spanY = Mathf.Max(1f, maxY - minY);
+
+            for (int y = minY; y <= maxY; y++)
+            {
+                int row = y * w;
+                float ny = (y - minY) / spanY; // 0.0 at bottom/paws, 1.0 at top/ears
+                for (int x = minX; x <= maxX; x++)
+                {
+                    int idx = row + x;
+                    Color32 c = pixels[idx];
+                    if (c.a <= 128) continue;
+
+                    float nx = (x - minX) / spanX; // 0.0 at left/head, 1.0 at right/tail
+                    int r = c.r;
+                    int g = c.g;
+                    int b = c.b;
+
+                    bool isDarkOutline = (r < 75 && g < 55 && b < 55);
+                    bool isWhitePawOrEye = (r > 235 && g > 230 && b > 210);
+                    bool isPinkEarOrNose = (r > 180 && b > g + 10);
+                    bool isCreamChestOrMuzzle = !isWhitePawOrEye && !isPinkEarOrNose && (r > 220 && g > 170 && b > 95 && b <= 215);
+
+                    if (isDarkOutline)
+                    {
+                        // Check if this dark pixel is inside the eye iris (adjacent to eye-white in the head region)
+                        if (nx < 0.48f && ny > 0.35f && ny < 0.80f && HasNearbyEyeWhite(pixels, w, h, x, y))
+                        {
+                            if (breedId == "siamese")
+                            {
+                                pixels[idx] = new Color32(42, 148, 250, c.a); // Sapphire-blue eyes
+                            }
+                            else if (breedId == "russian_blue")
+                            {
+                                pixels[idx] = new Color32(42, 212, 108, c.a); // Vivid emerald-green eyes
+                            }
+                            else if (breedId == "tuxedo")
+                            {
+                                pixels[idx] = new Color32(238, 158, 28, c.a); // Golden-amber eyes
+                            }
+                        }
+                        continue;
+                    }
+
+                    if (isWhitePawOrEye)
+                    {
+                        if (breedId == "siamese" && ny < 0.25f)
+                        {
+                            pixels[idx] = new Color32(58, 34, 24, c.a); // Dark chocolate seal-point paws
+                        }
+                        continue;
+                    }
+
+                    if (isPinkEarOrNose)
+                    {
+                        if (breedId == "siamese" && ny < 0.65f && nx < 0.28f)
+                        {
+                            pixels[idx] = new Color32(48, 28, 20, c.a); // Dark seal-point nose
+                        }
+                        continue;
+                    }
+
+                    if (isCreamChestOrMuzzle)
+                    {
+                        if (breedId == "calico")
+                        {
+                            pixels[idx] = new Color32(250, 248, 246, c.a); // Crisp snow-white chest & muzzle
+                        }
+                        else if (breedId == "siamese")
+                        {
+                            if (nx < 0.36f && ny > 0.42f && ny < 0.74f)
+                            {
+                                pixels[idx] = new Color32(66, 38, 26, c.a); // Seal-point face mask
+                            }
+                            else
+                            {
+                                pixels[idx] = new Color32(248, 235, 208, c.a); // Warm ivory cream chest
+                            }
+                        }
+                        else if (breedId == "russian_blue")
+                        {
+                            pixels[idx] = new Color32(158, 174, 198, c.a); // Silver-frosted slate ruff
+                        }
+                        else if (breedId == "tuxedo")
+                        {
+                            pixels[idx] = new Color32(250, 250, 255, c.a); // Snowy-white tuxedo bib & muzzle
+                        }
+                        continue;
+                    }
+
+                    // Remaining pixels are base orange fur & darker tabby stripes
+                    float shade = Mathf.Clamp01((r - 110f) / 140f); // 0 = dark stripe, 1 = bright fur
+
+                    if (breedId == "calico")
+                    {
+                        bool inCharcoalPatch =
+                            (nx > 0.30f && nx <= 0.48f && ny > 0.66f) ||                       // Right ear & crown patch
+                            (nx >= 0.58f && nx <= 0.80f && ny >= 0.42f && ny <= 0.68f) ||      // Rear back charcoal patch
+                            (nx >= 0.27f && nx <= 0.41f && ny >= 0.24f && ny <= 0.42f) ||      // Shoulder charcoal spot
+                            (nx > 0.76f && ny > 0.62f);                                        // Tail tip charcoal patch
+
+                        bool inGingerPatch = !inCharcoalPatch && (
+                            (nx >= 0.08f && nx <= 0.46f && ny >= 0.46f) ||                     // Forehead/cheek & left ear ginger patch
+                            (nx >= 0.40f && nx <= 0.72f && ny >= 0.24f && ny <= 0.62f) ||      // Mid-back & hip ginger patches
+                            (nx > 0.74f && ny >= 0.38f));                                      // Mid-tail ginger ring
+
+                        if (inCharcoalPatch)
+                        {
+                            byte v = (byte)Mathf.RoundToInt(Mathf.Lerp(40f, 64f, shade));
+                            pixels[idx] = new Color32(v, (byte)(v - 2), (byte)(v + 4), c.a);
+                        }
+                        else if (inGingerPatch)
+                        {
+                            byte gr = (byte)Mathf.RoundToInt(Mathf.Lerp(205f, 238f, shade));
+                            byte gg = (byte)Mathf.RoundToInt(Mathf.Lerp(95f, 132f, shade));
+                            byte gb = (byte)Mathf.RoundToInt(Mathf.Lerp(22f, 34f, shade));
+                            pixels[idx] = new Color32(gr, gg, gb, c.a);
+                        }
+                        else
+                        {
+                            byte wr = (byte)Mathf.RoundToInt(Mathf.Lerp(212f, 250f, shade));
+                            byte wg = (byte)Mathf.RoundToInt(Mathf.Lerp(216f, 250f, shade));
+                            byte wb = (byte)Mathf.RoundToInt(Mathf.Lerp(228f, 253f, shade));
+                            pixels[idx] = new Color32(wr, wg, wb, c.a);
+                        }
+                    }
+                    else if (breedId == "siamese")
+                    {
+                        bool inSealPoint =
+                            (ny > 0.72f) ||                                                    // Dark seal-point ears
+                            (nx < 0.36f && ny > 0.42f && ny < 0.74f) ||                        // Dark seal-point face mask
+                            (ny < 0.28f) ||                                                    // Dark seal-point lower legs & paws
+                            (nx > 0.72f);                                                      // Dark seal-point tail
+
+                        if (inSealPoint)
+                        {
+                            byte sr = (byte)Mathf.RoundToInt(Mathf.Lerp(52f, 78f, shade));
+                            byte sg = (byte)Mathf.RoundToInt(Mathf.Lerp(30f, 48f, shade));
+                            byte sb = (byte)Mathf.RoundToInt(Mathf.Lerp(20f, 34f, shade));
+                            pixels[idx] = new Color32(sr, sg, sb, c.a);
+                        }
+                        else
+                        {
+                            byte cr = (byte)Mathf.RoundToInt(Mathf.Lerp(232f, 250f, shade));
+                            byte cg = (byte)Mathf.RoundToInt(Mathf.Lerp(210f, 235f, shade));
+                            byte cb = (byte)Mathf.RoundToInt(Mathf.Lerp(175f, 204f, shade));
+                            pixels[idx] = new Color32(cr, cg, cb, c.a);
+                        }
+                    }
+                    else if (breedId == "russian_blue")
+                    {
+                        byte br = (byte)Mathf.RoundToInt(Mathf.Lerp(64f, 104f, shade));
+                        byte bg = (byte)Mathf.RoundToInt(Mathf.Lerp(76f, 122f, shade));
+                        byte bb = (byte)Mathf.RoundToInt(Mathf.Lerp(98f, 152f, shade));
+                        pixels[idx] = new Color32(br, bg, bb, c.a);
+                    }
+                    else if (breedId == "tuxedo")
+                    {
+                        bool inWhiteBlazeOrSocks =
+                            (nx >= 0.12f && nx <= 0.23f && ny >= 0.44f && ny <= 0.64f) ||      // White nose/forehead blaze
+                            (ny < 0.13f);                                                      // White socks
+
+                        if (inWhiteBlazeOrSocks)
+                        {
+                            pixels[idx] = new Color32(248, 248, 252, c.a);
+                        }
+                        else
+                        {
+                            byte tr = (byte)Mathf.RoundToInt(Mathf.Lerp(24f, 44f, shade));
+                            byte tg = (byte)Mathf.RoundToInt(Mathf.Lerp(26f, 48f, shade));
+                            byte tb = (byte)Mathf.RoundToInt(Mathf.Lerp(34f, 60f, shade));
+                            pixels[idx] = new Color32(tr, tg, tb, c.a);
+                        }
+                    }
+                }
+            }
+
+            Texture2D outTex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            outTex.filterMode = FilterMode.Point;
+            outTex.wrapMode = TextureWrapMode.Clamp;
+            outTex.SetPixels32(pixels);
+            outTex.Apply();
+
+            Rect rect = sourceSprite.rect;
+            Vector2 pivot = new Vector2(sourceSprite.pivot.x / rect.width, sourceSprite.pivot.y / rect.height);
+            Sprite newSprite = Sprite.Create(outTex, rect, pivot, sourceSprite.pixelsPerUnit);
+            newSprite.name = sourceSprite.name + "_" + breedId;
+            return newSprite;
+        }
+
+        private static bool HasNearbyEyeWhite(Color32[] pixels, int w, int h, int cx, int cy)
+        {
+            for (int dy = -2; dy <= 2; dy++)
+            {
+                int ny = cy + dy;
+                if (ny < 0 || ny >= h) continue;
+                int row = ny * w;
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    int nx = cx + dx;
+                    if (nx < 0 || nx >= w) continue;
+                    Color32 p = pixels[row + nx];
+                    if (p.a > 128 && p.r > 235 && p.g > 230 && p.b > 210)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private void ApplySelectedHat()
@@ -349,6 +817,7 @@ namespace MyProject
             if (spriteRenderer == null) return;
 
             string hatId = PlayerPrefs.GetString(SELECTED_HAT_KEY, "none");
+            activeHatId = hatId;
             if (string.IsNullOrEmpty(hatId) || hatId == "none")
             {
                 if (hatRenderer != null)
@@ -356,6 +825,35 @@ namespace MyProject
                     hatRenderer.enabled = false;
                 }
                 return;
+            }
+
+            switch (hatId)
+            {
+                case "crown":
+                    activeHatScale = 0.30f;
+                    activeHatOffsetX = 0.00f;
+                    activeHatOffsetY = 0.04f;
+                    break;
+                case "ninja_band":
+                    activeHatScale = 0.32f;
+                    activeHatOffsetX = 0.03f;
+                    activeHatOffsetY = -0.04f;
+                    break;
+                case "party":
+                    activeHatScale = 0.30f;
+                    activeHatOffsetX = 0.00f;
+                    activeHatOffsetY = 0.08f;
+                    break;
+                case "astro":
+                    activeHatScale = 0.38f;
+                    activeHatOffsetX = -0.01f;
+                    activeHatOffsetY = -0.06f;
+                    break;
+                default:
+                    activeHatScale = 0.30f;
+                    activeHatOffsetX = 0.00f;
+                    activeHatOffsetY = 0.04f;
+                    break;
             }
 
             if (hatRenderer == null)
@@ -392,34 +890,9 @@ namespace MyProject
         {
             if (hatRenderer == null || !hatRenderer.enabled || spriteRenderer == null) return;
 
-            string hatId = PlayerPrefs.GetString(SELECTED_HAT_KEY, "none");
-            float hatScale = 0.30f;
-            float hatOffsetX = 0f;
-            float hatOffsetY = 0.04f;
-
-            switch (hatId)
-            {
-                case "crown":
-                    hatScale = 0.30f;
-                    hatOffsetX = 0.00f;
-                    hatOffsetY = 0.04f;
-                    break;
-                case "ninja_band":
-                    hatScale = 0.32f;
-                    hatOffsetX = 0.03f;
-                    hatOffsetY = -0.04f;
-                    break;
-                case "party":
-                    hatScale = 0.30f;
-                    hatOffsetX = 0.00f;
-                    hatOffsetY = 0.08f;
-                    break;
-                case "astro":
-                    hatScale = 0.38f;
-                    hatOffsetX = -0.01f;
-                    hatOffsetY = -0.06f;
-                    break;
-            }
+            float hatScale = activeHatScale;
+            float hatOffsetX = activeHatOffsetX;
+            float hatOffsetY = activeHatOffsetY;
 
             // Head anchor in default left-facing sprite space (1.0 unit = 100px on the 128x128 canvas)
             Sprite currentCatSprite = spriteRenderer.sprite;
@@ -499,6 +972,11 @@ namespace MyProject
             if (hatPartySprite == null) hatPartySprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/HatParty.png");
             if (hatAstroSprite == null) hatAstroSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/HatAstro.png");
 #endif
+            if (hatCrownSprite != null) runtimeHatSprites["crown"] = hatCrownSprite;
+            if (hatNinjaBandSprite != null) runtimeHatSprites["ninja_band"] = hatNinjaBandSprite;
+            if (hatPartySprite != null) runtimeHatSprites["party"] = hatPartySprite;
+            if (hatAstroSprite != null) runtimeHatSprites["astro"] = hatAstroSprite;
+
             switch (hatId)
             {
                 case "crown": return hatCrownSprite != null ? hatCrownSprite : GetOrCreateRuntimeHatSprite("crown");

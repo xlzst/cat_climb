@@ -24,6 +24,7 @@ namespace MyProject
         private CircleCollider2D circleCollider;
         private SpriteRenderer spriteRenderer;
         private bool isAttracted = false;
+        public bool IsAttracted => isAttracted;
 
         private void Awake()
         {
