@@ -186,6 +186,11 @@ namespace MyProject
         private Camera mainCamera;
         private bool isInvulnerable = false;
         private Coroutine invulnerabilityCoroutine;
+        private bool isDying = false;
+        public bool IsDying => isDying;
+        private Coroutine deathTumbleCoroutine;
+        private Coroutine meleeHitStopCoroutine;
+        private float wallDustTimer = 0f;
 
         [Header("Input Forgiveness")]
         [Tooltip("Grace period after walking off a ledge during which a jump is still allowed.")]
@@ -234,12 +239,20 @@ namespace MyProject
         public Sprite hatNinjaBandSprite;
         public Sprite hatPartySprite;
         public Sprite hatAstroSprite;
+        public Sprite hatChefSprite;
+        public Sprite hatWizardSprite;
+        public Sprite hatVikingSprite;
+        public Sprite hatPirateSprite;
 
         [Header("Cat Breed Sprites")]
         public Sprite skinCalicoSprite;
         public Sprite skinSiameseSprite;
         public Sprite skinRussianBlueSprite;
         public Sprite skinTuxedoSprite;
+        public Sprite skinBengalSprite;
+        public Sprite skinPersianSprite;
+        public Sprite skinMaineCoonSprite;
+        public Sprite skinLuckyCatSprite;
 
         private SpriteRenderer hatRenderer;
         private TrailRenderer cosmeticTrail;
@@ -276,15 +289,21 @@ namespace MyProject
         private Sprite baseAttackSprite3;
         private Sprite baseAttackSprite4;
 
-        public bool IsTiltControlEnabled => useTiltControl;
+        public bool IsTiltControlEnabled => ActiveControlScheme == ControlScheme.Tilt;
+        public ControlScheme ActiveControlScheme => SaveData.GetControlScheme();
 
         public void SetTiltControlEnabled(bool enabled)
         {
-            useTiltControl = enabled;
-            PlayerPrefs.SetInt(TILT_PREF_KEY, enabled ? 1 : 0);
-            PlayerPrefs.Save();
+            SetControlScheme(enabled ? ControlScheme.Tilt : ControlScheme.VirtualJoystick);
+        }
 
-            if (enabled && isActiveAndEnabled)
+        public void SetControlScheme(ControlScheme scheme)
+        {
+            SaveData.SetControlScheme(scheme);
+            bool tiltEnabled = (scheme == ControlScheme.Tilt);
+            useTiltControl = tiltEnabled;
+
+            if (tiltEnabled && isActiveAndEnabled)
             {
                 if (GravitySensor.current != null) InputSystem.EnableDevice(GravitySensor.current);
                 if (Accelerometer.current != null) InputSystem.EnableDevice(Accelerometer.current);
@@ -294,6 +313,27 @@ namespace MyProject
                 if (GravitySensor.current != null) InputSystem.DisableDevice(GravitySensor.current);
                 if (Accelerometer.current != null) InputSystem.DisableDevice(Accelerometer.current);
             }
+
+            if (VirtualJoystickUI.Instance != null)
+            {
+                VirtualJoystickUI.Instance.RefreshVisibility();
+            }
+            if (TutorialUI.Instance != null)
+            {
+                TutorialUI.Instance.RefreshCurrentStepText();
+            }
+        }
+
+        /// <summary>
+        /// Entry point called by VirtualJoystickUI's right-side JUMP/KICK button on pointer down.
+        /// </summary>
+        public void TriggerVirtualJumpAction()
+        {
+            if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing)
+            {
+                return;
+            }
+            HandleTapAction();
         }
 
         private void Awake()
@@ -306,8 +346,8 @@ namespace MyProject
             spriteRenderer = GetComponentInChildren<SpriteRenderer>();
             mainCamera = Camera.main;
 
-            // Tilt steering is opt-in (Settings). Unexpected drift from a slightly tilted phone feels like lost control.
-            useTiltControl = PlayerPrefs.GetInt(TILT_PREF_KEY, 0) == 1;
+            // Sync active control scheme (defaults to VirtualJoystick = 0)
+            useTiltControl = (SaveData.GetControlScheme() == ControlScheme.Tilt);
 
             enemyLayer = LayerMask.NameToLayer("Enemy");
             enemyContactFilter = new ContactFilter2D { useTriggers = true };
@@ -338,13 +378,18 @@ namespace MyProject
             if (hatNinjaBandSprite != null) runtimeHatSprites["ninja_band"] = hatNinjaBandSprite;
             if (hatPartySprite != null) runtimeHatSprites["party"] = hatPartySprite;
             if (hatAstroSprite != null) runtimeHatSprites["astro"] = hatAstroSprite;
+            if (hatChefSprite != null) runtimeHatSprites["chef"] = hatChefSprite;
+            if (hatWizardSprite != null) runtimeHatSprites["wizard"] = hatWizardSprite;
+            if (hatVikingSprite != null) runtimeHatSprites["viking"] = hatVikingSprite;
+            if (hatPirateSprite != null) runtimeHatSprites["pirate"] = hatPirateSprite;
 
             EnsureBaseSpritesCached();
-            if (baseIdleSprite != null) runtimeBreedPreviewSprites["orange"] = baseIdleSprite;
-            if (skinCalicoSprite != null) runtimeBreedPreviewSprites["calico"] = skinCalicoSprite;
-            if (skinSiameseSprite != null) runtimeBreedPreviewSprites["siamese"] = skinSiameseSprite;
-            if (skinRussianBlueSprite != null) runtimeBreedPreviewSprites["russian_blue"] = skinRussianBlueSprite;
-            if (skinTuxedoSprite != null) runtimeBreedPreviewSprites["tuxedo"] = skinTuxedoSprite;
+            // Pre-warm runtime breed preview sprite cache with uniform full-rect sprites
+            string[] allBreedIds = { "orange", "calico", "siamese", "russian_blue", "tuxedo", "bengal", "persian", "maine_coon", "lucky_cat" };
+            foreach (string bid in allBreedIds)
+            {
+                GetOrCreateRuntimeBreedPreviewSprite(bid);
+            }
 
             ApplySelectedSkin();
         }
@@ -409,6 +454,14 @@ namespace MyProject
                 case "cyan":
                 case "tuxedo":
                     return "tuxedo";
+                case "bengal":
+                    return "bengal";
+                case "persian":
+                    return "persian";
+                case "maine_coon":
+                    return "maine_coon";
+                case "lucky_cat":
+                    return "lucky_cat";
                 case "orange":
                 default:
                     return "orange";
@@ -477,8 +530,14 @@ namespace MyProject
             string breedId = NormalizeSkinId(skinId);
             if (runtimeBreedPreviewSprites.TryGetValue(breedId, out Sprite cached) && cached != null)
             {
-                return cached;
+                // Ensure cached sprite is uniform full canvas size (128x128)
+                if (cached.texture == null || (cached.rect.width >= cached.texture.width && cached.rect.height >= cached.texture.height))
+                {
+                    return cached;
+                }
             }
+
+            Sprite loaded = null;
 
 #if UNITY_EDITOR
             string assetPath = "Assets/_MyProject/Sprites/pixel_cat_idle.png";
@@ -486,49 +545,109 @@ namespace MyProject
             else if (breedId == "siamese") assetPath = "Assets/_MyProject/Sprites/Skin_Siamese.png";
             else if (breedId == "russian_blue") assetPath = "Assets/_MyProject/Sprites/Skin_RussianBlue.png";
             else if (breedId == "tuxedo") assetPath = "Assets/_MyProject/Sprites/Skin_Tuxedo.png";
+            else if (breedId == "bengal") assetPath = "Assets/_MyProject/Sprites/Skin_Bengal.png";
+            else if (breedId == "persian") assetPath = "Assets/_MyProject/Sprites/Skin_Persian.png";
+            else if (breedId == "maine_coon") assetPath = "Assets/_MyProject/Sprites/Skin_MaineCoon.png";
+            else if (breedId == "lucky_cat") assetPath = "Assets/_MyProject/Sprites/Skin_LuckyCat.png";
 
-            Sprite loaded = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+            loaded = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(assetPath);
+#endif
+
+            if (loaded == null)
+            {
+                string resName = breedId switch
+                {
+                    "orange" => "pixel_cat_idle",
+                    "calico" => "Skin_Calico",
+                    "siamese" => "Skin_Siamese",
+                    "russian_blue" => "Skin_RussianBlue",
+                    "tuxedo" => "Skin_Tuxedo",
+                    "bengal" => "Skin_Bengal",
+                    "persian" => "Skin_Persian",
+                    "maine_coon" => "Skin_MaineCoon",
+                    "lucky_cat" => "Skin_LuckyCat",
+                    _ => null
+                };
+
+                if (resName != null)
+                {
+                    loaded = Resources.Load<Sprite>(resName);
+                }
+            }
+
+#if UNITY_EDITOR
+            if (loaded == null)
+            {
+                string fileName = breedId switch
+                {
+                    "orange" => "pixel_cat_idle.png",
+                    "calico" => "Skin_Calico.png",
+                    "siamese" => "Skin_Siamese.png",
+                    "russian_blue" => "Skin_RussianBlue.png",
+                    "tuxedo" => "Skin_Tuxedo.png",
+                    "bengal" => "Skin_Bengal.png",
+                    "persian" => "Skin_Persian.png",
+                    "maine_coon" => "Skin_MaineCoon.png",
+                    "lucky_cat" => "Skin_LuckyCat.png",
+                    _ => null
+                };
+
+                if (!string.IsNullOrEmpty(fileName))
+                {
+                    string fullPath = System.IO.Path.Combine(Application.dataPath, "_MyProject/Sprites", fileName);
+                    if (System.IO.File.Exists(fullPath))
+                    {
+                        byte[] bytes = System.IO.File.ReadAllBytes(fullPath);
+                        Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                        if (tex.LoadImage(bytes))
+                        {
+                            tex.filterMode = FilterMode.Point;
+                            tex.wrapMode = TextureWrapMode.Clamp;
+                            loaded = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                            loaded.name = breedId + "_disk";
+                        }
+                    }
+                }
+            }
+#endif
+
+            if (loaded == null && Instance != null)
+            {
+                Instance.EnsureBaseSpritesCached();
+                loaded = breedId switch
+                {
+                    "orange" => Instance.baseIdleSprite,
+                    "calico" => Instance.skinCalicoSprite,
+                    "siamese" => Instance.skinSiameseSprite,
+                    "russian_blue" => Instance.skinRussianBlueSprite,
+                    "tuxedo" => Instance.skinTuxedoSprite,
+                    "bengal" => Instance.skinBengalSprite,
+                    "persian" => Instance.skinPersianSprite,
+                    "maine_coon" => Instance.skinMaineCoonSprite,
+                    "lucky_cat" => Instance.skinLuckyCatSprite,
+                    _ => null
+                };
+
+                if (loaded == null && Instance.baseIdleSprite != null)
+                {
+                    loaded = CreateBreedRemappedSprite(Instance.baseIdleSprite, breedId);
+                }
+            }
+
+            // GUARANTEE UNIFORM SPRITE SIZE:
+            // Every cat breed MUST use a full 128x128 canvas with (0.5, 0.5) center pivot and 100 PPU
+            // so all cats have 100% consistent size in both the 3x3 Wardrobe cards and the Preview Stage.
             if (loaded != null)
             {
+                if (loaded.texture != null && (loaded.rect.width < loaded.texture.width || loaded.rect.height < loaded.texture.height))
+                {
+                    loaded = Sprite.Create(loaded.texture, new Rect(0, 0, loaded.texture.width, loaded.texture.height), new Vector2(0.5f, 0.5f), 100f);
+                    loaded.name = breedId + "_uniform";
+                }
                 runtimeBreedPreviewSprites[breedId] = loaded;
                 return loaded;
             }
-#endif
-            if (Instance != null)
-            {
-                Instance.EnsureBaseSpritesCached();
-                if (breedId == "orange" && Instance.baseIdleSprite != null)
-                {
-                    runtimeBreedPreviewSprites[breedId] = Instance.baseIdleSprite;
-                    return Instance.baseIdleSprite;
-                }
-                if (breedId == "calico" && Instance.skinCalicoSprite != null)
-                {
-                    runtimeBreedPreviewSprites[breedId] = Instance.skinCalicoSprite;
-                    return Instance.skinCalicoSprite;
-                }
-                if (breedId == "siamese" && Instance.skinSiameseSprite != null)
-                {
-                    runtimeBreedPreviewSprites[breedId] = Instance.skinSiameseSprite;
-                    return Instance.skinSiameseSprite;
-                }
-                if (breedId == "russian_blue" && Instance.skinRussianBlueSprite != null)
-                {
-                    runtimeBreedPreviewSprites[breedId] = Instance.skinRussianBlueSprite;
-                    return Instance.skinRussianBlueSprite;
-                }
-                if (breedId == "tuxedo" && Instance.skinTuxedoSprite != null)
-                {
-                    runtimeBreedPreviewSprites[breedId] = Instance.skinTuxedoSprite;
-                    return Instance.skinTuxedoSprite;
-                }
-                if (Instance.baseIdleSprite != null)
-                {
-                    Sprite generated = CreateBreedRemappedSprite(Instance.baseIdleSprite, breedId);
-                    runtimeBreedPreviewSprites[breedId] = generated;
-                    return generated;
-                }
-            }
+
             return null;
         }
 
@@ -633,13 +752,21 @@ namespace MyProject
                             {
                                 pixels[idx] = new Color32(42, 148, 250, c.a); // Sapphire-blue eyes
                             }
-                            else if (breedId == "russian_blue")
+                            else if (breedId == "russian_blue" || breedId == "bengal")
                             {
                                 pixels[idx] = new Color32(42, 212, 108, c.a); // Vivid emerald-green eyes
                             }
-                            else if (breedId == "tuxedo")
+                            else if (breedId == "tuxedo" || breedId == "persian")
                             {
-                                pixels[idx] = new Color32(238, 158, 28, c.a); // Golden-amber eyes
+                                pixels[idx] = new Color32(238, 145, 28, c.a); // Golden-copper eyes
+                            }
+                            else if (breedId == "maine_coon")
+                            {
+                                pixels[idx] = new Color32(195, 175, 45, c.a); // Amber hazel eyes
+                            }
+                            else if (breedId == "lucky_cat")
+                            {
+                                pixels[idx] = new Color32(35, 220, 250, c.a); // Radiant cyan eyes
                             }
                         }
                         continue;
@@ -687,6 +814,22 @@ namespace MyProject
                         else if (breedId == "tuxedo")
                         {
                             pixels[idx] = new Color32(250, 250, 255, c.a); // Snowy-white tuxedo bib & muzzle
+                        }
+                        else if (breedId == "bengal")
+                        {
+                            pixels[idx] = new Color32(245, 230, 195, c.a); // Warm golden-cream chest
+                        }
+                        else if (breedId == "persian")
+                        {
+                            pixels[idx] = new Color32(248, 246, 252, c.a); // Fluffy pure white ruff
+                        }
+                        else if (breedId == "maine_coon")
+                        {
+                            pixels[idx] = new Color32(185, 160, 135, c.a); // Shaggy lion-like chest ruff
+                        }
+                        else if (breedId == "lucky_cat")
+                        {
+                            pixels[idx] = new Color32(220, 38, 48, c.a); // Royal red ceremonial collar/bib
                         }
                         continue;
                     }
@@ -775,6 +918,56 @@ namespace MyProject
                             pixels[idx] = new Color32(tr, tg, tb, c.a);
                         }
                     }
+                    else if (breedId == "bengal")
+                    {
+                        bool isSpot = ((x / 3 + y / 3) % 2 == 0) && (shade < 0.55f);
+                        if (isSpot)
+                        {
+                            byte sr = (byte)Mathf.RoundToInt(Mathf.Lerp(88f, 130f, shade));
+                            byte sg = (byte)Mathf.RoundToInt(Mathf.Lerp(45f, 75f, shade));
+                            byte sb = (byte)Mathf.RoundToInt(Mathf.Lerp(18f, 32f, shade));
+                            pixels[idx] = new Color32(sr, sg, sb, c.a);
+                        }
+                        else
+                        {
+                            byte br = (byte)Mathf.RoundToInt(Mathf.Lerp(210f, 245f, shade));
+                            byte bg = (byte)Mathf.RoundToInt(Mathf.Lerp(135f, 175f, shade));
+                            byte bb = (byte)Mathf.RoundToInt(Mathf.Lerp(38f, 65f, shade));
+                            pixels[idx] = new Color32(br, bg, bb, c.a);
+                        }
+                    }
+                    else if (breedId == "persian")
+                    {
+                        byte pr = (byte)Mathf.RoundToInt(Mathf.Lerp(225f, 252f, shade));
+                        byte pg = (byte)Mathf.RoundToInt(Mathf.Lerp(225f, 252f, shade));
+                        byte pb = (byte)Mathf.RoundToInt(Mathf.Lerp(235f, 255f, shade));
+                        pixels[idx] = new Color32(pr, pg, pb, c.a);
+                    }
+                    else if (breedId == "maine_coon")
+                    {
+                        bool isStripe = ((x + y * 2) % 6 < 2);
+                        if (isStripe || shade < 0.35f)
+                        {
+                            byte dr = (byte)Mathf.RoundToInt(Mathf.Lerp(48f, 72f, shade));
+                            byte dg = (byte)Mathf.RoundToInt(Mathf.Lerp(34f, 54f, shade));
+                            byte db = (byte)Mathf.RoundToInt(Mathf.Lerp(26f, 42f, shade));
+                            pixels[idx] = new Color32(dr, dg, db, c.a);
+                        }
+                        else
+                        {
+                            byte mr = (byte)Mathf.RoundToInt(Mathf.Lerp(118f, 165f, shade));
+                            byte mg = (byte)Mathf.RoundToInt(Mathf.Lerp(84f, 125f, shade));
+                            byte mb = (byte)Mathf.RoundToInt(Mathf.Lerp(62f, 95f, shade));
+                            pixels[idx] = new Color32(mr, mg, mb, c.a);
+                        }
+                    }
+                    else if (breedId == "lucky_cat")
+                    {
+                        byte lr = (byte)Mathf.RoundToInt(Mathf.Lerp(245f, 255f, shade));
+                        byte lg = (byte)Mathf.RoundToInt(Mathf.Lerp(195f, 228f, shade));
+                        byte lb = (byte)Mathf.RoundToInt(Mathf.Lerp(15f, 65f, shade));
+                        pixels[idx] = new Color32(lr, lg, lb, c.a);
+                    }
                 }
             }
 
@@ -827,34 +1020,7 @@ namespace MyProject
                 return;
             }
 
-            switch (hatId)
-            {
-                case "crown":
-                    activeHatScale = 0.30f;
-                    activeHatOffsetX = 0.00f;
-                    activeHatOffsetY = 0.04f;
-                    break;
-                case "ninja_band":
-                    activeHatScale = 0.32f;
-                    activeHatOffsetX = 0.03f;
-                    activeHatOffsetY = -0.04f;
-                    break;
-                case "party":
-                    activeHatScale = 0.30f;
-                    activeHatOffsetX = 0.00f;
-                    activeHatOffsetY = 0.08f;
-                    break;
-                case "astro":
-                    activeHatScale = 0.38f;
-                    activeHatOffsetX = -0.01f;
-                    activeHatOffsetY = -0.06f;
-                    break;
-                default:
-                    activeHatScale = 0.30f;
-                    activeHatOffsetX = 0.00f;
-                    activeHatOffsetY = 0.04f;
-                    break;
-            }
+            GetHatConfig(hatId, out activeHatScale, out activeHatOffsetX, out activeHatOffsetY);
 
             if (hatRenderer == null)
             {
@@ -886,6 +1052,145 @@ namespace MyProject
             }
         }
 
+        public static void GetHatConfig(string hatId, out float scale, out float offsetX, out float offsetY)
+        {
+            switch (hatId)
+            {
+                case "crown":
+                    scale = 0.30f;
+                    offsetX = 0.00f;
+                    offsetY = 0.03f;
+                    break;
+                case "ninja_band":
+                    scale = 0.32f;
+                    offsetX = 0.03f;
+                    offsetY = -0.05f;
+                    break;
+                case "party":
+                    scale = 0.30f;
+                    offsetX = 0.00f;
+                    offsetY = 0.06f;
+                    break;
+                case "chef":
+                    scale = 0.34f;
+                    offsetX = -0.01f;
+                    offsetY = 0.08f;
+                    break;
+                case "wizard":
+                    scale = 0.38f;
+                    offsetX = 0.01f;
+                    offsetY = 0.09f;
+                    break;
+                case "viking":
+                    scale = 0.36f;
+                    offsetX = 0.00f;
+                    offsetY = 0.04f;
+                    break;
+                case "pirate":
+                    scale = 0.38f;
+                    offsetX = 0.00f;
+                    offsetY = 0.05f;
+                    break;
+                case "astro":
+                    scale = 0.40f;
+                    offsetX = -0.01f;
+                    offsetY = -0.08f;
+                    break;
+                default:
+                    scale = 0.30f;
+                    offsetX = 0.00f;
+                    offsetY = 0.03f;
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Converts the in-game idle cat head coordinates (on the 128x128 @ 100 PPU = 1.28x1.28 unit canvas)
+        /// into normalized UI RectTransform anchors and relative size for the Wardrobe Preview Stage.
+        /// </summary>
+        public static void GetIdleHatPreviewPlacement(string hatId, out Vector2 normalizedAnchor, out float relativeScale)
+        {
+            GetHatConfig(hatId, out relativeScale, out float hatOffsetX, out float hatOffsetY);
+
+            // In pixel_cat_idle.png (128x128 @ 100 PPU), verified skull crown between the ears is at (-0.240u, +0.170u)
+            const float idleHeadX = -0.240f;
+            const float idleHeadY = 0.170f;
+            const float canvasWorldUnits = 1.28f;
+
+            float finalX = idleHeadX + hatOffsetX;
+            float finalY = idleHeadY + hatOffsetY;
+
+            normalizedAnchor = new Vector2(
+                0.5f + (finalX / canvasWorldUnits),
+                0.5f + (finalY / canvasWorldUnits));
+        }
+
+        private readonly struct HatPoseAnchor
+        {
+            public readonly float headX;
+            public readonly float headY;
+            public readonly float tiltDeg;
+
+            public HatPoseAnchor(float x, float y, float tilt)
+            {
+                headX = x;
+                headY = y;
+                tiltDeg = tilt;
+            }
+        }
+
+        private HatPoseAnchor GetHatPoseAnchor(Sprite currentCatSprite)
+        {
+            if (currentCatSprite == null)
+            {
+                return new HatPoseAnchor(-0.240f, 0.170f, 0f);
+            }
+
+            if (currentCatSprite == idleSprite) return new HatPoseAnchor(-0.240f, 0.170f, 0f);
+            if (currentCatSprite == transitionSprite) return new HatPoseAnchor(-0.200f, 0.180f, -4f);
+            if (currentCatSprite == walkingSprite) return new HatPoseAnchor(-0.275f, 0.115f, 4f);
+            if (currentCatSprite == walkingSprite2) return new HatPoseAnchor(-0.260f, 0.110f, 4f);
+            if (currentCatSprite == walkingSprite3) return new HatPoseAnchor(-0.280f, 0.115f, 4f);
+            if (currentCatSprite == walkingSprite4) return new HatPoseAnchor(-0.260f, 0.110f, 4f);
+            if (currentCatSprite == crouchSprite) return new HatPoseAnchor(-0.335f, 0.095f, 8f);
+            if (currentCatSprite == crouchDeepSprite) return new HatPoseAnchor(-0.320f, 0.055f, 10f);
+            if (currentCatSprite == takeoffSprite) return new HatPoseAnchor(-0.335f, 0.440f, -10f);
+            if (currentCatSprite == launchSprite || currentCatSprite == rise1Sprite) return new HatPoseAnchor(-0.335f, 0.460f, -10f);
+            if (currentCatSprite == rise2Sprite || currentCatSprite == verticalJumpSprite) return new HatPoseAnchor(-0.048f, 0.395f, -8f);
+            if (currentCatSprite == jumpSprite) return new HatPoseAnchor(-0.285f, 0.325f, 12f);
+            if (currentCatSprite == climbSprite) return new HatPoseAnchor(-0.315f, 0.265f, -10f);
+            if (currentCatSprite == climbSprite2) return new HatPoseAnchor(-0.285f, 0.215f, -8f);
+            if (currentCatSprite == climbSprite3) return new HatPoseAnchor(-0.320f, 0.230f, -10f);
+            if (currentCatSprite == climbSprite4) return new HatPoseAnchor(-0.305f, 0.255f, -8f);
+            if (currentCatSprite == attackSprite1) return new HatPoseAnchor(-0.195f, 0.345f, 10f);
+            if (currentCatSprite == attackSprite2) return new HatPoseAnchor(-0.280f, 0.300f, 12f);
+            if (currentCatSprite == attackSprite3) return new HatPoseAnchor(-0.190f, 0.205f, 14f);
+            if (currentCatSprite == attackSprite4) return new HatPoseAnchor(-0.310f, 0.245f, 8f);
+
+            // Name-based fallback in case a breed sprite instance differs
+            string spName = currentCatSprite.name ?? "";
+            if (spName.Contains("turn")) return new HatPoseAnchor(-0.200f, 0.180f, -4f);
+            if (spName.Contains("walk_2")) return new HatPoseAnchor(-0.260f, 0.110f, 4f);
+            if (spName.Contains("walk_3")) return new HatPoseAnchor(-0.280f, 0.115f, 4f);
+            if (spName.Contains("walk_4")) return new HatPoseAnchor(-0.260f, 0.110f, 4f);
+            if (spName.Contains("crouch_deep")) return new HatPoseAnchor(-0.320f, 0.055f, 10f);
+            if (spName.Contains("crouch") || spName.Contains("land")) return new HatPoseAnchor(-0.335f, 0.095f, 8f);
+            if (spName.Contains("takeoff")) return new HatPoseAnchor(-0.335f, 0.440f, -10f);
+            if (spName.Contains("launch") || spName.Contains("rise_1")) return new HatPoseAnchor(-0.335f, 0.460f, -10f);
+            if (spName.Contains("rise_2") || spName.Contains("jump_up")) return new HatPoseAnchor(-0.048f, 0.395f, -8f);
+            if (spName.Contains("jump")) return new HatPoseAnchor(-0.285f, 0.325f, 12f);
+            if (spName.Contains("climb_2")) return new HatPoseAnchor(-0.285f, 0.215f, -8f);
+            if (spName.Contains("climb_3")) return new HatPoseAnchor(-0.320f, 0.230f, -10f);
+            if (spName.Contains("climb_4")) return new HatPoseAnchor(-0.305f, 0.255f, -8f);
+            if (spName.Contains("climb")) return new HatPoseAnchor(-0.315f, 0.265f, -10f);
+            if (spName.Contains("attack_1")) return new HatPoseAnchor(-0.195f, 0.345f, 10f);
+            if (spName.Contains("attack_2")) return new HatPoseAnchor(-0.280f, 0.300f, 12f);
+            if (spName.Contains("attack_3")) return new HatPoseAnchor(-0.190f, 0.205f, 14f);
+            if (spName.Contains("attack_4")) return new HatPoseAnchor(-0.310f, 0.245f, 8f);
+
+            return new HatPoseAnchor(-0.240f, 0.170f, 0f);
+        }
+
         private void UpdateHatTransform()
         {
             if (hatRenderer == null || !hatRenderer.enabled || spriteRenderer == null) return;
@@ -894,74 +1199,26 @@ namespace MyProject
             float hatOffsetX = activeHatOffsetX;
             float hatOffsetY = activeHatOffsetY;
 
-            // Head anchor in default left-facing sprite space (1.0 unit = 100px on the 128x128 canvas)
-            Sprite currentCatSprite = spriteRenderer.sprite;
-            float headX = -0.22f;
-            float headY = 0.20f;
+            HatPoseAnchor anchor = GetHatPoseAnchor(spriteRenderer.sprite);
+            bool flipped = spriteRenderer.flipX;
 
-            if (currentCatSprite == idleSprite || currentCatSprite == transitionSprite)
-            {
-                headX = -0.22f;
-                headY = 0.22f;
-            }
-            else if (currentCatSprite == walkingSprite || currentCatSprite == walkingSprite2 ||
-                     currentCatSprite == walkingSprite3 || currentCatSprite == walkingSprite4)
-            {
-                headX = -0.23f;
-                headY = 0.16f;
-            }
-            else if (currentCatSprite == crouchSprite)
-            {
-                headX = -0.30f;
-                headY = 0.14f;
-            }
-            else if (currentCatSprite == crouchDeepSprite)
-            {
-                headX = -0.18f;
-                headY = 0.05f;
-            }
-            else if (currentCatSprite == climbSprite || currentCatSprite == climbSprite2 ||
-                     currentCatSprite == climbSprite3 || currentCatSprite == climbSprite4)
-            {
-                headX = -0.28f;
-                headY = 0.34f;
-            }
-            else if (currentCatSprite == takeoffSprite || currentCatSprite == launchSprite || currentCatSprite == rise1Sprite)
-            {
-                headX = -0.26f;
-                headY = 0.48f;
-            }
-            else if (currentCatSprite == rise2Sprite || currentCatSprite == verticalJumpSprite)
-            {
-                headX = -0.20f;
-                headY = 0.50f;
-            }
-            else if (currentCatSprite == jumpSprite)
-            {
-                headX = -0.24f;
-                headY = 0.36f;
-            }
-            else if (currentCatSprite == attackSprite1)
-            {
-                headX = -0.12f;
-                headY = 0.38f;
-            }
-            else if (currentCatSprite == attackSprite2 || currentCatSprite == attackSprite3 || currentCatSprite == attackSprite4)
-            {
-                headX = -0.22f;
-                headY = 0.34f;
-            }
+            float effHeadX = flipped ? -anchor.headX : anchor.headX;
+            float effOffX = flipped ? -hatOffsetX : hatOffsetX;
+            float effTiltDeg = flipped ? -anchor.tiltDeg : anchor.tiltDeg;
 
-            float finalX = headX + hatOffsetX;
-            float finalY = headY + hatOffsetY;
-            if (spriteRenderer.flipX)
-            {
-                finalX = -finalX;
-            }
+            float rad = effTiltDeg * Mathf.Deg2Rad;
+            float cos = Mathf.Cos(rad);
+            float sin = Mathf.Sin(rad);
+            float rotatedOffX = effOffX * cos - hatOffsetY * sin;
+            float rotatedOffY = effOffX * sin + hatOffsetY * cos;
 
-            hatRenderer.flipX = spriteRenderer.flipX;
+            float finalX = effHeadX + rotatedOffX;
+            float finalY = anchor.headY + rotatedOffY;
+
+            hatRenderer.flipX = flipped;
             hatRenderer.transform.localScale = new Vector3(hatScale, hatScale, 1f);
             hatRenderer.transform.localPosition = new Vector3(finalX, finalY, 0f);
+            hatRenderer.transform.localRotation = Quaternion.Euler(0f, 0f, effTiltDeg);
         }
 
         public Sprite GetHatSprite(string hatId)
@@ -971,11 +1228,19 @@ namespace MyProject
             if (hatNinjaBandSprite == null) hatNinjaBandSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/HatNinjaBand.png");
             if (hatPartySprite == null) hatPartySprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/HatParty.png");
             if (hatAstroSprite == null) hatAstroSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/HatAstro.png");
+            if (hatChefSprite == null) hatChefSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/HatChef.png");
+            if (hatWizardSprite == null) hatWizardSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/HatWizard.png");
+            if (hatVikingSprite == null) hatVikingSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/HatViking.png");
+            if (hatPirateSprite == null) hatPirateSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/HatPirate.png");
 #endif
             if (hatCrownSprite != null) runtimeHatSprites["crown"] = hatCrownSprite;
             if (hatNinjaBandSprite != null) runtimeHatSprites["ninja_band"] = hatNinjaBandSprite;
             if (hatPartySprite != null) runtimeHatSprites["party"] = hatPartySprite;
             if (hatAstroSprite != null) runtimeHatSprites["astro"] = hatAstroSprite;
+            if (hatChefSprite != null) runtimeHatSprites["chef"] = hatChefSprite;
+            if (hatWizardSprite != null) runtimeHatSprites["wizard"] = hatWizardSprite;
+            if (hatVikingSprite != null) runtimeHatSprites["viking"] = hatVikingSprite;
+            if (hatPirateSprite != null) runtimeHatSprites["pirate"] = hatPirateSprite;
 
             switch (hatId)
             {
@@ -983,6 +1248,10 @@ namespace MyProject
                 case "ninja_band": return hatNinjaBandSprite != null ? hatNinjaBandSprite : GetOrCreateRuntimeHatSprite("ninja_band");
                 case "party": return hatPartySprite != null ? hatPartySprite : GetOrCreateRuntimeHatSprite("party");
                 case "astro": return hatAstroSprite != null ? hatAstroSprite : GetOrCreateRuntimeHatSprite("astro");
+                case "chef": return hatChefSprite != null ? hatChefSprite : GetOrCreateRuntimeHatSprite("chef");
+                case "wizard": return hatWizardSprite != null ? hatWizardSprite : GetOrCreateRuntimeHatSprite("wizard");
+                case "viking": return hatVikingSprite != null ? hatVikingSprite : GetOrCreateRuntimeHatSprite("viking");
+                case "pirate": return hatPirateSprite != null ? hatPirateSprite : GetOrCreateRuntimeHatSprite("pirate");
                 default: return null;
             }
         }
@@ -1001,6 +1270,10 @@ namespace MyProject
             else if (hatId == "ninja_band") assetPath = "Assets/_MyProject/Sprites/HatNinjaBand.png";
             else if (hatId == "party") assetPath = "Assets/_MyProject/Sprites/HatParty.png";
             else if (hatId == "astro") assetPath = "Assets/_MyProject/Sprites/HatAstro.png";
+            else if (hatId == "chef") assetPath = "Assets/_MyProject/Sprites/HatChef.png";
+            else if (hatId == "wizard") assetPath = "Assets/_MyProject/Sprites/HatWizard.png";
+            else if (hatId == "viking") assetPath = "Assets/_MyProject/Sprites/HatViking.png";
+            else if (hatId == "pirate") assetPath = "Assets/_MyProject/Sprites/HatPirate.png";
 
             if (!string.IsNullOrEmpty(assetPath))
             {
@@ -1012,6 +1285,26 @@ namespace MyProject
                 }
             }
 #endif
+            string resName = null;
+            if (hatId == "chef") resName = "HatChef";
+            else if (hatId == "wizard") resName = "HatWizard";
+            else if (hatId == "viking") resName = "HatViking";
+            else if (hatId == "pirate") resName = "HatPirate";
+            else if (hatId == "crown") resName = "HatCrown";
+            else if (hatId == "ninja_band") resName = "HatNinjaBand";
+            else if (hatId == "party") resName = "HatParty";
+            else if (hatId == "astro") resName = "HatAstro";
+
+            if (resName != null)
+            {
+                Sprite resSprite = Resources.Load<Sprite>(resName);
+                if (resSprite != null)
+                {
+                    runtimeHatSprites[hatId] = resSprite;
+                    return resSprite;
+                }
+            }
+
             Texture2D tex = new Texture2D(16, 16, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Point;
             tex.wrapMode = TextureWrapMode.Clamp;
@@ -1067,6 +1360,83 @@ namespace MyProject
                 }
                 tex.SetPixel(7, 12, pom); tex.SetPixel(8, 12, pom);
                 tex.SetPixel(7, 13, pom); tex.SetPixel(8, 13, pom);
+            }
+            else if (hatId == "chef")
+            {
+                Color white = new Color(0.96f, 0.96f, 0.98f, 1f);
+                Color shaded = new Color(0.82f, 0.84f, 0.90f, 1f);
+                Color band = new Color(0.90f, 0.90f, 0.94f, 1f);
+                for (int x = 4; x <= 11; x++)
+                {
+                    tex.SetPixel(x, 4, band);
+                    tex.SetPixel(x, 5, band);
+                }
+                for (int y = 6; y <= 11; y++)
+                {
+                    int minX = (y >= 10) ? 3 : 4;
+                    int maxX = (y >= 10) ? 12 : 11;
+                    for (int x = minX; x <= maxX; x++)
+                    {
+                        bool isPleat = (x == 5 || x == 7 || x == 9 || x == 11);
+                        tex.SetPixel(x, y, isPleat ? shaded : white);
+                    }
+                }
+                for (int x = 4; x <= 11; x++) tex.SetPixel(x, 12, white);
+            }
+            else if (hatId == "wizard")
+            {
+                Color purple = new Color(0.36f, 0.25f, 0.63f, 1f);
+                Color brim = new Color(0.28f, 0.18f, 0.52f, 1f);
+                Color goldStar = new Color(1f, 0.85f, 0.20f, 1f);
+                for (int x = 1; x <= 14; x++) tex.SetPixel(x, 4, brim);
+                for (int row = 0; row < 8; row++)
+                {
+                    int half = 5 - (row * 6 / 8);
+                    int y = 5 + row;
+                    for (int x = 8 - half; x <= 7 + half; x++)
+                    {
+                        tex.SetPixel(x, y, purple);
+                    }
+                }
+                tex.SetPixel(7, 7, goldStar); tex.SetPixel(8, 7, goldStar);
+                tex.SetPixel(7, 8, goldStar); tex.SetPixel(8, 8, goldStar);
+                tex.SetPixel(9, 13, purple); tex.SetPixel(10, 13, goldStar); // crooked tip with star
+            }
+            else if (hatId == "viking")
+            {
+                Color steel = new Color(0.68f, 0.72f, 0.78f, 1f);
+                Color band = new Color(0.55f, 0.40f, 0.22f, 1f);
+                Color horn = new Color(0.95f, 0.92f, 0.82f, 1f);
+                for (int x = 3; x <= 12; x++) tex.SetPixel(x, 4, band);
+                for (int y = 5; y <= 8; y++)
+                {
+                    for (int x = 4; x <= 11; x++) tex.SetPixel(x, y, steel);
+                }
+                // Left horn
+                tex.SetPixel(2, 6, horn); tex.SetPixel(1, 7, horn); tex.SetPixel(1, 8, horn); tex.SetPixel(2, 9, horn);
+                // Right horn
+                tex.SetPixel(13, 6, horn); tex.SetPixel(14, 7, horn); tex.SetPixel(14, 8, horn); tex.SetPixel(13, 9, horn);
+            }
+            else if (hatId == "pirate")
+            {
+                Color dark = new Color(0.14f, 0.15f, 0.20f, 1f);
+                Color goldTrim = new Color(1f, 0.82f, 0.20f, 1f);
+                Color white = Color.white;
+                for (int x = 2; x <= 13; x++)
+                {
+                    tex.SetPixel(x, 4, goldTrim);
+                    tex.SetPixel(x, 5, dark);
+                    tex.SetPixel(x, 6, dark);
+                }
+                tex.SetPixel(2, 7, dark); tex.SetPixel(13, 7, dark);
+                tex.SetPixel(2, 8, goldTrim); tex.SetPixel(13, 8, goldTrim);
+                for (int x = 5; x <= 10; x++)
+                {
+                    tex.SetPixel(x, 7, dark);
+                    tex.SetPixel(x, 8, goldTrim);
+                }
+                // Small Jolly Roger emblem
+                tex.SetPixel(7, 6, white); tex.SetPixel(8, 6, white);
             }
             else if (hatId == "astro")
             {
@@ -1139,13 +1509,34 @@ namespace MyProject
                 }
             }
 
-            Color startCol = GetTrailColor(trailId, out Color endCol);
-            Gradient grad = new Gradient();
-            grad.SetKeys(
-                new GradientColorKey[] { new GradientColorKey(startCol, 0f), new GradientColorKey(endCol, 1f) },
-                new GradientAlphaKey[] { new GradientAlphaKey(0.80f, 0f), new GradientAlphaKey(0f, 1f) }
-            );
-            cosmeticTrail.colorGradient = grad;
+            if (trailId == "rainbow")
+            {
+                Gradient grad = new Gradient();
+                grad.SetKeys(
+                    new GradientColorKey[] {
+                        new GradientColorKey(new Color(1.0f, 0.25f, 0.35f), 0.0f),
+                        new GradientColorKey(new Color(1.0f, 0.65f, 0.15f), 0.25f),
+                        new GradientColorKey(new Color(0.35f, 0.90f, 0.35f), 0.50f),
+                        new GradientColorKey(new Color(0.20f, 0.75f, 1.0f), 0.75f),
+                        new GradientColorKey(new Color(0.70f, 0.35f, 0.95f), 1.0f)
+                    },
+                    new GradientAlphaKey[] {
+                        new GradientAlphaKey(0.95f, 0.0f),
+                        new GradientAlphaKey(0.0f, 1.0f)
+                    }
+                );
+                cosmeticTrail.colorGradient = grad;
+            }
+            else
+            {
+                Color startCol = GetTrailColor(trailId, out Color endCol);
+                Gradient grad = new Gradient();
+                grad.SetKeys(
+                    new GradientColorKey[] { new GradientColorKey(startCol, 0f), new GradientColorKey(endCol, 1f) },
+                    new GradientAlphaKey[] { new GradientAlphaKey(0.80f, 0f), new GradientAlphaKey(0f, 1f) }
+                );
+                cosmeticTrail.colorGradient = grad;
+            }
             cosmeticTrail.emitting = true;
         }
 
@@ -1153,17 +1544,48 @@ namespace MyProject
         {
             switch (trailId)
             {
+                case "mint":
+                    endColor = new Color(0.15f, 0.65f, 0.42f, 0f);
+                    return new Color(0.31f, 0.89f, 0.63f, 1f);
                 case "sakura":
                     endColor = new Color(1f, 0.85f, 0.92f, 0f);
                     return new Color(1f, 0.55f, 0.78f, 1f);
+                case "ember":
+                    endColor = new Color(0.85f, 0.15f, 0.08f, 0f);
+                    return new Color(1.0f, 0.38f, 0.12f, 1f);
                 case "starlight":
                     endColor = new Color(1f, 0.95f, 0.5f, 0f);
                     return new Color(1f, 0.84f, 0.15f, 1f);
+                case "frost":
+                    endColor = new Color(0.20f, 0.55f, 0.95f, 0f);
+                    return new Color(0.50f, 0.90f, 1.0f, 1f);
                 case "cyber":
+                    endColor = new Color(0.6f, 0.3f, 1f, 0f);
+                    return new Color(0.18f, 0.92f, 1f, 1f);
+                case "void":
+                    endColor = new Color(0.15f, 0.05f, 0.32f, 0f);
+                    return new Color(0.66f, 0.33f, 0.97f, 1f);
+                case "rainbow":
+                    endColor = new Color(0.25f, 0.85f, 1f, 0f);
+                    return new Color(1.0f, 0.40f, 0.70f, 1f);
                 default:
                     endColor = new Color(0.6f, 0.3f, 1f, 0f);
                     return new Color(0.18f, 0.92f, 1f, 1f);
             }
+        }
+
+        public void ApplySuperSpringBooster()
+        {
+            LaunchFromSpring(17f, 3.0f);
+            FXManager.Instance?.SpawnFloatingText(transform.position, "SUPER BOOST!", new Color(1f, 0.88f, 0.25f, 1f), 1.4f);
+            AudioManager.Instance?.PlaySpring();
+            Haptics.Medium();
+        }
+
+        public void ApplyPreRunShieldBooster()
+        {
+            ActivateShield(15f);
+            AudioManager.Instance?.PlayShieldUp();
         }
 
         private void OnEnable()
@@ -1190,6 +1612,36 @@ namespace MyProject
             if (Accelerometer.current != null)
             {
                 InputSystem.DisableDevice(Accelerometer.current);
+            }
+
+            if (invulnerabilityCoroutine != null)
+            {
+                StopCoroutine(invulnerabilityCoroutine);
+                invulnerabilityCoroutine = null;
+            }
+            if (deathTumbleCoroutine != null)
+            {
+                StopCoroutine(deathTumbleCoroutine);
+                deathTumbleCoroutine = null;
+            }
+            if (meleeHitStopCoroutine != null)
+            {
+                StopCoroutine(meleeHitStopCoroutine);
+                meleeHitStopCoroutine = null;
+                if (GameManager.Instance == null || GameManager.Instance.CurrentState == GameState.Playing)
+                {
+                    Time.timeScale = 1f;
+                }
+            }
+            isInvulnerable = false;
+            isDying = false;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.transform.localPosition = Vector3.zero;
+                spriteRenderer.transform.localRotation = Quaternion.identity;
+                spriteRenderer.transform.localScale = baseVisualScale;
+                Color c = spriteRenderer.color;
+                spriteRenderer.color = new Color(c.r, c.g, c.b, 1.0f);
             }
         }
 
@@ -1232,9 +1684,26 @@ namespace MyProject
 
         private void Update()
         {
-            // Only process controls if GameManager is in Playing state
+            if (isDying) return;
+
+            // Keep breathing idle in MainMenu and un-squashed base scale in Paused/Revive/GameOver
             if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing)
             {
+                if (spriteRenderer != null)
+                {
+                    if (GameManager.Instance.CurrentState == GameState.MainMenu)
+                    {
+                        float breath = Mathf.Sin(Time.unscaledTime * 3.2f);
+                        spriteRenderer.transform.localScale = new Vector3(
+                            baseVisualScale.x * (1f - breath * 0.022f),
+                            baseVisualScale.y * (1f + breath * 0.032f),
+                            baseVisualScale.z);
+                    }
+                    else if (spriteRenderer.transform.localScale != baseVisualScale)
+                    {
+                        spriteRenderer.transform.localScale = baseVisualScale;
+                    }
+                }
                 horizontalInput = 0f;
                 isPointerHeld = false;
                 isClimbing = false;
@@ -1244,82 +1713,106 @@ namespace MyProject
 
             UpdateMagnet();
 
-            // Smooth procedural squash & stretch recovery
-            if (spriteRenderer != null && spriteRenderer.transform.localScale != baseVisualScale)
+            // Smooth procedural squash & stretch recovery + subtle grounded idle breathing
+            if (spriteRenderer != null)
             {
-                spriteRenderer.transform.localScale = Vector3.Lerp(
-                    spriteRenderer.transform.localScale,
-                    baseVisualScale,
-                    Time.deltaTime * squashRecoverySpeed
-                );
+                Vector3 targetVisualScale = baseVisualScale;
+                if (isGrounded && !isClimbing && !isWallSliding && Mathf.Abs(horizontalInput) < 0.05f)
+                {
+                    float breath = Mathf.Sin(Time.time * 3.4f);
+                    targetVisualScale = new Vector3(
+                        baseVisualScale.x * (1f - breath * 0.022f),
+                        baseVisualScale.y * (1f + breath * 0.032f),
+                        baseVisualScale.z);
+                }
+
+                if (spriteRenderer.transform.localScale != targetVisualScale)
+                {
+                    spriteRenderer.transform.localScale = Vector3.Lerp(
+                        spriteRenderer.transform.localScale,
+                        targetVisualScale,
+                        Time.deltaTime * squashRecoverySpeed
+                    );
+                }
             }
 
-            // 1. Detect pointer / touch state
+            ControlScheme controlScheme = ActiveControlScheme;
+            useTiltControl = (controlScheme == ControlScheme.Tilt);
+
+            // 1. Detect pointer / touch state (skipped in VirtualJoystick mode; VirtualJoystickUI handles multi-touch directly)
             isPointerHeld = false;
             bool pointerDownThisFrame = false;
             bool pointerUpThisFrame = false;
             Vector2 pointerScreenPos = Vector2.zero;
 
-            if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed)
+            if (controlScheme != ControlScheme.VirtualJoystick)
             {
-                isPointerHeld = true;
-                pointerScreenPos = Touchscreen.current.primaryTouch.position.ReadValue();
-                if (Touchscreen.current.primaryTouch.press.wasPressedThisFrame) pointerDownThisFrame = true;
-            }
-            else if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasReleasedThisFrame)
-            {
-                pointerUpThisFrame = true;
-                pointerScreenPos = Touchscreen.current.primaryTouch.position.ReadValue();
-            }
-            else if (Pointer.current != null && Pointer.current.press.isPressed)
-            {
-                isPointerHeld = true;
-                pointerScreenPos = Pointer.current.position.ReadValue();
-                if (Pointer.current.press.wasPressedThisFrame) pointerDownThisFrame = true;
-            }
-            else if (Pointer.current != null && Pointer.current.press.wasReleasedThisFrame)
-            {
-                pointerUpThisFrame = true;
-                pointerScreenPos = Pointer.current.position.ReadValue();
-            }
-            else if (Mouse.current != null && Mouse.current.leftButton.isPressed)
-            {
-                isPointerHeld = true;
-                pointerScreenPos = Mouse.current.position.ReadValue();
-                if (Mouse.current.leftButton.wasPressedThisFrame) pointerDownThisFrame = true;
-            }
-            else if (Mouse.current != null && Mouse.current.leftButton.wasReleasedThisFrame)
-            {
-                pointerUpThisFrame = true;
-                pointerScreenPos = Mouse.current.position.ReadValue();
-            }
-
-            currentPointerScreenPos = pointerScreenPos;
-
-            // Single UI raycast per frame (only when a pointer is actually active)
-            pointerOverUIThisFrame = (isPointerHeld || pointerUpThisFrame) && ComputePointerOverUI(pointerScreenPos);
-
-            // Handle touch begin
-            if (pointerDownThisFrame)
-            {
-                touchStartedOverUI = pointerOverUIThisFrame;
-                if (!touchStartedOverUI)
+                if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed)
                 {
-                    touchStartScreenPos = pointerScreenPos;
-                    touchStartTime = Time.time;
-                    hasSwipedThisTouch = false;
+                    isPointerHeld = true;
+                    pointerScreenPos = Touchscreen.current.primaryTouch.position.ReadValue();
+                    if (Touchscreen.current.primaryTouch.press.wasPressedThisFrame) pointerDownThisFrame = true;
+                }
+                else if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasReleasedThisFrame)
+                {
+                    pointerUpThisFrame = true;
+                    pointerScreenPos = Touchscreen.current.primaryTouch.position.ReadValue();
+                }
+                else if (Pointer.current != null && Pointer.current.press.isPressed)
+                {
+                    isPointerHeld = true;
+                    pointerScreenPos = Pointer.current.position.ReadValue();
+                    if (Pointer.current.press.wasPressedThisFrame) pointerDownThisFrame = true;
+                }
+                else if (Pointer.current != null && Pointer.current.press.wasReleasedThisFrame)
+                {
+                    pointerUpThisFrame = true;
+                    pointerScreenPos = Pointer.current.position.ReadValue();
+                }
+                else if (Mouse.current != null && Mouse.current.leftButton.isPressed)
+                {
+                    isPointerHeld = true;
+                    pointerScreenPos = Mouse.current.position.ReadValue();
+                    if (Mouse.current.leftButton.wasPressedThisFrame) pointerDownThisFrame = true;
+                }
+                else if (Mouse.current != null && Mouse.current.leftButton.wasReleasedThisFrame)
+                {
+                    pointerUpThisFrame = true;
+                    pointerScreenPos = Mouse.current.position.ReadValue();
+                }
+
+                currentPointerScreenPos = pointerScreenPos;
+
+                // Single UI raycast per frame (only when a pointer is actually active)
+                pointerOverUIThisFrame = (isPointerHeld || pointerUpThisFrame) && ComputePointerOverUI(pointerScreenPos);
+
+                // Handle touch begin
+                if (pointerDownThisFrame)
+                {
+                    touchStartedOverUI = pointerOverUIThisFrame;
+                    if (!touchStartedOverUI)
+                    {
+                        touchStartScreenPos = pointerScreenPos;
+                        touchStartTime = Time.time;
+                        hasSwipedThisTouch = false;
+                    }
+                }
+
+                // A touch that began on a button belongs to the UI for its entire lifetime
+                if (touchStartedOverUI)
+                {
+                    pointerOverUIThisFrame = true;
+                    if (pointerUpThisFrame) touchStartedOverUI = false;
+                }
+                if (pointerOverUIThisFrame)
+                {
+                    isPointerHeld = false;
                 }
             }
-
-            // A touch that began on a button belongs to the UI for its entire lifetime
-            if (touchStartedOverUI)
+            else
             {
-                pointerOverUIThisFrame = true;
-                if (pointerUpThisFrame) touchStartedOverUI = false;
-            }
-            if (pointerOverUIThisFrame)
-            {
-                isPointerHeld = false;
+                pointerOverUIThisFrame = false;
+                touchStartedOverUI = false;
             }
 
             // Execute a buffered jump as soon as it becomes possible
@@ -1344,31 +1837,45 @@ namespace MyProject
                 }
             }
 
-            // 3. Touch-and-Drag horizontal steering (when not actively using keyboard)
-            if (!keyboardActive && isPointerHeld && !IsPointerOverUI())
+            // 3. Steering & Wall Climb & Action per active ControlScheme
+            Vector2 joystickDir = (VirtualJoystickUI.Instance != null && VirtualJoystickUI.Instance.IsThumbHeld)
+                ? VirtualJoystickUI.Instance.Direction
+                : Vector2.zero;
+
+            if (!keyboardActive)
             {
-                if (mainCamera == null) mainCamera = Camera.main;
-                if (mainCamera != null)
+                if (controlScheme == ControlScheme.VirtualJoystick)
                 {
-                    Vector3 worldPos = mainCamera.ScreenToWorldPoint(new Vector3(pointerScreenPos.x, pointerScreenPos.y, -mainCamera.transform.position.z));
-                    float deltaX = worldPos.x - transform.position.x;
-                    if (Mathf.Abs(deltaX) > 0.12f)
+                    if (Mathf.Abs(joystickDir.x) > 0.01f)
                     {
-                        horizontalInput = Mathf.Clamp(deltaX * dragResponsiveness, -1f, 1f);
-                        facingDirectionX = Mathf.Sign(deltaX);
+                        horizontalInput = Mathf.Clamp(joystickDir.x, -1f, 1f);
+                        facingDirectionX = Mathf.Sign(joystickDir.x);
                     }
                 }
-            }
-            else if (!keyboardActive && !isPointerHeld && useTiltControl && Mathf.Approximately(horizontalInput, 0f))
-            {
-                // Tilt/Gyro horizontal movement detection fallback
-                float tiltInput = GetTiltHorizontalInput();
-                if (Mathf.Abs(tiltInput) > tiltDeadZone)
+                else if (controlScheme == ControlScheme.TouchDrag && isPointerHeld && !IsPointerOverUI())
                 {
-                    float processedTilt = tiltInput * tiltSensitivity;
-                    horizontalInput = Mathf.Clamp(processedTilt, -1f, 1f);
-                    if (horizontalInput < 0f) facingDirectionX = -1f;
-                    else if (horizontalInput > 0f) facingDirectionX = 1f;
+                    if (mainCamera == null) mainCamera = Camera.main;
+                    if (mainCamera != null)
+                    {
+                        Vector3 worldPos = mainCamera.ScreenToWorldPoint(new Vector3(pointerScreenPos.x, pointerScreenPos.y, -mainCamera.transform.position.z));
+                        float deltaX = worldPos.x - transform.position.x;
+                        if (Mathf.Abs(deltaX) > 0.12f)
+                        {
+                            horizontalInput = Mathf.Clamp(deltaX * dragResponsiveness, -1f, 1f);
+                            facingDirectionX = Mathf.Sign(deltaX);
+                        }
+                    }
+                }
+                else if (controlScheme == ControlScheme.Tilt && Mathf.Approximately(horizontalInput, 0f))
+                {
+                    float tiltInput = GetTiltHorizontalInput();
+                    if (Mathf.Abs(tiltInput) > tiltDeadZone)
+                    {
+                        float processedTilt = tiltInput * tiltSensitivity;
+                        horizontalInput = Mathf.Clamp(processedTilt, -1f, 1f);
+                        if (horizontalInput < 0f) facingDirectionX = -1f;
+                        else if (horizontalInput > 0f) facingDirectionX = 1f;
+                    }
                 }
             }
 
@@ -1380,16 +1887,26 @@ namespace MyProject
                 {
                     climbInput = true;
                 }
+                else if (controlScheme == ControlScheme.VirtualJoystick)
+                {
+                    if (VirtualJoystickUI.Instance != null &&
+                        VirtualJoystickUI.Instance.IsThumbHeld &&
+                        joystickDir.y >= -0.35f &&
+                        !VirtualJoystickUI.Instance.IsPullingAwayFromWall(isTouchingLeftWall, isTouchingRightWall))
+                    {
+                        climbInput = true;
+                    }
+                }
                 else if (isPointerHeld && !IsPointerOverUI())
                 {
-                    // Holding touch against wall commands upward climb
+                    // Holding touch against wall commands upward climb in Drag / Tilt modes
                     climbInput = true;
                 }
             }
             isClimbing = isTouchingWall && climbInput && kickLockRemaining <= 0f;
 
-            // 5. Swipe gesture detection
-            if (isPointerHeld && !hasSwipedThisTouch && !IsPointerOverUI())
+            // 5. Swipe gesture detection (TouchDrag mode only)
+            if (controlScheme == ControlScheme.TouchDrag && isPointerHeld && !hasSwipedThisTouch && !IsPointerOverUI())
             {
                 Vector2 dragDelta = pointerScreenPos - touchStartScreenPos;
                 float dragDuration = Time.time - touchStartTime;
@@ -1401,8 +1918,8 @@ namespace MyProject
                 }
             }
 
-            // 6. Tap release detection (touch ended quickly without dragging a full swipe)
-            if (pointerUpThisFrame && !hasSwipedThisTouch && !IsPointerOverUI())
+            // 6. Tap release detection (TouchDrag & Tilt modes)
+            if (controlScheme != ControlScheme.VirtualJoystick && pointerUpThisFrame && !hasSwipedThisTouch && !IsPointerOverUI())
             {
                 float touchDuration = Time.time - touchStartTime;
                 float touchDistance = (pointerScreenPos - touchStartScreenPos).magnitude;
@@ -1613,11 +2130,185 @@ namespace MyProject
         public float MagnetRemainingTime => magnetRemainingTime;
         public float MagnetRadius => magnetRadius;
         public float MagnetPullSpeed => magnetPullSpeed;
+        public Rigidbody2D Rb => rb;
+        public Vector2 Velocity => rb != null ? rb.linearVelocity : Vector2.zero;
+
+        public void LaunchFromSpring(float velocity, float invulnDuration = 1.0f)
+        {
+            if (rb != null)
+            {
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, velocity);
+            }
+            isGrounded = false;
+            isClimbing = false;
+            isWallSliding = false;
+            ApplySquashAndStretch(0.7f, 1.45f);
+            TriggerInvulnerability(invulnDuration);
+        }
+
+        private float shieldRemainingTime = 0f;
+        private SpriteRenderer shieldBubbleRenderer;
+        private static Sprite sharedShieldBubbleSprite;
+        private SpriteRenderer magnetAuraRenderer;
+        private static Sprite sharedMagnetAuraSprite;
+        private bool wasMagnetActive = false;
+        private bool wasShieldActive = false;
+        public bool IsShieldActive => shieldRemainingTime > 0f;
+        public float ShieldRemainingTime => shieldRemainingTime;
 
         public void ActivateMagnet(float duration)
         {
             magnetRemainingTime = Mathf.Max(magnetRemainingTime, duration);
+            wasMagnetActive = true;
+            EnsureMagnetAuraVisual();
+            if (magnetAuraRenderer != null)
+            {
+                magnetAuraRenderer.gameObject.SetActive(true);
+            }
+            FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, "MAGNET!", new Color(1f, 0.42f, 0.35f, 1f), 1.3f);
+            FXManager.Instance?.EmitCoinSparkle(transform.position);
             Haptics.Light();
+        }
+
+        public void ActivateShield(float duration)
+        {
+            shieldRemainingTime = Mathf.Max(shieldRemainingTime, duration);
+            wasShieldActive = true;
+            EnsureShieldBubbleVisual();
+            if (shieldBubbleRenderer != null)
+            {
+                shieldBubbleRenderer.gameObject.SetActive(true);
+            }
+            UIManager.Instance?.ShowToast("CATNIP SHIELD!", new Color(0.25f, 0.95f, 0.98f, 1f));
+            Haptics.Light();
+        }
+
+        private void EnsureMagnetAuraVisual()
+        {
+            if (magnetAuraRenderer != null) return;
+
+            Transform existing = transform.Find("MagnetAuraVisual");
+            if (existing != null)
+            {
+                magnetAuraRenderer = existing.GetComponent<SpriteRenderer>();
+                return;
+            }
+
+            GameObject auraGo = new GameObject("MagnetAuraVisual");
+            auraGo.transform.SetParent(transform, false);
+            auraGo.transform.localPosition = Vector3.zero;
+            auraGo.transform.localScale = new Vector3(1.65f, 1.65f, 1f);
+
+            magnetAuraRenderer = auraGo.AddComponent<SpriteRenderer>();
+            magnetAuraRenderer.sprite = GetOrCreateMagnetAuraSprite();
+            magnetAuraRenderer.color = new Color(1f, 0.45f, 0.35f, 0.65f);
+            magnetAuraRenderer.sortingOrder = (spriteRenderer != null ? spriteRenderer.sortingOrder : 10) - 1;
+        }
+
+        private static Sprite GetOrCreateMagnetAuraSprite()
+        {
+            if (sharedMagnetAuraSprite != null) return sharedMagnetAuraSprite;
+
+            const int size = 48;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            float center = (size - 1) * 0.5f;
+            Color clear = new Color(0f, 0f, 0f, 0f);
+            Color outerCoral = new Color(1.0f, 0.36f, 0.32f, 0.92f);
+            Color innerGold = new Color(1.0f, 0.88f, 0.35f, 0.90f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - center;
+                    float dy = y - center;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float angle = Mathf.Atan2(dy, dx);
+                    int seg = Mathf.FloorToInt((angle + Mathf.PI) / (Mathf.PI * 0.25f));
+                    bool isGap = (Mathf.Abs((angle + Mathf.PI) % (Mathf.PI * 0.25f) - (Mathf.PI * 0.125f)) > 0.26f);
+
+                    if (!isGap && dist >= 19.5f && dist <= 22.5f)
+                    {
+                        tex.SetPixel(x, y, (seg % 2 == 0) ? outerCoral : innerGold);
+                    }
+                    else
+                    {
+                        tex.SetPixel(x, y, clear);
+                    }
+                }
+            }
+
+            tex.Apply();
+            sharedMagnetAuraSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 64f);
+            return sharedMagnetAuraSprite;
+        }
+
+        private void EnsureShieldBubbleVisual()
+        {
+            if (shieldBubbleRenderer != null) return;
+
+            Transform existing = transform.Find("ShieldBubbleVisual");
+            if (existing != null)
+            {
+                shieldBubbleRenderer = existing.GetComponent<SpriteRenderer>();
+                return;
+            }
+
+            GameObject bubbleGo = new GameObject("ShieldBubbleVisual");
+            bubbleGo.transform.SetParent(transform, false);
+            bubbleGo.transform.localPosition = Vector3.zero;
+            bubbleGo.transform.localScale = new Vector3(1.45f, 1.45f, 1f);
+
+            shieldBubbleRenderer = bubbleGo.AddComponent<SpriteRenderer>();
+            shieldBubbleRenderer.sprite = GetOrCreateShieldBubbleSprite();
+            shieldBubbleRenderer.color = new Color(0.28f, 0.96f, 1.0f, 0.72f);
+            shieldBubbleRenderer.sortingOrder = (spriteRenderer != null ? spriteRenderer.sortingOrder : 10) + 2;
+        }
+
+        private static Sprite GetOrCreateShieldBubbleSprite()
+        {
+            if (sharedShieldBubbleSprite != null) return sharedShieldBubbleSprite;
+
+            const int size = 48;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            float center = (size - 1) * 0.5f;
+            Color clear = new Color(0f, 0f, 0f, 0f);
+            Color rimCol = new Color(0.32f, 0.98f, 1.0f, 0.90f);
+            Color innerCol = new Color(0.18f, 0.85f, 0.95f, 0.22f);
+            Color specCol = new Color(0.92f, 1.0f, 1.0f, 0.92f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - center;
+                    float dy = y - center;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (dist > 22.5f)
+                    {
+                        tex.SetPixel(x, y, clear);
+                    }
+                    else if (dist >= 19.5f)
+                    {
+                        tex.SetPixel(x, y, rimCol);
+                    }
+                    else
+                    {
+                        bool glint = (dx < -6f && dy > 6f && dist >= 13f && dist <= 16.5f);
+                        tex.SetPixel(x, y, glint ? specCol : innerCol);
+                    }
+                }
+            }
+
+            tex.Apply();
+            sharedShieldBubbleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 64f);
+            return sharedShieldBubbleSprite;
         }
 
         private void UpdateMagnet()
@@ -1626,6 +2317,68 @@ namespace MyProject
             {
                 magnetRemainingTime -= Time.deltaTime;
                 AttractNearbyFish();
+
+                EnsureMagnetAuraVisual();
+                if (magnetAuraRenderer != null)
+                {
+                    if (!magnetAuraRenderer.gameObject.activeSelf)
+                    {
+                        magnetAuraRenderer.gameObject.SetActive(true);
+                    }
+                    float pulse = 1.60f + Mathf.Sin(Time.time * 7.5f) * 0.09f;
+                    magnetAuraRenderer.transform.localScale = new Vector3(pulse, pulse, 1f);
+                    magnetAuraRenderer.transform.Rotate(0f, 0f, 75f * Time.deltaTime);
+                    float alpha = (magnetRemainingTime < 2.0f)
+                        ? Mathf.Lerp(0.20f, 0.85f, Mathf.PingPong(Time.time * 10f, 1f))
+                        : 0.68f;
+                    magnetAuraRenderer.color = new Color(1f, 0.92f, 0.88f, alpha);
+                }
+
+                if (magnetRemainingTime <= 0f && wasMagnetActive)
+                {
+                    wasMagnetActive = false;
+                    if (magnetAuraRenderer != null) magnetAuraRenderer.gameObject.SetActive(false);
+                    AudioManager.Instance?.PlayPowerupEnd();
+                }
+            }
+            else if (magnetAuraRenderer != null && magnetAuraRenderer.gameObject.activeSelf)
+            {
+                magnetAuraRenderer.gameObject.SetActive(false);
+            }
+
+            if (shieldRemainingTime > 0f)
+            {
+                shieldRemainingTime -= Time.deltaTime;
+                EnsureShieldBubbleVisual();
+                if (shieldBubbleRenderer != null)
+                {
+                    if (!shieldBubbleRenderer.gameObject.activeSelf)
+                    {
+                        shieldBubbleRenderer.gameObject.SetActive(true);
+                    }
+                    float pulse = 1.42f + Mathf.Sin(Time.time * 6.5f) * 0.06f;
+                    shieldBubbleRenderer.transform.localScale = new Vector3(pulse, pulse, 1f);
+                    float alpha = (shieldRemainingTime < 2.0f)
+                        ? Mathf.Lerp(0.25f, 0.85f, Mathf.PingPong(Time.time * 10f, 1f))
+                        : 0.72f;
+                    shieldBubbleRenderer.color = new Color(0.28f, 0.96f, 1.0f, alpha);
+                }
+                if (shieldRemainingTime <= 0f)
+                {
+                    if (shieldBubbleRenderer != null)
+                    {
+                        shieldBubbleRenderer.gameObject.SetActive(false);
+                    }
+                    if (wasShieldActive)
+                    {
+                        wasShieldActive = false;
+                        AudioManager.Instance?.PlayPowerupEnd();
+                    }
+                }
+            }
+            else if (shieldBubbleRenderer != null && shieldBubbleRenderer.gameObject.activeSelf)
+            {
+                shieldBubbleRenderer.gameObject.SetActive(false);
             }
         }
 
@@ -1650,6 +2403,8 @@ namespace MyProject
 
         private void FixedUpdate()
         {
+            if (isDying) return;
+
             // 1. Ground detection
             bool wasGroundedBefore = isGrounded;
             Collider2D groundCollider = null;
@@ -1672,6 +2427,11 @@ namespace MyProject
                         {
                             isGrounded = true;
                             groundCollider = castResults[i].collider;
+                            // Only notify fragile platform if landing on top (not rising or hitting from below)
+                            if (rb.linearVelocity.y <= 0.15f && transform.position.y > groundCollider.bounds.center.y)
+                            {
+                                groundCollider.GetComponent<FragilePlatform>()?.NotifyPlayerContact(false);
+                            }
                             break;
                         }
                     }
@@ -1742,12 +2502,32 @@ namespace MyProject
             {
                 // Override gravity with upward climbing speed
                 targetVerticalVelocity = climbSpeed;
+                NotifySideClimbingFragilePlatform();
             }
             else if (isTouchingWall && !isGrounded && rb.linearVelocity.y < 0f)
             {
                 // Wall slide: clamp downward fall speed
                 isWallSliding = true;
                 targetVerticalVelocity = Mathf.Max(rb.linearVelocity.y, wallSlideSpeed);
+                NotifySideClimbingFragilePlatform();
+            }
+
+            // Emit subtle wall-friction dust wisps while climbing or sliding
+            if (isWallSliding || isClimbing)
+            {
+                wallDustTimer += Time.fixedDeltaTime;
+                if (wallDustTimer >= 0.14f)
+                {
+                    wallDustTimer = 0f;
+                    float sideSign = isTouchingLeftWall ? -1f : 1f;
+                    Vector3 dustPos = transform.position + new Vector3(sideSign * 0.26f, -0.05f, 0f);
+                    Vector2 dustNorm = new Vector2(-sideSign, isClimbing ? -0.6f : 0.6f);
+                    FXManager.Instance?.EmitWallSlideDust(dustPos, dustNorm);
+                }
+            }
+            else
+            {
+                wallDustTimer = 0f;
             }
 
             // 4. Horizontal velocity: steering input, blended with wall-kick momentum right after a kick
@@ -1761,6 +2541,30 @@ namespace MyProject
 
             // 5. Apply final velocities
             rb.linearVelocity = new Vector2(targetHorizontalVelocity, targetVerticalVelocity);
+        }
+
+        private void NotifySideClimbingFragilePlatform()
+        {
+            if (!isTouchingWall) return;
+
+            Vector2 castDir = isTouchingLeftWall ? Vector2.left : Vector2.right;
+            int hits = circleCollider.Cast(castDir, contactFilter, castResults, 0.08f);
+            for (int i = 0; i < hits; i++)
+            {
+                Collider2D col = castResults[i].collider;
+                if (col != null && col.gameObject != gameObject)
+                {
+                    FragilePlatform fp = col.GetComponent<FragilePlatform>();
+                    if (fp != null)
+                    {
+                        // Ensure cat center is alongside the platform, NOT beneath its bottom edge!
+                        if (transform.position.y >= col.bounds.min.y + 0.05f)
+                        {
+                            fp.NotifyPlayerContact(true);
+                        }
+                    }
+                }
+            }
         }
 
         public void Jump()
@@ -1841,12 +2645,25 @@ namespace MyProject
 
         private void OnLanded(Collider2D groundCollider)
         {
+            if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing)
+            {
+                if (spriteRenderer != null)
+                {
+                    spriteRenderer.transform.localScale = baseVisualScale;
+                }
+                return;
+            }
+
             float impactSpeed = Mathf.Abs(lastVerticalVelocity);
             float squashX = Mathf.Clamp(1.0f + impactSpeed * 0.035f, 1.15f, 1.35f);
             float squashY = Mathf.Clamp(1.0f - impactSpeed * 0.035f, 0.65f, 0.85f);
             ApplySquashAndStretch(squashX, squashY);
 
             FXManager.Instance?.EmitJumpDust(transform.position + Vector3.down * 0.25f, Vector2.up);
+            if (impactSpeed > 1.2f)
+            {
+                AudioManager.Instance?.PlayLand(impactSpeed);
+            }
 
             UpdateComboOnLanding(groundCollider);
         }
@@ -1875,6 +2692,12 @@ namespace MyProject
                 OnComboChanged?.Invoke(comboCount);
                 GameManager.Instance?.ReportCombo(comboCount);
                 RewardComboMilestone(comboCount);
+
+                bool isMilestone = (comboCount == 3 || comboCount == 5 || comboCount == 8 || comboCount == 12 || (comboCount > 12 && (comboCount - 12) % 4 == 0));
+                if (comboCount >= 2 && !isMilestone)
+                {
+                    AudioManager.Instance?.PlayComboStep(comboCount);
+                }
             }
             else if (landY < lastComboLandY - comboBreakFallDistance)
             {
@@ -1934,8 +2757,12 @@ namespace MyProject
             float dirX = (facingDirectionX != 0f) ? facingDirectionX : 1f;
             Vector2 attackCenter = (Vector2)transform.position + new Vector2(dirX * attackOffset, 0f);
 
+            AudioManager.Instance?.PlayClawSwipe();
+            FXManager.Instance?.SpawnClawSlash((Vector3)attackCenter, dirX);
+
             // Non-allocating spatial query on the "Enemy" layer
             int hitCount = Physics2D.OverlapCircle(attackCenter, attackRadius, enemyContactFilter, attackHitBuffer);
+            bool hitAny = false;
 
             for (int i = 0; i < hitCount; i++)
             {
@@ -1945,40 +2772,102 @@ namespace MyProject
                 if (enemyComponent != null)
                 {
                     enemyComponent.TakeDamage();
+                    hitAny = true;
                 }
                 attackHitBuffer[i] = null;
             }
+
+            if (hitAny && gameObject.activeInHierarchy && !isDying)
+            {
+                if (meleeHitStopCoroutine != null) StopCoroutine(meleeHitStopCoroutine);
+                meleeHitStopCoroutine = StartCoroutine(MeleeHitStopRoutine());
+            }
+        }
+
+        private System.Collections.IEnumerator MeleeHitStopRoutine()
+        {
+            Time.timeScale = 0.25f;
+            yield return new WaitForSecondsRealtime(0.03f);
+            if (GameManager.Instance == null || GameManager.Instance.CurrentState == GameState.Playing)
+            {
+                Time.timeScale = 1f;
+            }
+            meleeHitStopCoroutine = null;
         }
 
         private void OnCollisionEnter2D(Collision2D collision)
         {
-            if (isInvulnerable) return;
+            if (isInvulnerable || isDying) return;
 
             // Trigger Defeat if we collide with a solid hazard on the "Enemy" layer (e.g. wall spikes)
             if (collision.gameObject.layer == enemyLayer)
             {
+                if (TryConsumeShieldOnHit(collision.gameObject)) return;
                 OnHazardHit();
             }
         }
 
         private void OnTriggerEnter2D(Collider2D other)
         {
-            if (isInvulnerable) return;
+            if (isInvulnerable || isDying) return;
 
             // Trigger Defeat if we overlap with a trigger hazard on the "Enemy" layer (e.g. platform enemy triangles)
             if (other.gameObject.layer == enemyLayer)
             {
+                if (TryConsumeShieldOnHit(other.gameObject)) return;
                 OnHazardHit();
             }
         }
 
+        private bool TryConsumeShieldOnHit(GameObject hazardGo)
+        {
+            if (shieldRemainingTime <= 0f) return false;
+
+            shieldRemainingTime = 0f;
+            wasShieldActive = false;
+            if (shieldBubbleRenderer != null)
+            {
+                shieldBubbleRenderer.gameObject.SetActive(false);
+            }
+
+            // If we hit a mouse enemy, defeat it with the shield burst
+            if (hazardGo != null)
+            {
+                Enemy enemy = hazardGo.GetComponent<Enemy>();
+                if (enemy != null)
+                {
+                    enemy.TakeDamage();
+                }
+            }
+
+            // Safe upward/inward bounce away from the hazard
+            isClimbing = false;
+            isWallSliding = false;
+            float pushDirX = (transform.position.x < 0f) ? 1f : -1f;
+            if (rb != null)
+            {
+                rb.linearVelocity = new Vector2(pushDirX * 3.8f, 6.2f);
+            }
+
+            FXManager.Instance?.EmitShieldBreak(transform.position);
+            FXManager.Instance?.EmitJumpDust(transform.position, Vector2.up);
+            FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.5f, "SAVED!", new Color(0.25f, 0.95f, 1f), 1.35f);
+            CameraFollowTarget.Instance?.AddTrauma(0.32f);
+            AudioManager.Instance?.PlayShieldBreak();
+            Haptics.Medium();
+            UIManager.Instance?.ShowToast("SHIELD BLOCKED HIT!", new Color(0.30f, 0.96f, 1.0f, 1f));
+            TriggerInvulnerability(1.1f);
+            return true;
+        }
+
         private void OnHazardHit()
         {
+            if (isDying) return;
             if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing) return;
 
             CameraFollowTarget.Instance?.AddTrauma(0.6f);
             BreakCombo();
-            AudioManager.Instance?.PlayHit();
+            AudioManager.Instance?.PlayCatDeath();
             Haptics.Heavy();
             if (GameManager.Instance != null)
             {
@@ -1986,8 +2875,104 @@ namespace MyProject
             }
         }
 
+        public void PlayDeathTumbleAnimation(float duration = 0.42f)
+        {
+            if (isDying) return;
+            isDying = true;
+
+            if (landingTransitionCoroutine != null) { StopCoroutine(landingTransitionCoroutine); landingTransitionCoroutine = null; }
+            if (jumpTransitionCoroutine != null) { StopCoroutine(jumpTransitionCoroutine); jumpTransitionCoroutine = null; }
+            if (transitionCoroutine != null) { StopCoroutine(transitionCoroutine); transitionCoroutine = null; }
+            if (attackCoroutine != null) { StopCoroutine(attackCoroutine); attackCoroutine = null; }
+            if (invulnerabilityCoroutine != null) { StopCoroutine(invulnerabilityCoroutine); invulnerabilityCoroutine = null; }
+            if (meleeHitStopCoroutine != null) { StopCoroutine(meleeHitStopCoroutine); meleeHitStopCoroutine = null; }
+            isInvulnerable = false;
+
+            if (magnetAuraRenderer != null) magnetAuraRenderer.gameObject.SetActive(false);
+
+            if (rb != null)
+            {
+                if (rb.bodyType != RigidbodyType2D.Static) rb.linearVelocity = Vector2.zero;
+                rb.bodyType = RigidbodyType2D.Kinematic;
+                rb.simulated = false;
+            }
+
+            FXManager.Instance?.EmitDeathBurst(transform.position);
+
+            if (gameObject.activeInHierarchy)
+            {
+                if (deathTumbleCoroutine != null) StopCoroutine(deathTumbleCoroutine);
+                deathTumbleCoroutine = StartCoroutine(DeathTumbleRoutine(duration));
+            }
+        }
+
+        private System.Collections.IEnumerator DeathTumbleRoutine(float duration)
+        {
+            float elapsed = 0f;
+            float dir = (facingDirectionX != 0f) ? facingDirectionX : 1f;
+            duration = Mathf.Max(0.15f, duration);
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+
+                if (spriteRenderer != null)
+                {
+                    float hopY = Mathf.Sin(t * Mathf.PI) * 0.55f - t * t * 0.45f;
+                    float pushX = -dir * t * 0.35f;
+                    spriteRenderer.transform.localPosition = new Vector3(pushX, hopY, 0f);
+                    spriteRenderer.transform.localRotation = Quaternion.Euler(0f, 0f, -dir * t * 420f);
+                    spriteRenderer.transform.localScale = baseVisualScale * Mathf.Lerp(1.12f, 0.90f, t);
+
+                    if (t < 0.22f)
+                    {
+                        bool flashRed = ((int)(elapsed * 45f) % 2) == 0;
+                        spriteRenderer.color = flashRed ? new Color(1f, 0.32f, 0.32f, 1f) : Color.white;
+                    }
+                    else
+                    {
+                        spriteRenderer.color = Color.white;
+                    }
+                }
+                yield return null;
+            }
+
+            deathTumbleCoroutine = null;
+        }
+
+        public void ResetDeathVisualState(bool makeStatic = false)
+        {
+            if (deathTumbleCoroutine != null)
+            {
+                StopCoroutine(deathTumbleCoroutine);
+                deathTumbleCoroutine = null;
+            }
+            isDying = false;
+
+            if (rb == null) rb = GetComponent<Rigidbody2D>();
+            if (rb != null)
+            {
+                rb.simulated = true;
+                if (rb.bodyType != RigidbodyType2D.Static)
+                {
+                    rb.linearVelocity = Vector2.zero;
+                }
+                rb.bodyType = makeStatic ? RigidbodyType2D.Static : RigidbodyType2D.Dynamic;
+            }
+
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.transform.localPosition = Vector3.zero;
+                spriteRenderer.transform.localRotation = Quaternion.identity;
+                spriteRenderer.transform.localScale = baseVisualScale;
+                spriteRenderer.color = Color.white;
+            }
+        }
+
         public void RespawnAt(Vector3 respawnPos)
         {
+            ResetDeathVisualState(makeStatic: false);
             BreakCombo();
             lastComboLandY = float.NegativeInfinity;
             kickLockRemaining = 0f;
@@ -1995,27 +2980,80 @@ namespace MyProject
             lastWallContactTime = -999f;
             lastGroundedTime = -999f;
 
+            if (landingTransitionCoroutine != null)
+            {
+                StopCoroutine(landingTransitionCoroutine);
+                landingTransitionCoroutine = null;
+            }
+            if (jumpTransitionCoroutine != null)
+            {
+                StopCoroutine(jumpTransitionCoroutine);
+                jumpTransitionCoroutine = null;
+            }
+            if (transitionCoroutine != null)
+            {
+                StopCoroutine(transitionCoroutine);
+                transitionCoroutine = null;
+            }
+            if (attackCoroutine != null)
+            {
+                StopCoroutine(attackCoroutine);
+                attackCoroutine = null;
+            }
+
             transform.position = respawnPos;
             if (rb == null) rb = GetComponent<Rigidbody2D>();
             if (rb != null)
             {
                 rb.bodyType = RigidbodyType2D.Dynamic;
-                rb.linearVelocity = new Vector2(0f, 2.5f); // Gentle hop that settles back onto the safe platform
+                rb.linearVelocity = Vector2.zero;
             }
             enabled = true;
             isClimbing = false;
             isWallSliding = false;
+            isGrounded = true;
+            wasGrounded = true;
+            currentVisualState = CatState.Idle;
+
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.transform.localScale = baseVisualScale;
+                ApplySpriteState(CatState.Idle);
+                UpdateHatTransform();
+            }
+
+            // Ensure cat is fully opaque and cancel any lingering transparency
+            if (invulnerabilityCoroutine != null)
+            {
+                StopCoroutine(invulnerabilityCoroutine);
+                invulnerabilityCoroutine = null;
+            }
+            if (spriteRenderer != null)
+            {
+                Color c = spriteRenderer.color;
+                spriteRenderer.color = new Color(c.r, c.g, c.b, 1.0f);
+            }
+
             TriggerInvulnerability(2.5f);
         }
 
         public void TriggerInvulnerability(float duration = 2.5f)
         {
+            if (invulnerabilityCoroutine != null)
+            {
+                StopCoroutine(invulnerabilityCoroutine);
+                invulnerabilityCoroutine = null;
+            }
+
+            // Immediately reset to fully opaque before starting a new routine
+            if (spriteRenderer != null)
+            {
+                Color c = spriteRenderer.color;
+                spriteRenderer.color = new Color(c.r, c.g, c.b, 1.0f);
+            }
+
             if (gameObject.activeInHierarchy)
             {
-                if (invulnerabilityCoroutine != null)
-                {
-                    StopCoroutine(invulnerabilityCoroutine);
-                }
                 invulnerabilityCoroutine = StartCoroutine(InvulnerabilityRoutine(duration));
             }
         }
@@ -2025,6 +3063,7 @@ namespace MyProject
             isInvulnerable = true;
             float elapsed = 0f;
             Color baseColor = (spriteRenderer != null) ? spriteRenderer.color : Color.white;
+            baseColor.a = 1.0f; // Always anchor base alpha strictly to 1.0f so it never latches onto semi-transparency
 
             while (elapsed < duration)
             {
@@ -2032,12 +3071,12 @@ namespace MyProject
                 {
                     spriteRenderer.color = new Color(baseColor.r, baseColor.g, baseColor.b, 0.35f);
                 }
-                yield return Wait012;
+                yield return new WaitForSecondsRealtime(0.12f);
                 if (spriteRenderer != null)
                 {
                     spriteRenderer.color = baseColor;
                 }
-                yield return Wait012;
+                yield return new WaitForSecondsRealtime(0.12f);
                 elapsed += 0.24f;
             }
 
@@ -2051,10 +3090,14 @@ namespace MyProject
 
         private void LateUpdate()
         {
+            if (isDying) return;
+
             if (spriteRenderer != null)
             {
-                // 1. Detect landing transition trigger
-                if (!wasGrounded && isGrounded && !isClimbing && !isWallSliding && jumpTransitionCoroutine == null)
+                bool isPlaying = GameManager.Instance == null || GameManager.Instance.CurrentState == GameState.Playing;
+
+                // 1. Detect landing transition trigger (active gameplay only)
+                if (isPlaying && !wasGrounded && isGrounded && !isClimbing && !isWallSliding && jumpTransitionCoroutine == null)
                 {
                     if (landingTransitionCoroutine != null)
                     {
@@ -2120,10 +3163,14 @@ namespace MyProject
                     return;
                 }
 
-                // Determine target visual state
+                // Determine target visual state (force full Idle stand outside active gameplay)
                 CatState targetState = CatState.Idle;
 
-                if (isClimbing || isWallSliding)
+                if (!isPlaying)
+                {
+                    targetState = CatState.Idle;
+                }
+                else if (isClimbing || isWallSliding)
                 {
                     if (isTouchingLeftWall) targetState = CatState.ClimbingLeft;
                     else if (isTouchingRightWall) targetState = CatState.ClimbingRight;

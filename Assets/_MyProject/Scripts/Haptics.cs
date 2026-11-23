@@ -90,6 +90,11 @@ namespace MyProject
             VibratePattern(DoublePulsePattern);
         }
 
+        public static void Warning()
+        {
+            DoublePulse();
+        }
+
         private static void VibrateMillis(long milliseconds, int amplitude)
         {
             if (!IsEnabled) return;

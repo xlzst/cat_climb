@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace MyProject
@@ -121,13 +122,38 @@ namespace MyProject
 
         private List<Transform> leftWallSegments = new List<Transform>();
         private List<Transform> rightWallSegments = new List<Transform>();
+        private List<SpriteRenderer> leftWallRenderers = new List<SpriteRenderer>();
+        private List<SpriteRenderer> rightWallRenderers = new List<SpriteRenderer>();
 
         // Associated spikes for each segment index (segment index -> list of spikes)
         private List<List<GameObject>> leftSpikesList = new List<List<GameObject>>();
         private List<List<GameObject>> rightSpikesList = new List<List<GameObject>>();
+        private readonly List<SpriteRenderer> cachedSpikeRenderers = new List<SpriteRenderer>();
 
         private Transform cameraTransform;
         private float spikeSuppressionY = float.NegativeInfinity;
+
+        [Header("Outlined Wall Sprites")]
+        public Sprite leftWallTileSprite;
+        public Sprite rightWallTileSprite;
+
+        public Sprite LeftWallTileSprite
+        {
+            get
+            {
+                EnsureWallTileSpritesLoaded();
+                return leftWallTileSprite;
+            }
+        }
+
+        public Sprite RightWallTileSprite
+        {
+            get
+            {
+                EnsureWallTileSpritesLoaded();
+                return rightWallTileSprite;
+            }
+        }
 
         public static WallManager Instance { get; private set; }
 
@@ -211,6 +237,69 @@ namespace MyProject
             EnsureInitialized();
         }
 
+        public void EnsureWallTileSpritesLoaded()
+        {
+            if (leftWallTileSprite == null)
+            {
+                leftWallTileSprite = LoadWallTileSprite("WallTile_Left") ?? LoadWallTileSprite("pixel_wall_tile");
+            }
+            if (rightWallTileSprite == null)
+            {
+                rightWallTileSprite = LoadWallTileSprite("WallTile_Right") ?? leftWallTileSprite;
+            }
+        }
+
+        private static Sprite LoadWallTileSprite(string baseName)
+        {
+#if UNITY_EDITOR
+            string diskPath = Path.Combine(Application.dataPath, "_MyProject", "Sprites", $"{baseName}.png");
+            if (File.Exists(diskPath))
+            {
+                byte[] bytes = File.ReadAllBytes(diskPath);
+                Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (ImageConversion.LoadImage(tex, bytes))
+                {
+                    tex.filterMode = FilterMode.Point;
+                    tex.wrapMode = TextureWrapMode.Repeat;
+                    tex.name = baseName;
+                    Sprite runtimeSp = Sprite.Create(
+                        tex,
+                        new Rect(0f, 0f, tex.width, tex.height),
+                        new Vector2(0.5f, 0.5f),
+                        160f,
+                        0,
+                        SpriteMeshType.FullRect);
+                    runtimeSp.name = baseName;
+                    return runtimeSp;
+                }
+            }
+#endif
+
+            Sprite sp = Resources.Load<Sprite>(baseName);
+            if (sp != null) return sp;
+
+#if UNITY_EDITOR
+            sp = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/_MyProject/Sprites/{baseName}.png");
+            if (sp != null) return sp;
+            sp = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/_MyProject/Resources/{baseName}.png");
+            if (sp != null) return sp;
+#endif
+            return null;
+        }
+
+        private static void ApplyOutlinedWallSprite(GameObject wallGo, Sprite tileSprite, float height)
+        {
+            if (wallGo == null || tileSprite == null) return;
+            SpriteRenderer sr = wallGo.GetComponent<SpriteRenderer>();
+            if (sr != null)
+            {
+                sr.sprite = tileSprite;
+                sr.drawMode = SpriteDrawMode.Tiled;
+                sr.tileMode = SpriteTileMode.Continuous;
+                sr.size = new Vector2(0.4f, height);
+            }
+        }
+
         private void SetupWallPools()
         {
             if (leftWallSegments.Count > 0) return;
@@ -224,9 +313,15 @@ namespace MyProject
                 return;
             }
 
+            EnsureWallTileSpritesLoaded();
+            ApplyOutlinedWallSprite(initialLeft, leftWallTileSprite, segmentHeight);
+            ApplyOutlinedWallSprite(initialRight, rightWallTileSprite, segmentHeight);
+
             // Track initial segments
             leftWallSegments.Add(initialLeft.transform);
             rightWallSegments.Add(initialRight.transform);
+            leftWallRenderers.Add(initialLeft.GetComponent<SpriteRenderer>());
+            rightWallRenderers.Add(initialRight.GetComponent<SpriteRenderer>());
 
             // Pre-spawn and track initial spikes for Segment 0
             leftSpikesList.Add(CreateSpikesForSegment(true));
@@ -243,6 +338,7 @@ namespace MyProject
                 float leftY = initialLeft.transform.position.y + (segmentHeight * i);
                 leftClone.transform.position = new Vector3(initialLeft.transform.position.x, leftY, 0f);
                 leftWallSegments.Add(leftClone.transform);
+                leftWallRenderers.Add(leftClone.GetComponent<SpriteRenderer>());
 
                 // Setup spikes for left segment i
                 leftSpikesList.Add(CreateSpikesForSegment(true));
@@ -254,6 +350,7 @@ namespace MyProject
                 float rightY = initialRight.transform.position.y + (segmentHeight * i);
                 rightClone.transform.position = new Vector3(initialRight.transform.position.x, rightY, 0f);
                 rightWallSegments.Add(rightClone.transform);
+                rightWallRenderers.Add(rightClone.GetComponent<SpriteRenderer>());
 
                 // Setup spikes for right segment i
                 rightSpikesList.Add(CreateSpikesForSegment(false));
@@ -283,6 +380,31 @@ namespace MyProject
             {
                 float offscreenTopY = cameraTransform.position.y + 5.5f;
                 ValidateSpikePositions(offscreenTopY);
+            }
+
+            if (BiomeManager.Instance != null)
+            {
+                Color wallTint = BiomeManager.Instance.CurrentWallTint;
+                for (int i = 0; i < leftWallRenderers.Count; i++)
+                {
+                    if (leftWallRenderers[i] != null) leftWallRenderers[i].color = wallTint;
+                }
+                for (int i = 0; i < rightWallRenderers.Count; i++)
+                {
+                    if (rightWallRenderers[i] != null) rightWallRenderers[i].color = wallTint;
+                }
+            }
+
+            // Subtle high-contrast metallic sheen on active wall spikes so hazards pop from background walls
+            float sheen = 0.5f + 0.5f * Mathf.Sin(Time.time * 5.2f);
+            Color spikeColor = Color.Lerp(new Color(0.90f, 0.94f, 1.0f, 1f), Color.white, sheen);
+            for (int i = 0; i < cachedSpikeRenderers.Count; i++)
+            {
+                SpriteRenderer sr = cachedSpikeRenderers[i];
+                if (sr != null && sr.gameObject.activeInHierarchy)
+                {
+                    sr.color = spikeColor;
+                }
             }
         }
 
@@ -347,6 +469,7 @@ namespace MyProject
                     renderer.color = new Color(0.75f, 0.25f, 0.25f, 1f); // Warning dark red/metallic hazard tint fallback
                 }
                 renderer.sortingOrder = 5;
+                cachedSpikeRenderers.Add(renderer);
 
                 // Add standard solid collider matching the triangle shape (cat will collide physically)
                 PolygonCollider2D polygonCollider = spikeGo.AddComponent<PolygonCollider2D>();
@@ -387,6 +510,7 @@ namespace MyProject
             float bandTop = segmentY + 4.2f;
             float slotSpan = (bandTop - bandBottom) / maxSlots;
 
+            bool anyActivated = false;
             for (int i = 0; i < spikes.Count; i++)
             {
                 if (i < maxSlots)
@@ -394,12 +518,75 @@ namespace MyProject
                     float slotMinY = bandBottom + i * slotSpan + 0.25f;
                     float slotMaxY = bandBottom + (i + 1) * slotSpan - 0.25f;
                     PositionSingleSpike(spikes[i], targetX, slotMinY, slotMaxY, isLeft, activationChance);
+                    if (spikes[i].activeSelf)
+                    {
+                        anyActivated = true;
+                    }
                 }
                 else
                 {
                     spikes[i].SetActive(false);
                 }
             }
+
+            // Anti-free-climb safeguard: if all slots in this 10m segment rolled inactive and leaving it bare
+            // would exceed maxEmptyWallSpan, force at least one slot to attempt spike activation.
+            if (!anyActivated && bandTop > spikeSuppressionY && segmentY > 1.0f)
+            {
+                float maxEmptySpan = DifficultyDirector.Instance != null
+                    ? DifficultyDirector.Instance.GetMaxEmptyWallSpan(segmentY)
+                    : 7.5f;
+                float prevBlockerY = PlatformManager.Instance != null
+                    ? PlatformManager.Instance.GetHighestWallBlockerY(isLeft, bandBottom)
+                    : Mathf.Max(-3.0f, GetHighestActiveSpikeTopY(isLeft, bandBottom));
+
+                if ((bandTop - prevBlockerY) >= maxEmptySpan)
+                {
+                    for (int i = 0; i < maxSlots && i < spikes.Count; i++)
+                    {
+                        float slotMinY = bandBottom + i * slotSpan + 0.25f;
+                        float slotMaxY = bandBottom + (i + 1) * slotSpan - 0.25f;
+                        PositionSingleSpike(spikes[i], targetX, slotMinY, slotMaxY, isLeft, 1.0f);
+                        if (spikes[i].activeSelf)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Returns the highest top Y (spikeY + SpikeHalfHeight) among active spikes on the specified wall
+        /// whose bottom edge is at or below maxY, or float.NegativeInfinity if none exist.
+        /// </summary>
+        public float GetHighestActiveSpikeTopY(bool leftWall, float maxY = float.PositiveInfinity)
+        {
+            List<List<GameObject>> spikesList = leftWall ? leftSpikesList : rightSpikesList;
+            if (spikesList == null) return float.NegativeInfinity;
+
+            float highest = float.NegativeInfinity;
+            for (int seg = 0; seg < spikesList.Count; seg++)
+            {
+                List<GameObject> segmentSpikes = spikesList[seg];
+                if (segmentSpikes == null) continue;
+                for (int i = 0; i < segmentSpikes.Count; i++)
+                {
+                    GameObject sp = segmentSpikes[i];
+                    if (sp == null || !sp.activeInHierarchy) continue;
+
+                    float sy = sp.transform.position.y;
+                    if ((sy - SpikeHalfHeight) <= maxY)
+                    {
+                        float topY = sy + SpikeHalfHeight;
+                        if (topY > highest)
+                        {
+                            highest = topY;
+                        }
+                    }
+                }
+            }
+            return highest;
         }
 
         /// <summary>
@@ -493,7 +680,7 @@ namespace MyProject
                     if (onSameSide)
                     {
                         MovingPlatform mp = treat.GetComponentInParent<MovingPlatform>();
-                        float moveExpand = (mp != null && mp.IsMoving) ? mp.MoveRange : 0f;
+                        float moveExpand = (mp != null && mp.IsMoving) ? mp.VerticalTravel : 0f;
                         if (Mathf.Abs(candidateY - treatPos.y) < (1.35f + moveExpand))
                         {
                             return true;
@@ -513,7 +700,7 @@ namespace MyProject
                     if (onSameSide)
                     {
                         MovingPlatform mp = magnet.GetComponentInParent<MovingPlatform>();
-                        float moveExpand = (mp != null && mp.IsMoving) ? mp.MoveRange : 0f;
+                        float moveExpand = (mp != null && mp.IsMoving) ? mp.VerticalTravel : 0f;
                         if (Mathf.Abs(candidateY - magnetPos.y) < (1.35f + moveExpand))
                         {
                             return true;
@@ -654,6 +841,32 @@ namespace MyProject
             spike.SetActive(false);
         }
 
+        private bool TryRelocateSpikeInBand(GameObject spike, bool isLeft, float minYThreshold)
+        {
+            if (spike == null) return false;
+            Vector3 origPos = spike.transform.position;
+            float baseY = origPos.y;
+            float floorY = Mathf.Max(minYThreshold, spikeSuppressionY + SpikeHalfHeight);
+
+            float[] offsets = { -0.6f, 0.6f, -1.1f, 1.1f, -1.6f, 1.6f };
+            for (int i = 0; i < offsets.Length; i++)
+            {
+                float candidateY = baseY + offsets[i];
+                if (candidateY < floorY) continue;
+
+                // Ensure minimum spacing from other active spikes on the same wall
+                if (IsSpikeNear(origPos.x, candidateY, 1.35f)) continue;
+
+                if (!IsConflictWithItemOrPlatform(candidateY, isLeft) && !IsSpikeBlockadeUnfair(candidateY, isLeft, spike))
+                {
+                    spike.transform.position = new Vector3(origPos.x, candidateY, origPos.z);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public void ValidateSpikePositions(float minYThreshold = float.NegativeInfinity)
         {
             // 1. Validate left spikes (at or above minYThreshold) against opposite spikes and opposite wall-flush platforms
@@ -670,7 +883,10 @@ namespace MyProject
 
                     if (IsConflictWithItemOrPlatform(ly, true) || IsSpikeBlockadeUnfair(ly, true, leftSpike))
                     {
-                        leftSpike.SetActive(false);
+                        if (!TryRelocateSpikeInBand(leftSpike, true, minYThreshold))
+                        {
+                            leftSpike.SetActive(false);
+                        }
                     }
                 }
             }
@@ -689,7 +905,10 @@ namespace MyProject
 
                     if (IsConflictWithItemOrPlatform(ry, false) || IsSpikeBlockadeUnfair(ry, false, rightSpike))
                     {
-                        rightSpike.SetActive(false);
+                        if (!TryRelocateSpikeInBand(rightSpike, false, minYThreshold))
+                        {
+                            rightSpike.SetActive(false);
+                        }
                     }
                 }
             }

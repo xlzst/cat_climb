@@ -56,6 +56,8 @@ namespace MyProject
         private bool hasUsedReviveThisRun = false;
         private RunStats currentRunStats;
         private Coroutine hitStopCoroutine;
+        private bool isProcessingDefeat = false;
+        private Coroutine defeatSequenceCoroutine;
 
         public bool IsGameOver => isGameOver;
         public int CurrentScore => currentScore;
@@ -67,6 +69,8 @@ namespace MyProject
         public bool HasUsedReviveThisRun => hasUsedReviveThisRun;
         public float CurrentAltitude => highestHeightReached;
         public RunStats CurrentRunStats => currentRunStats;
+        private string currentRunId = "";
+        public string CurrentRunId => currentRunId;
 
         public void RecordWallKick() => currentRunStats.wallKicks++;
         public void RecordMouseDefeated() => currentRunStats.miceDefeated++;
@@ -96,6 +100,10 @@ namespace MyProject
             }
 
             SaveData.EnsureLoaded();
+
+            // Target 60 FPS and prevent mobile screen dimming during active sessions
+            Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
 
             // Load persistent high score and total coins
             totalCoins = Mathf.Max(PlayerPrefs.GetInt(COINS_KEY, 0), SaveData.Current.totalCoins);
@@ -179,6 +187,9 @@ namespace MyProject
                 case GameState.MainMenu:
                     Time.timeScale = 1f;
                     isGameOver = false;
+                    isProcessingDefeat = false;
+                    if (defeatSequenceCoroutine != null) { StopCoroutine(defeatSequenceCoroutine); defeatSequenceCoroutine = null; }
+                    if (hitStopCoroutine != null) { StopCoroutine(hitStopCoroutine); hitStopCoroutine = null; }
                     currentScore = 0;
                     highestHeightReached = 0f;
                     lastAltitudeMilestone = 0;
@@ -186,6 +197,7 @@ namespace MyProject
                     hasUsedReviveThisRun = false;
                     if (player != null)
                     {
+                        player.ResetDeathVisualState(makeStatic: false);
                         player.enabled = true;
                     }
                     FlushSave();
@@ -197,6 +209,16 @@ namespace MyProject
                     if (player != null)
                     {
                         player.enabled = true;
+                        if (pendingShieldBooster)
+                        {
+                            player.ApplyPreRunShieldBooster();
+                            pendingShieldBooster = false;
+                        }
+                        if (pendingSuperSpringBooster)
+                        {
+                            player.ApplySuperSpringBooster();
+                            pendingSuperSpringBooster = false;
+                        }
                     }
                     break;
 
@@ -209,21 +231,30 @@ namespace MyProject
                 case GameState.GameOver:
                     Time.timeScale = 1f;
                     isGameOver = true;
+                    isProcessingDefeat = false;
                     if (player != null)
                     {
                         player.enabled = false;
-                        Rigidbody2D rb = player.GetComponent<Rigidbody2D>();
-                        if (rb != null)
-                        {
-                            rb.linearVelocity = Vector2.zero;
-                            rb.bodyType = RigidbodyType2D.Static;
-                        }
+                        player.ResetDeathVisualState(makeStatic: true);
                     }
                     FlushSave();
                     break;
             }
 
             OnGameStateChanged?.Invoke(CurrentState);
+        }
+
+        private bool pendingShieldBooster = false;
+        private bool pendingSuperSpringBooster = false;
+
+        public bool PendingShieldBooster => pendingShieldBooster;
+        public bool PendingSuperSpringBooster => pendingSuperSpringBooster;
+
+        public void StartGameWithBoosters(bool shieldBooster, bool superSpringBooster)
+        {
+            pendingShieldBooster = shieldBooster;
+            pendingSuperSpringBooster = superSpringBooster;
+            StartGame();
         }
 
         public void StartGame()
@@ -233,8 +264,12 @@ namespace MyProject
             SaveData.Current.totalRuns = totalRuns;
             SaveData.MarkDirty();
 
+            if (defeatSequenceCoroutine != null) { StopCoroutine(defeatSequenceCoroutine); defeatSequenceCoroutine = null; }
+            if (hitStopCoroutine != null) { StopCoroutine(hitStopCoroutine); hitStopCoroutine = null; }
+            isProcessingDefeat = false;
             if (player != null)
             {
+                player.ResetDeathVisualState(makeStatic: false);
                 initialPlayerY = player.transform.position.y;
             }
             highestHeightReached = 0f;
@@ -243,6 +278,7 @@ namespace MyProject
             sessionCoins = 0;
             lastAltitudeMilestone = 0;
             currentRunStats = default;
+            currentRunId = Guid.NewGuid().ToString("N");
             SetState(GameState.Playing);
         }
 
@@ -290,9 +326,39 @@ namespace MyProject
             }
         }
 
+        public void ResumeWithCountdown()
+        {
+            if (CurrentState != GameState.Paused) return;
+
+            if (player != null && player.Rb != null)
+            {
+                player.Rb.linearVelocity = Vector2.zero;
+            }
+
+            if (UI.UIManager.Instance != null)
+            {
+                UI.UIManager.Instance.ShowResumeCountdown(() =>
+                {
+                    ResumeGame();
+                    if (player != null)
+                    {
+                        player.TriggerInvulnerability(1.5f);
+                    }
+                });
+            }
+            else
+            {
+                ResumeGame();
+            }
+        }
+
         public void ReturnToMainMenu()
         {
             Debug.Log("[GameManager] Returning to Main Menu...");
+            if (UI.UIManager.Instance != null)
+            {
+                UI.UIManager.Instance.CancelResumeCountdown();
+            }
             Time.timeScale = 1f;
             RestartGame();
         }
@@ -308,7 +374,7 @@ namespace MyProject
                 }
                 else if (CurrentState == GameState.Paused)
                 {
-                    ResumeGame();
+                    ResumeWithCountdown();
                     return;
                 }
             }
@@ -374,36 +440,76 @@ namespace MyProject
 
         public void HandlePlayerDefeat(bool isHazard = false)
         {
-            if (CurrentState == GameState.GameOver || CurrentState == GameState.Revive) return;
+            if (CurrentState == GameState.GameOver || CurrentState == GameState.Revive || isProcessingDefeat) return;
 
+            isProcessingDefeat = true;
             Debug.Log($"[GameManager] HandlePlayerDefeat called. isHazard: {isHazard}, hasUsedReviveThisRun: {hasUsedReviveThisRun}");
 
             if (isHazard && gameObject.activeInHierarchy)
             {
                 if (hitStopCoroutine != null) StopCoroutine(hitStopCoroutine);
-                hitStopCoroutine = StartCoroutine(HitStopRoutine());
+                if (defeatSequenceCoroutine != null) StopCoroutine(defeatSequenceCoroutine);
+                defeatSequenceCoroutine = StartCoroutine(HazardDeathSequenceRoutine());
+                return;
+            }
+
+            if (!isHazard && gameObject.activeInHierarchy)
+            {
+                if (defeatSequenceCoroutine != null) StopCoroutine(defeatSequenceCoroutine);
+                defeatSequenceCoroutine = StartCoroutine(FallDeathSequenceRoutine());
                 return;
             }
 
             ProcessDefeat();
         }
 
-        private System.Collections.IEnumerator HitStopRoutine()
+        private System.Collections.IEnumerator HazardDeathSequenceRoutine()
         {
             Time.timeScale = 0.05f;
             yield return new WaitForSecondsRealtime(0.06f);
-            hitStopCoroutine = null;
+            Time.timeScale = 1f;
+
+            const float tumbleDuration = 0.42f;
+            if (player != null)
+            {
+                player.PlayDeathTumbleAnimation(tumbleDuration);
+            }
+
+            yield return new WaitForSecondsRealtime(tumbleDuration);
+            defeatSequenceCoroutine = null;
+            ProcessDefeat();
+        }
+
+        private System.Collections.IEnumerator FallDeathSequenceRoutine()
+        {
+            AudioManager.Instance?.PlayFallDeath();
+            Haptics.Medium();
+            CameraFollowTarget.Instance?.AddTrauma(0.28f);
+
+            if (mainCamera == null) mainCamera = Camera.main;
+            float bottomY = (mainCamera != null ? mainCamera.transform.position.y - mainCamera.orthographicSize : (player != null ? player.transform.position.y : 0f)) + 0.45f;
+            float x = player != null ? Mathf.Clamp(player.transform.position.x, -2.1f, 2.1f) : 0f;
+            Vector3 edgePos = new Vector3(x, bottomY, 0f);
+
+            FXManager.Instance?.EmitFallPuff(edgePos);
+            FXManager.Instance?.SpawnFloatingText(edgePos + Vector3.up * 0.35f, "MEOW!", new Color(1f, 0.55f, 0.42f, 1f), 1.35f);
+
+            yield return new WaitForSecondsRealtime(0.28f);
+            defeatSequenceCoroutine = null;
             ProcessDefeat();
         }
 
         private void ProcessDefeat()
         {
+            isProcessingDefeat = false;
             if (CurrentState == GameState.GameOver || CurrentState == GameState.Revive) return;
 
             // Offer 1 Revive / Second Chance per run
             if (!hasUsedReviveThisRun)
             {
                 hasUsedReviveThisRun = true;
+                // Record the run on first death; if the player revives and dies again, this same record (currentRunId) is updated in-place.
+                RecordCurrentRunSnapshot();
                 SetState(GameState.Revive);
             }
             else
@@ -415,6 +521,9 @@ namespace MyProject
         public void RevivePlayer()
         {
             Debug.Log("[GameManager] Reviving player into safe zone!");
+            if (defeatSequenceCoroutine != null) { StopCoroutine(defeatSequenceCoroutine); defeatSequenceCoroutine = null; }
+            if (hitStopCoroutine != null) { StopCoroutine(hitStopCoroutine); hitStopCoroutine = null; }
+            isProcessingDefeat = false;
             Time.timeScale = 1f;
 
             if (player == null)
@@ -440,9 +549,31 @@ namespace MyProject
                 }
 
                 player.RespawnAt(respawnPos);
+                if (player.Rb != null)
+                {
+                    player.Rb.linearVelocity = Vector2.zero;
+                }
+                AudioManager.Instance?.PlayRevive();
+                FXManager.Instance?.EmitReviveBurst(respawnPos);
             }
 
-            SetState(GameState.Playing);
+            if (UI.UIManager.Instance != null)
+            {
+                UI.UIManager.Instance.ShowResumeCountdown(() =>
+                {
+                    Time.timeScale = 1f;
+                    SetState(GameState.Playing);
+                    if (player != null)
+                    {
+                        player.TriggerInvulnerability(2.0f);
+                    }
+                });
+            }
+            else
+            {
+                Time.timeScale = 1f;
+                SetState(GameState.Playing);
+            }
         }
 
         public void ConfirmGameOver()
@@ -454,6 +585,18 @@ namespace MyProject
         public void TriggerGameOver()
         {
             if (CurrentState == GameState.GameOver) return;
+
+            RecordCurrentRunSnapshot();
+            Debug.Log($"[GameManager] Game Over! Final Altitude: {currentScore}m, Best Altitude: {bestMeters}m");
+            SetState(GameState.GameOver);
+        }
+
+        private void RecordCurrentRunSnapshot()
+        {
+            if (string.IsNullOrEmpty(currentRunId))
+            {
+                currentRunId = Guid.NewGuid().ToString("N");
+            }
 
             currentRunStats.maxAltitude = highestHeightReached;
 
@@ -467,10 +610,8 @@ namespace MyProject
                 OnHighScoreChanged?.Invoke(bestMeters);
             }
 
-            SaveData.RecordRunCompleted(currentRunStats, currentScore);
+            SaveData.RecordOrUpdateRun(currentRunId, currentRunStats, currentScore);
             FlushSave();
-            Debug.Log($"[GameManager] Game Over! Final Altitude: {currentScore}m, Best Altitude: {bestMeters}m");
-            SetState(GameState.GameOver);
         }
 
         private void OnApplicationPause(bool pauseStatus)

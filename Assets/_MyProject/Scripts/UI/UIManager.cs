@@ -17,6 +17,7 @@ namespace MyProject.UI
         [SerializeField] private MissionUI missionUI;
         [SerializeField] private RankingUI rankingUI;
         [SerializeField] private ReviveUI reviveUI;
+        [SerializeField] private CountdownUI countdownUI;
 
         private void Awake()
         {
@@ -33,9 +34,25 @@ namespace MyProject.UI
             EnsureInputModule();
             EnsureReviveUI();
             EnsureTutorialUI();
+            EnsureVirtualJoystickUI();
             EnsureDailyRewardUI();
             EnsureSettingsUI();
+            EnsureCountdownUI();
             EnsureButtonPressFeedback();
+        }
+
+        private void EnsureVirtualJoystickUI()
+        {
+            if (VirtualJoystickUI.Instance == null)
+            {
+                if (GetComponentInChildren<VirtualJoystickUI>(true) == null)
+                {
+                    GameObject vjGo = new GameObject("VirtualJoystickUI");
+                    vjGo.transform.SetParent(transform, false);
+                    vjGo.AddComponent<VirtualJoystickUI>();
+                    Debug.Log("[UIManager] Dynamically ensured and instantiated VirtualJoystickUI on Canvas.");
+                }
+            }
         }
 
         private void EnsureSettingsUI()
@@ -52,8 +69,46 @@ namespace MyProject.UI
             }
         }
 
+        private void EnsureCountdownUI()
+        {
+            if (countdownUI == null)
+            {
+                countdownUI = GetComponentInChildren<CountdownUI>(true);
+            }
+            if (countdownUI == null)
+            {
+                GameObject go = new GameObject("CountdownUI");
+                go.transform.SetParent(transform, false);
+                countdownUI = go.AddComponent<CountdownUI>();
+                Debug.Log("[UIManager] Dynamically ensured CountdownUI on Canvas.");
+            }
+        }
+
+        public void ShowResumeCountdown(System.Action onComplete)
+        {
+            EnsureCountdownUI();
+            if (countdownUI != null)
+            {
+                countdownUI.StartCountdown(onComplete);
+            }
+            else
+            {
+                onComplete?.Invoke();
+            }
+        }
+
+        public void CancelResumeCountdown()
+        {
+            if (countdownUI != null)
+            {
+                countdownUI.CancelCountdown();
+            }
+        }
+
         private void EnsureButtonPressFeedback()
         {
+            UIStyleKit.ApplyFontAndOutlinesInHierarchy(transform);
+
             UnityEngine.UI.Button[] allButtons = GetComponentsInChildren<UnityEngine.UI.Button>(true);
             for (int i = 0; i < allButtons.Length; i++)
             {
@@ -181,14 +236,7 @@ namespace MyProject.UI
 
             UnityEngine.UI.Text txt = textGo.GetComponent<UnityEngine.UI.Text>();
             txt.text = text;
-            txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf") ?? Font.CreateDynamicFontFromOSFont("Arial", fontSize);
-            txt.fontSize = fontSize;
-            txt.fontStyle = fontStyle;
-            txt.color = color;
-            txt.alignment = alignment;
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
-            txt.raycastTarget = false;
+            UIStyleKit.StyleText(txt, fontSize, color, true, alignment);
 
             return textGo;
         }
@@ -198,11 +246,8 @@ namespace MyProject.UI
             GameObject btnGo = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Button));
             btnGo.transform.SetParent(parent, false);
 
-            UnityEngine.UI.Image img = btnGo.GetComponent<UnityEngine.UI.Image>();
-            img.color = btnColor;
-
             UnityEngine.UI.Button btn = btnGo.GetComponent<UnityEngine.UI.Button>();
-            btn.targetGraphic = img;
+            UIStyleKit.StyleButton(btn, btnColor);
 
             GameObject labelGo = CreateUIText(btnGo.transform, "Label", labelText, fontSize, FontStyle.Bold, textColor, TextAnchor.MiddleCenter);
             RectTransform labelRect = labelGo.GetComponent<RectTransform>();
@@ -264,6 +309,7 @@ namespace MyProject.UI
             {
                 Debug.LogWarning("[UIManager] GameManager instance not found in scene.");
             }
+            VirtualJoystickUI.Instance?.RefreshVisibility();
         }
 
         private void OnDestroy()
@@ -350,6 +396,8 @@ namespace MyProject.UI
                     }
                     break;
             }
+
+            VirtualJoystickUI.Instance?.RefreshVisibility();
         }
 
         public void ShowSettings()

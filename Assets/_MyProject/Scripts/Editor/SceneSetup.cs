@@ -106,7 +106,7 @@ namespace MyProject.Editor
         [MenuItem("Tools/MyProject/Apply Mobile Player Settings")]
         public static void ApplyMobilePlayerSettings()
         {
-            Debug.Log("[SceneSetup] Applying Mobile Player Settings...");
+            Debug.Log("[SceneSetup] Applying Mobile & Android Player Settings...");
 
             // 1. Force Portrait Only
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
@@ -115,11 +115,38 @@ namespace MyProject.Editor
             PlayerSettings.allowedAutorotateToLandscapeLeft = false;
             PlayerSettings.allowedAutorotateToLandscapeRight = false;
 
-            // 2. Set clean product metadata
+            // 2. Product metadata & Android Store identity (Package ID, Version, IL2CPP + ARM64)
             PlayerSettings.productName = "Cat Climb";
-            PlayerSettings.companyName = "MyProject";
+            PlayerSettings.companyName = "Studio Pawprint";
+            PlayerSettings.bundleVersion = "1.0";
 
-            // 3. Clean EditorBuildSettings scenes: only include GameplayScene.unity (active) & PrototypeScene.unity (disabled)
+            var androidTarget = UnityEditor.Build.NamedBuildTarget.Android;
+            string currentAppId = PlayerSettings.GetApplicationIdentifier(androidTarget);
+            if (string.IsNullOrEmpty(currentAppId) || currentAppId.Contains("DefaultCompany") || currentAppId.Contains("2D-URP"))
+            {
+                PlayerSettings.SetApplicationIdentifier(androidTarget, "com.StudioPawprint.CatClimb");
+            }
+
+            PlayerSettings.Android.bundleVersionCode = Mathf.Max(1, PlayerSettings.Android.bundleVersionCode);
+            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
+            PlayerSettings.SetScriptingBackend(androidTarget, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
+
+            // 3. Official App Icon across Android Adaptive, Round & Legacy slots
+            string appIconPath = "Assets/_MyProject/Sprites/AppIcon_CatClimb.png";
+            if (File.Exists(appIconPath))
+            {
+                SetAsSprite(appIconPath);
+                Texture2D iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(appIconPath);
+                if (iconTex != null)
+                {
+                    AssignAndroidPlatformIcons(androidTarget, UnityEditor.Android.AndroidPlatformIconKind.Adaptive, iconTex);
+                    PlayerSettings.SetIcons(androidTarget, new Texture2D[] { iconTex }, IconKind.Any);
+                }
+            }
+
+            // 4. Clean EditorBuildSettings scenes: only include GameplayScene.unity (active) & PrototypeScene.unity (disabled)
             EditorBuildSettingsScene[] desiredScenes = new EditorBuildSettingsScene[]
             {
                 new EditorBuildSettingsScene("Assets/_MyProject/Scenes/GameplayScene.unity", true),
@@ -128,7 +155,25 @@ namespace MyProject.Editor
             EditorBuildSettings.scenes = desiredScenes;
 
             AssetDatabase.SaveAssets();
-            Debug.Log("[SceneSetup] Mobile Player Settings successfully applied!");
+            Debug.Log("[SceneSetup] Mobile & Android Player Settings successfully applied!");
+        }
+
+        private static void AssignAndroidPlatformIcons(UnityEditor.Build.NamedBuildTarget target, PlatformIconKind kind, Texture2D tex)
+        {
+            PlatformIcon[] icons = PlayerSettings.GetPlatformIcons(target, kind);
+            if (icons == null || icons.Length == 0) return;
+            for (int i = 0; i < icons.Length; i++)
+            {
+                if (icons[i].maxLayerCount >= 2)
+                {
+                    icons[i].SetTextures(tex, tex);
+                }
+                else
+                {
+                    icons[i].SetTexture(tex);
+                }
+            }
+            PlayerSettings.SetPlatformIcons(target, kind, icons);
         }
 
         private static void CreateScene(string sceneName, bool usePixelCat)
@@ -386,6 +431,45 @@ namespace MyProject.Editor
             if (File.Exists(fishTreatPngPath)) SetAsSprite(fishTreatPngPath);
             string magnetItemPngPath = Path.Combine(spritesDir, "MagnetItem.png");
             if (File.Exists(magnetItemPngPath)) SetAsSprite(magnetItemPngPath);
+            string shieldItemPngPath = Path.Combine(spritesDir, "ShieldItem.png");
+            if (File.Exists(shieldItemPngPath)) SetAsSprite(shieldItemPngPath);
+            string appIconPngPath = Path.Combine(spritesDir, "AppIcon_CatClimb.png");
+            if (File.Exists(appIconPngPath)) SetAsSprite(appIconPngPath);
+            string[] bgFiles =
+            {
+                "BG_Band0_AlleyGround.png",
+                "BG_Band1_CityTower.png",
+                "BG_Band2_RooftopSunset.png",
+                "BG_Band3_SunsetClouds.png",
+                "BG_Band4_Stratosphere.png",
+                "BG_Band5_DeepSpace.png",
+                "BG_Day_Band0_AlleyGround.png",
+                "BG_Day_Band1_CityTower.png",
+                "BG_Day_Band2_RooftopSunset.png",
+                "BG_Day_Band3_SunsetClouds.png",
+                "BG_Day_Band4_Stratosphere.png",
+                "BG_Day_Band5_DeepSpace.png",
+                "BG_Alley.png",
+                "BG_Rooftops.png",
+                "BG_Stratosphere.png",
+                "BG_Space.png"
+            };
+            for (int b = 0; b < bgFiles.Length; b++)
+            {
+                string bgp = Path.Combine(spritesDir, bgFiles[b]);
+                if (File.Exists(bgp))
+                {
+                    SetAsSprite(bgp);
+                    TextureImporter bgImp = AssetImporter.GetAtPath(bgp) as TextureImporter;
+                    if (bgImp != null)
+                    {
+                        bgImp.filterMode = FilterMode.Point;
+                        bgImp.wrapMode = TextureWrapMode.Clamp;
+                        bgImp.spritePixelsPerUnit = 96f;
+                        bgImp.SaveAndReimport();
+                    }
+                }
+            }
 
             AssetDatabase.Refresh();
 
@@ -707,15 +791,41 @@ namespace MyProject.Editor
             {
                 platformManager.fishTreatSprite = AssetDatabase.LoadAssetAtPath<Sprite>(fishTreatPngPath);
             }
+            string fishTreatGoldPath = Path.Combine(spritesDir, "FishTreat_Gold.png");
+            if (File.Exists(fishTreatGoldPath))
+            {
+                SetAsSprite(fishTreatGoldPath);
+                platformManager.fishTreatGoldSprite = AssetDatabase.LoadAssetAtPath<Sprite>(fishTreatGoldPath);
+            }
+            string bouncePadPath = Path.Combine(spritesDir, "BouncePad.png");
+            if (File.Exists(bouncePadPath))
+            {
+                SetAsSprite(bouncePadPath);
+                platformManager.springPadSprite = AssetDatabase.LoadAssetAtPath<Sprite>(bouncePadPath);
+            }
             if (File.Exists(magnetItemPngPath))
             {
                 platformManager.magnetItemSprite = AssetDatabase.LoadAssetAtPath<Sprite>(magnetItemPngPath);
+            }
+            if (File.Exists(shieldItemPngPath))
+            {
+                platformManager.shieldItemSprite = AssetDatabase.LoadAssetAtPath<Sprite>(shieldItemPngPath);
             }
 
             // Create Wall Manager
             GameObject wallManagerGo = new GameObject("WallManager");
             WallManager wallManager = wallManagerGo.AddComponent<WallManager>();
             wallManager.spikeSprite = wallSpikeSprite;
+            string leftWallTilePath = Path.Combine(spritesDir, "WallTile_Left.png");
+            if (File.Exists(leftWallTilePath))
+            {
+                wallManager.leftWallTileSprite = AssetDatabase.LoadAssetAtPath<Sprite>(leftWallTilePath);
+            }
+            string rightWallTilePath = Path.Combine(spritesDir, "WallTile_Right.png");
+            if (File.Exists(rightWallTilePath))
+            {
+                wallManager.rightWallTileSprite = AssetDatabase.LoadAssetAtPath<Sprite>(rightWallTilePath);
+            }
 
             // Create Game Manager & FX Manager
             GameObject gameManagerGo = new GameObject("GameManager");
@@ -725,7 +835,7 @@ namespace MyProject.Editor
             fxManagerGo.AddComponent<FXManager>();
 
             // Configure and assign cosmetic Hat sprites
-            string[] hatFiles = { "HatCrown.png", "HatNinjaBand.png", "HatParty.png", "HatAstro.png" };
+            string[] hatFiles = { "HatCrown.png", "HatNinjaBand.png", "HatParty.png", "HatAstro.png", "HatChef.png", "HatWizard.png", "HatViking.png", "HatPirate.png" };
             for (int h = 0; h < hatFiles.Length; h++)
             {
                 string hp = Path.Combine(spritesDir, hatFiles[h]);
@@ -741,7 +851,7 @@ namespace MyProject.Editor
                     }
                 }
             }
-            string[] breedFiles = { "Skin_Calico.png", "Skin_Siamese.png", "Skin_RussianBlue.png", "Skin_Tuxedo.png" };
+            string[] breedFiles = { "Skin_Calico.png", "Skin_Siamese.png", "Skin_RussianBlue.png", "Skin_Tuxedo.png", "Skin_Bengal.png", "Skin_Persian.png", "Skin_MaineCoon.png", "Skin_LuckyCat.png" };
             for (int b = 0; b < breedFiles.Length; b++)
             {
                 string bp = Path.Combine(spritesDir, breedFiles[b]);
@@ -764,10 +874,18 @@ namespace MyProject.Editor
                 playerCtrl.hatNinjaBandSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatNinjaBand.png"));
                 playerCtrl.hatPartySprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatParty.png"));
                 playerCtrl.hatAstroSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatAstro.png"));
+                playerCtrl.hatChefSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatChef.png"));
+                playerCtrl.hatWizardSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatWizard.png"));
+                playerCtrl.hatVikingSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatViking.png"));
+                playerCtrl.hatPirateSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "HatPirate.png"));
                 playerCtrl.skinCalicoSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_Calico.png"));
                 playerCtrl.skinSiameseSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_Siamese.png"));
                 playerCtrl.skinRussianBlueSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_RussianBlue.png"));
                 playerCtrl.skinTuxedoSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_Tuxedo.png"));
+                playerCtrl.skinBengalSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_Bengal.png"));
+                playerCtrl.skinPersianSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_Persian.png"));
+                playerCtrl.skinMaineCoonSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_MaineCoon.png"));
+                playerCtrl.skinLuckyCatSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "Skin_LuckyCat.png"));
             }
 
             // Create Audio Manager & Biome Manager
@@ -781,13 +899,47 @@ namespace MyProject.Editor
             audioManager.hitClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_hit.wav");
             audioManager.streakClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_streak.wav");
             audioManager.clickClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_click.wav");
+            audioManager.springClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_spring.wav");
+            audioManager.catDeathClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_cat_death.wav");
+            audioManager.fallDeathClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_fall_death.wav");
+            audioManager.gameOverClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_gameover.wav");
+            audioManager.clawSwipeClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_claw_swipe.wav");
+            audioManager.enemyDefeatClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_enemy_defeat.wav");
+            audioManager.landClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_land.wav");
+            audioManager.crackClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_crack.wav");
+            audioManager.shieldUpClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_shield_up.wav");
+            audioManager.shieldBreakClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_shield_break.wav");
+            audioManager.powerupEndClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_powerup_end.wav");
+            audioManager.goldenFishClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_golden_fish.wav");
+            audioManager.reviveClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_revive.wav");
+            audioManager.tickClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_tick.wav");
+            audioManager.purchaseClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_purchase.wav");
+            audioManager.equipClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_equip.wav");
+            audioManager.errorClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_error.wav");
+            audioManager.newRecordClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_new_record.wav");
             audioManager.bgmAlley = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_alley.wav");
             audioManager.bgmRooftops = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_rooftops.wav");
             audioManager.bgmStratosphere = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_stratosphere.wav");
             audioManager.bgmSpace = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_space.wav");
 
             GameObject biomeManagerGo = new GameObject("BiomeManager");
-            biomeManagerGo.AddComponent<BiomeManager>();
+            BiomeManager biomeManager = biomeManagerGo.AddComponent<BiomeManager>();
+            biomeManager.bgBand0AlleyGround = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Band0_AlleyGround.png"));
+            biomeManager.bgBand1CityTower = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Band1_CityTower.png"));
+            biomeManager.bgBand2RooftopSunset = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Band2_RooftopSunset.png"));
+            biomeManager.bgBand3SunsetClouds = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Band3_SunsetClouds.png"));
+            biomeManager.bgBand4Stratosphere = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Band4_Stratosphere.png"));
+            biomeManager.bgBand5DeepSpace = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Band5_DeepSpace.png"));
+            biomeManager.bgDayBand0AlleyGround = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Day_Band0_AlleyGround.png"));
+            biomeManager.bgDayBand1CityTower = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Day_Band1_CityTower.png"));
+            biomeManager.bgDayBand2RooftopSunset = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Day_Band2_RooftopSunset.png"));
+            biomeManager.bgDayBand3SunsetClouds = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Day_Band3_SunsetClouds.png"));
+            biomeManager.bgDayBand4Stratosphere = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Day_Band4_Stratosphere.png"));
+            biomeManager.bgDayBand5DeepSpace = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Day_Band5_DeepSpace.png"));
+            biomeManager.bgAlleySprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Alley.png"));
+            biomeManager.bgRooftopsSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Rooftops.png"));
+            biomeManager.bgStratosphereSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Stratosphere.png"));
+            biomeManager.bgSpaceSprite = AssetDatabase.LoadAssetAtPath<Sprite>(Path.Combine(spritesDir, "BG_Space.png"));
 
             GameObject difficultyDirectorGo = new GameObject("DifficultyDirector");
             difficultyDirectorGo.AddComponent<DifficultyDirector>();
@@ -1084,7 +1236,7 @@ namespace MyProject.Editor
                     needsSave = true;
                 }
 
-                FilterMode targetFilter = (path.Contains("pixel_cat") || path.Contains("Skin_") || path.Contains("pixel_wall_tile") || path.Contains("GroundSprite") || path.Contains("GroundSquare") || path.Contains("GroundVertical") || path.Contains("GroundHorizontal") || path.Contains("GroundDirtOnly") || path.Contains("EnemyMouse") || path.Contains("WallSpike") || path.Contains("MagnetItem") || path.Contains("FishTreat") || path.Contains("Hat")) ? FilterMode.Point : FilterMode.Bilinear;
+                FilterMode targetFilter = (path.Contains("pixel_cat") || path.Contains("Skin_") || path.Contains("BG_") || path.Contains("pixel_wall_tile") || path.Contains("WallTile_") || path.Contains("BouncePad") || path.Contains("GroundSprite") || path.Contains("GroundSquare") || path.Contains("GroundVertical") || path.Contains("GroundHorizontal") || path.Contains("GroundDirtOnly") || path.Contains("EnemyMouse") || path.Contains("WallSpike") || path.Contains("MagnetItem") || path.Contains("ShieldItem") || path.Contains("FishTreat") || path.Contains("Hat")) ? FilterMode.Point : FilterMode.Bilinear;
                 if (importer.filterMode != targetFilter)
                 {
                     importer.filterMode = targetFilter;
@@ -1096,7 +1248,7 @@ namespace MyProject.Editor
                     needsSave = true;
                 }
 
-                if (path.Contains("pixel_wall_tile") || path.Contains("GroundSprite") || path.Contains("GroundSquare") || path.Contains("GroundVertical") || path.Contains("GroundHorizontal") || path.Contains("GroundDirtOnly") || path.Contains("WallSquare"))
+                if (path.Contains("pixel_wall_tile") || path.Contains("BG_") || path.Contains("GroundSprite") || path.Contains("GroundSquare") || path.Contains("GroundVertical") || path.Contains("GroundHorizontal") || path.Contains("GroundDirtOnly") || path.Contains("WallSquare"))
                 {
                     if (importer.wrapMode != TextureWrapMode.Repeat)
                     {
@@ -1129,8 +1281,6 @@ namespace MyProject.Editor
 
         private static void SetupUICanvas()
         {
-            string spritesDir = "Assets/_MyProject/Sprites";
-
             // 1. Create EventSystem if missing
             if (Object.FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
             {
@@ -1165,12 +1315,13 @@ namespace MyProject.Editor
             titleRect.anchorMax = new Vector2(0.5f, 0.78f);
             titleRect.sizeDelta = new Vector2(800, 110);
 
-            // MainMenu Subtitle
-            GameObject subtitleGo = CreateUIText(mainMenuGo.transform, "SubtitleText", "WALL CLIMB & DOODLE JUMP", 28, FontStyle.Bold, new Color(0.3f, 0.8f, 0.75f, 1f), TextAnchor.MiddleCenter);
+            // MainMenu Subtitle (hidden in actual game — only kept as inactive placeholder for serialized reference safety)
+            GameObject subtitleGo = CreateUIText(mainMenuGo.transform, "SubtitleText", string.Empty, 28, FontStyle.Bold, new Color(0.3f, 0.8f, 0.75f, 1f), TextAnchor.MiddleCenter);
             RectTransform subRect = subtitleGo.GetComponent<RectTransform>();
             subRect.anchorMin = new Vector2(0.5f, 0.72f);
             subRect.anchorMax = new Vector2(0.5f, 0.72f);
             subRect.sizeDelta = new Vector2(800, 50);
+            subtitleGo.SetActive(false);
 
             // High Score Display
             GameObject highScoreGo = CreateUIText(mainMenuGo.transform, "HighScoreText", "BEST: 0m", 34, FontStyle.Bold, new Color(1f, 0.9f, 0.4f, 1f), TextAnchor.MiddleCenter);
@@ -1252,37 +1403,22 @@ namespace MyProject.Editor
             hudCoinRect.anchorMax = new Vector2(0.5f, 0.5f);
             hudCoinRect.sizeDelta = new Vector2(220, 60);
 
-            // Pause Button Icon Sprite
-            Sprite pauseIconSprite = null;
-            string pauseJpg = Path.Combine(spritesDir, "PauseIcon.jpg");
-            string pausePng = Path.Combine(spritesDir, "PauseIcon.png");
-            if (File.Exists(pauseJpg))
-            {
-                pauseIconSprite = AssetDatabase.LoadAssetAtPath<Sprite>(pauseJpg);
-            }
-            else if (File.Exists(pausePng))
-            {
-                pauseIconSprite = AssetDatabase.LoadAssetAtPath<Sprite>(pausePng);
-            }
-
-            // Pause Button (Top Right - Icon Only)
-            GameObject pauseBtnGo = CreateUIButton(hudGo.transform, "PauseButton", "", 0, Color.white, Color.white);
+            // Pause Button (Top Right - 9-sliced 3D Beveled Button + Crisp Pixel '||' Glyph)
+            GameObject pauseBtnGo = CreateUIButton(hudGo.transform, "PauseButton", "", 0, MyProject.UI.UIStyleKit.BtnSlate, Color.white);
             RectTransform pauseBtnRect = pauseBtnGo.GetComponent<RectTransform>();
-            pauseBtnRect.anchorMin = new Vector2(0.95f, 0.94f);
-            pauseBtnRect.anchorMax = new Vector2(0.95f, 0.94f);
-            pauseBtnRect.pivot = new Vector2(1f, 1f);
-            pauseBtnRect.sizeDelta = new Vector2(90, 90);
+            pauseBtnRect.anchorMin = new Vector2(0.935f, 0.94f);
+            pauseBtnRect.anchorMax = new Vector2(0.935f, 0.94f);
+            pauseBtnRect.pivot = new Vector2(0.5f, 0.5f);
+            pauseBtnRect.sizeDelta = new Vector2(88, 88);
             UnityEngine.UI.Button pauseBtn = pauseBtnGo.GetComponent<UnityEngine.UI.Button>();
-            UnityEngine.UI.Image pauseBtnImg = pauseBtnGo.GetComponent<UnityEngine.UI.Image>();
-            if (pauseIconSprite != null)
-            {
-                pauseBtnImg.sprite = pauseIconSprite;
-                pauseBtnImg.color = Color.white;
-            }
-            else
-            {
-                pauseBtnImg.color = new Color(0.15f, 0.18f, 0.26f, 0.85f);
-            }
+            MyProject.UI.UIStyleKit.StyleButton(pauseBtn, MyProject.UI.UIStyleKit.BtnSlate);
+            MyProject.UI.UIStyleKit.EnsureIconChild(
+                pauseBtnGo.transform,
+                "PauseGlyph",
+                MyProject.UI.UIStyleKit.GetPauseIcon(),
+                new Vector2(0.5f, 0.54f),
+                new Vector2(44f, 44f),
+                Color.white);
 
             // High Score Display (Next to Pause Button)
             GameObject hudHsGo = CreateUIText(hudGo.transform, "HighScoreText", "BEST: 0m", 24, FontStyle.Bold, new Color(1f, 0.9f, 0.4f, 1f), TextAnchor.MiddleRight);
@@ -1730,6 +1866,12 @@ namespace MyProject.Editor
             // Link all to UIManager
             uiManager.SetReferences(mainMenuUI, hudUI, gameOverUI, shopUI, missionUI, rankingUI, pauseUI, reviveUI);
 
+            // Apply initial pixel-art layout & styling so Edit Mode Scene View matches runtime
+            mainMenuUI.EnsureMenuButtons();
+            hudUI.EnsurePixelHUDLayout();
+            hudUI.EnsureCoinCard();
+            MyProject.UI.UIStyleKit.ApplyFontAndOutlinesInHierarchy(canvasGo.transform);
+
             // Hide panels by default (UIManager handles visibility state)
             reviveGo.SetActive(false);
             pauseGo.SetActive(false);
@@ -1769,14 +1911,7 @@ namespace MyProject.Editor
 
             UnityEngine.UI.Text txt = textGo.GetComponent<UnityEngine.UI.Text>();
             txt.text = text;
-            txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf") ?? Font.CreateDynamicFontFromOSFont("Arial", fontSize);
-            txt.fontSize = fontSize;
-            txt.fontStyle = fontStyle;
-            txt.color = color;
-            txt.alignment = alignment;
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
-            txt.raycastTarget = false;
+            MyProject.UI.UIStyleKit.StyleText(txt, fontSize, color, true, alignment);
 
             return textGo;
         }
@@ -1786,18 +1921,18 @@ namespace MyProject.Editor
             GameObject btnGo = new GameObject(name, typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Button));
             btnGo.transform.SetParent(parent, false);
 
-            UnityEngine.UI.Image img = btnGo.GetComponent<UnityEngine.UI.Image>();
-            img.color = btnColor;
-
             UnityEngine.UI.Button btn = btnGo.GetComponent<UnityEngine.UI.Button>();
-            btn.targetGraphic = img;
+            MyProject.UI.UIStyleKit.StyleButton(btn, btnColor);
 
-            GameObject labelGo = CreateUIText(btnGo.transform, "Label", labelText, fontSize, FontStyle.Bold, textColor, TextAnchor.MiddleCenter);
-            RectTransform labelRect = labelGo.GetComponent<RectTransform>();
-            labelRect.anchorMin = Vector2.zero;
-            labelRect.anchorMax = Vector2.one;
-            labelRect.offsetMin = Vector2.zero;
-            labelRect.offsetMax = Vector2.zero;
+            if (!string.IsNullOrEmpty(labelText))
+            {
+                GameObject labelGo = CreateUIText(btnGo.transform, "Label", labelText, fontSize, FontStyle.Bold, textColor, TextAnchor.MiddleCenter);
+                RectTransform labelRect = labelGo.GetComponent<RectTransform>();
+                labelRect.anchorMin = Vector2.zero;
+                labelRect.anchorMax = Vector2.one;
+                labelRect.offsetMin = Vector2.zero;
+                labelRect.offsetMax = Vector2.zero;
+            }
 
             return btnGo;
         }

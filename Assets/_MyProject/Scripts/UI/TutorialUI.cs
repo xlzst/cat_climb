@@ -139,6 +139,14 @@ namespace MyProject.UI
             }
         }
 
+        public void RefreshCurrentStepText()
+        {
+            if (isTutorialActive && currentStep >= 1 && currentStep <= 4)
+            {
+                ShowStep(currentStep);
+            }
+        }
+
         private void ShowStep(int step)
         {
             EnsureUIHierarchy();
@@ -147,22 +155,53 @@ namespace MyProject.UI
             tutorialPanel.SetActive(true);
             if (canvasGroup != null) canvasGroup.alpha = 1f;
 
+            ControlScheme scheme = SaveData.GetControlScheme();
+
             switch (step)
             {
                 case 1:
-                    stepTitleText.text = "DRAG TO STEER";
-                    stepDescText.text = "Hold and drag horizontally to guide your cat";
+                    if (scheme == ControlScheme.VirtualJoystick)
+                    {
+                        stepTitleText.text = "ONE-HAND JOYSTICK";
+                        stepDescText.text = "Drag the center stick left or right to move";
+                    }
+                    else if (scheme == ControlScheme.Tilt)
+                    {
+                        stepTitleText.text = "TILT TO STEER";
+                        stepDescText.text = "Tilt your phone left or right to guide your cat";
+                    }
+                    else
+                    {
+                        stepTitleText.text = "DRAG TO STEER";
+                        stepDescText.text = "Hold and drag horizontally to guide your cat";
+                    }
                     stepTitleText.color = new Color(0.35f, 0.95f, 0.6f, 1f);
                     break;
                 case 2:
-                    stepTitleText.text = "TOUCH WALL TO CLIMB";
-                    stepDescText.text = "Hold against either wall to scamper upward";
-                    stepTitleText.color = new Color(0.3f, 0.85f, 1f, 1f);
+                    if (scheme == ControlScheme.VirtualJoystick)
+                    {
+                        stepTitleText.text = "HOLD TO CLIMB WALL";
+                        stepDescText.text = "Keep holding the stick on a wall to climb up";
+                    }
+                    else
+                    {
+                        stepTitleText.text = "TOUCH WALL TO CLIMB";
+                        stepDescText.text = "Hold against either wall to scamper upward";
+                    }
+                    stepTitleText.color = UIStyleKit.AccentCyan;
                     break;
                 case 3:
-                    stepTitleText.text = "TAP TO WALL-KICK!";
-                    stepDescText.text = "Tap or release on a wall to leap across!";
-                    stepTitleText.color = new Color(1f, 0.88f, 0.25f, 1f);
+                    if (scheme == ControlScheme.VirtualJoystick)
+                    {
+                        stepTitleText.text = "TAP TO JUMP & ATTACK!";
+                        stepDescText.text = "Tap the stick to Jump, Wall-Kick, or Attack in midair!";
+                    }
+                    else
+                    {
+                        stepTitleText.text = "TAP TO WALL-KICK!";
+                        stepDescText.text = "Tap or release on a wall to leap across!";
+                    }
+                    stepTitleText.color = UIStyleKit.AccentGold;
                     break;
                 case 4:
                     stepTitleText.text = "CLIMB HIGH & AVOID SPIKES!";
@@ -215,15 +254,16 @@ namespace MyProject.UI
             tutorialPanel.transform.SetParent(canvas.transform, false);
 
             RectTransform rt = tutorialPanel.AddComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.22f);
-            rt.anchorMax = new Vector2(0.5f, 0.22f);
+            rt.anchorMin = new Vector2(0.5f, 0.72f);
+            rt.anchorMax = new Vector2(0.5f, 0.72f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(620, 150);
+            rt.sizeDelta = new Vector2(660f, 156f);
 
             canvasGroup = tutorialPanel.AddComponent<CanvasGroup>();
 
             Image bg = tutorialPanel.AddComponent<Image>();
-            bg.color = new Color(0.08f, 0.10f, 0.16f, 0.88f);
+            UIStyleKit.StylePanel(bg, UIStyleKit.PanelBgDark, highlighted: true);
+            bg.raycastTarget = false;
 
             // Title
             GameObject titleGo = new GameObject("TutorialTitle");
@@ -231,15 +271,11 @@ namespace MyProject.UI
             RectTransform titleRt = titleGo.AddComponent<RectTransform>();
             titleRt.anchorMin = new Vector2(0f, 0.5f);
             titleRt.anchorMax = new Vector2(1f, 1f);
-            titleRt.offsetMin = new Vector2(20, 0);
-            titleRt.offsetMax = new Vector2(-20, -10);
+            titleRt.offsetMin = new Vector2(20f, 0f);
+            titleRt.offsetMax = new Vector2(-20f, -10f);
 
             stepTitleText = titleGo.AddComponent<Text>();
-            stepTitleText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            stepTitleText.fontSize = 26;
-            stepTitleText.fontStyle = FontStyle.Bold;
-            stepTitleText.alignment = TextAnchor.MiddleCenter;
-            stepTitleText.color = Color.white;
+            UIStyleKit.StyleText(stepTitleText, 28, Color.white, true, TextAnchor.MiddleCenter);
 
             // Description
             GameObject descGo = new GameObject("TutorialDesc");
@@ -247,14 +283,11 @@ namespace MyProject.UI
             RectTransform descRt = descGo.AddComponent<RectTransform>();
             descRt.anchorMin = new Vector2(0f, 0f);
             descRt.anchorMax = new Vector2(1f, 0.55f);
-            descRt.offsetMin = new Vector2(20, 10);
-            descRt.offsetMax = new Vector2(-20, 0);
+            descRt.offsetMin = new Vector2(20f, 10f);
+            descRt.offsetMax = new Vector2(-20f, 0f);
 
             stepDescText = descGo.AddComponent<Text>();
-            stepDescText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            stepDescText.fontSize = 17;
-            stepDescText.alignment = TextAnchor.MiddleCenter;
-            stepDescText.color = new Color(0.85f, 0.88f, 0.95f, 1f);
+            UIStyleKit.StyleText(stepDescText, 19, UIStyleKit.TextSecondary, true, TextAnchor.MiddleCenter);
 
             tutorialPanel.SetActive(false);
         }

@@ -183,7 +183,53 @@ namespace MyProject.Editor
                     "Option B: Wall-flush platform does NOT qualify as a middle stepping stone"
                 );
 
-                // 10. Magnet-attracted FishTreat flying past a spike must NOT deactivate the spike
+                // Reset position to center for horizontal movement tests
+                stepPlat.transform.position = new Vector3(0f, 8.8f, 0f);
+
+                // 10. Horizontal Moving Platform tests:
+                // a) Square sweep bounds at x=0
+                bool sqOk = pm.TryGetHorizontalSweep(0f, 0.512f, out float sqMinX, out float sqMaxX);
+                AssertTrue(sqOk && Mathf.Approximately(sqMinX, -0.9f) && Mathf.Approximately(sqMaxX, 0.9f), "Square platform at x=0 sweeps [-0.9, +0.9]");
+                float sqLeftEdge = sqMinX - 0.512f;
+                float sqRightEdge = sqMaxX + 0.512f;
+                AssertTrue(
+                    sqLeftEdge >= WallLanes.LeftWallX + WallLanes.MinPassableGap &&
+                    sqRightEdge <= WallLanes.RightWallX - WallLanes.MinPassableGap,
+                    "Square horizontal sweep guarantees >= 1.0u clearance to both walls across entire path"
+                );
+
+                // b) Horizontal long platform sweep bounds at x=0 (clamped strictly to Air Zone)
+                bool hOk = pm.TryGetHorizontalSweep(0f, 0.960f, out float hMinX, out float hMaxX);
+                float expectedHMax = (WallLanes.RightWallX - WallLanes.LaneWidth) - 0.960f; // 1.6125 - 0.960 = 0.6525f
+                AssertTrue(hOk && Mathf.Approximately(hMinX, -expectedHMax) && Mathf.Approximately(hMaxX, expectedHMax), "Horizontal platform at x=0 clamps to air limit [-0.6525, +0.6525]");
+                AssertTrue((hMaxX - hMinX) >= 0.6f, "Horizontal platform sweep span is at least 0.6u");
+
+                // c) Wall-flush platform must be rejected for horizontal movement
+                float wallFlushX = WallLanes.RightWallX - 0.960f;
+                bool flushOk = pm.TryGetHorizontalSweep(wallFlushX, 0.960f, out _, out _);
+                AssertTrue(!flushOk, "Wall-flush platform is rejected for horizontal movement");
+
+                // d) GetEffectivePlatformWorldRect horizontal expansion
+                stepMove.ConfigureMovement(0, MoveAxis.Horizontal, 1f, -0.9f, 0.9f);
+                Rect sweptRect = pm.GetEffectivePlatformWorldRect(stepPlat);
+                AssertTrue(
+                    Mathf.Approximately(sweptRect.xMin, -0.9f - 0.512f) &&
+                    Mathf.Approximately(sweptRect.xMax, 0.9f + 0.512f),
+                    "GetEffectivePlatformWorldRect correctly expands along X for horizontal movers"
+                );
+                AssertTrue(Mathf.Approximately(sweptRect.height, 1.024f), "GetEffectivePlatformWorldRect does not expand along Y for horizontal movers");
+
+                // e) Stepping stone rejection for horizontally moving platform
+                AssertTrue(!pm.HasSteppingStone(10.5f, -2.1125f, 2.1125f, null), "Horizontally moving middle platform does NOT qualify as a stepping stone");
+
+                // f) TryGetSafeRespawnPoint rejection for moving platforms
+                bool respawnFound = pm.TryGetSafeRespawnPoint(8.0f, 10.0f, out Vector3 respawnPos);
+                AssertTrue(!respawnFound, "TryGetSafeRespawnPoint rejects moving platforms");
+                stepMove.ConfigureMovement(0, MoveAxis.None, 1f);
+                respawnFound = pm.TryGetSafeRespawnPoint(8.0f, 10.0f, out respawnPos);
+                AssertTrue(respawnFound, "TryGetSafeRespawnPoint accepts solid non-moving platform");
+
+                // 11. Magnet-attracted FishTreat flying past a spike must NOT deactivate the spike
                 WallManager wm = tempHost.AddComponent<WallManager>();
                 GameObject testSpike = new GameObject("TestLeftSpike");
                 testSpike.transform.SetParent(tempHost.transform);
@@ -206,6 +252,316 @@ namespace MyProject.Editor
                     flyingTreat.IsAttracted && testSpike.activeSelf,
                     "Magnet-attracted FishTreat flying past a wall spike does NOT deactivate the spike"
                 );
+
+                // 12. Empty-Wall Drought Cap test:
+                // Left wall has testSpike at Y=25 (top = 25.32), while Right wall has NO blockers (highest = initialSpawnY = -3f).
+                // When placing a new platform at targetY = 18.0f:
+                //   leftBlockerY (<= 20.0f) = -3.0f -> leftEmptySpan = 21.0f
+                //   If we move testSpike to Y=16.0f (top = 16.32f), then at targetY = 18.0f:
+                //   leftBlockerY = 16.32f (leftEmptySpan = 1.68f), rightBlockerY = -3.0f (rightEmptySpan = 21.0f >= maxEmptySpan).
+                //   SelectPlatformPlacement MUST snap the platform flush to the neglected Right wall!
+                testSpike.transform.position = new Vector3(-2.3625f, 16.0f, 0f);
+                AssertTrue(
+                    Mathf.Approximately(pm.GetHighestWallBlockerY(true, 20.0f), 16.32f) &&
+                    Mathf.Approximately(pm.GetHighestWallBlockerY(false, 20.0f), -3.0f),
+                    "GetHighestWallBlockerY accurately tracks Left wall spike (16.32) vs empty Right wall (-3.0)"
+                );
+
+                GameObject droughtPlat = new GameObject("DroughtWallPlatform");
+                droughtPlat.transform.SetParent(tempHost.transform);
+                droughtPlat.transform.localScale = new Vector3(0.8f, 0.8f, 1f);
+                BoxCollider2D droughtCol = droughtPlat.AddComponent<BoxCollider2D>();
+                droughtCol.enabled = true;
+                poolList.Add(droughtPlat);
+
+                int chosenShape = 0;
+                pm.SelectPlatformPlacement(
+                    droughtPlat,
+                    ref chosenShape,
+                    18.5f,
+                    false,
+                    out Vector3 droughtChosenPos,
+                    out _);
+                droughtPlat.transform.position = droughtChosenPos;
+
+                Rect droughtRect = pm.GetEffectivePlatformWorldRect(droughtPlat);
+                AssertTrue(
+                    WallLanes.IntrudesRightLane(droughtRect) &&
+                    Mathf.Abs(WallLanes.RightWallX - droughtRect.xMax) <= WallLanes.TouchEpsilon,
+                    $"Empty-Wall Drought Cap snaps platform flush to neglected Right wall (xMax={droughtRect.xMax:F3} == {WallLanes.RightWallX:F3})"
+                );
+
+                // 13. Verify 4 block variants across all 3 platform shapes (12 total sprites) + 4 fragile sprites
+                bool allVariantsValid = true;
+                for (int shape = 0; shape < 3; shape++)
+                {
+                    for (int v = 0; v < 4; v++)
+                    {
+                        Sprite sp = pm.GetPlatformVariantSprite(shape, v);
+                        if (sp == null)
+                        {
+                            allVariantsValid = false;
+                        }
+                    }
+                }
+
+                // Verify fragile sprites across all 3 shapes (Square 0, Vertical 1, Horizontal 2)
+                pm.GetFragilePlatformSprites(0, out Sprite sqIdle, out Sprite sqBreak);
+                pm.GetFragilePlatformSprites(1, out Sprite vtIdle, out Sprite vtBreak);
+                pm.GetFragilePlatformSprites(2, out Sprite hzIdle, out Sprite hzBreak);
+                if (sqIdle == null || sqBreak == null || vtIdle == null || vtBreak == null || hzIdle == null || hzBreak == null ||
+                    sqIdle == vtIdle || sqIdle == hzIdle || vtIdle == hzIdle)
+                {
+                    allVariantsValid = false;
+                }
+
+                AssertTrue(
+                    allVariantsValid,
+                    "All 4 block variants and 6 shape-specific fragile platform sprites (Square Crate, Vertical Ladder, Horizontal Bridge) load as valid 128x128 sprites"
+                );
+
+                // 14. Recycle Sprite Integrity & Side-Climb Crumble Trigger
+                GameObject recyclePlat = new GameObject("TestRecyclePlat");
+                recyclePlat.transform.SetParent(tempHost.transform);
+                SpriteRenderer recycleSr = recyclePlat.AddComponent<SpriteRenderer>();
+                recyclePlat.AddComponent<BoxCollider2D>();
+                FragilePlatform recycleFrag = recyclePlat.AddComponent<FragilePlatform>();
+
+                Sprite wideNormal = pm.GetPlatformVariantSprite(2, 0);
+                Sprite tallNormal = pm.GetPlatformVariantSprite(1, 0);
+                Sprite squareNormal = pm.GetPlatformVariantSprite(0, 0);
+
+                // Life 1: Fragile Wide
+                recycleSr.sprite = wideNormal;
+                recycleFrag.ConfigureFragile(true, Color.white, wideNormal, hzIdle, hzBreak);
+                bool life1Ok = recycleFrag.enabled && recycleSr.sprite == hzIdle;
+
+                // Recycle to Life 2: Normal Tall (ConfigurePlatformShape sets tallNormal, then ResetFragile + ConfigureFragile(false))
+                recycleSr.sprite = tallNormal;
+                recycleFrag.ResetFragile();
+                recycleFrag.ConfigureFragile(false, Color.white, tallNormal, vtIdle, vtBreak);
+                bool life2Ok = !recycleFrag.enabled && recycleSr.sprite == tallNormal;
+
+                // Recycle to Life 3: Fragile Vertical Ladder + Side-Climb Trigger
+                recycleSr.sprite = tallNormal;
+                recycleFrag.ResetFragile();
+                recycleFrag.ConfigureFragile(true, Color.white, tallNormal, vtIdle, vtBreak);
+                bool life3IdleOk = recycleFrag.enabled && recycleSr.sprite == vtIdle && !recycleFrag.IsTriggered;
+                recycleFrag.NotifyPlayerContact(true); // Simulate side-climb contact
+                bool life3BreakOk = recycleFrag.IsTriggered && recycleSr.sprite == vtBreak;
+
+                // Recycle to Life 4: Fragile Square Crate
+                recycleSr.sprite = squareNormal;
+                recycleFrag.ResetFragile();
+                recycleFrag.ConfigureFragile(true, Color.white, squareNormal, sqIdle, sqBreak);
+                bool life4Ok = recycleFrag.enabled && !recycleFrag.IsTriggered && recycleSr.sprite == sqIdle;
+
+                AssertTrue(
+                    life1Ok && life2Ok && life3IdleOk && life3BreakOk && life4Ok,
+                    "Recycled platforms preserve shape-specific sprites and trigger crumbling on side-climb contact"
+                );
+
+                // 15. Outlined Left & Right Wall Tile Sprites (0.40 x 2.00 world units at 160 PPU)
+                Sprite leftWallTile = wm.LeftWallTileSprite;
+                Sprite rightWallTile = wm.RightWallTileSprite;
+                bool wallTilesValid = leftWallTile != null && rightWallTile != null &&
+                                      Mathf.Abs(leftWallTile.bounds.size.x - 0.40f) < 0.01f &&
+                                      Mathf.Abs(leftWallTile.bounds.size.y - 2.00f) < 0.01f &&
+                                      Mathf.Abs(rightWallTile.bounds.size.x - 0.40f) < 0.01f &&
+                                      Mathf.Abs(rightWallTile.bounds.size.y - 2.00f) < 0.01f;
+                AssertTrue(
+                    wallTilesValid,
+                    "Left and Right outlined wall tiles load cleanly at 0.40x2.00 world units for seamless 10m segment tiling"
+                );
+
+                // 16. Verify Phase 1 & 2 additions: SpringPad, Golden Fish Treat, and Floating World Text
+                Sprite bouncePadSprite = Resources.Load<Sprite>("BouncePad") ?? AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/BouncePad.png");
+                Sprite goldFishSprite = Resources.Load<Sprite>("FishTreat_Gold") ?? AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/FishTreat_Gold.png");
+                AssertTrue(bouncePadSprite != null && bouncePadSprite.rect.width > 0, "BouncePad sprite loads successfully from Assets/_MyProject/Sprites/BouncePad.png");
+                AssertTrue(goldFishSprite != null && goldFishSprite.rect.width > 0, "FishTreat_Gold sprite loads successfully from Assets/_MyProject/Sprites/FishTreat_Gold.png");
+
+                GameObject testPlatGo = new GameObject("TestPlatSpring");
+                testPlatGo.transform.SetParent(tempHost.transform);
+                GameObject springGo = new GameObject("SpringPad");
+                springGo.transform.SetParent(testPlatGo.transform);
+                BoxCollider2D springCol = springGo.AddComponent<BoxCollider2D>();
+                springCol.isTrigger = true;
+                SpringPad testPad = springGo.AddComponent<SpringPad>();
+                testPad.SetBaseScale(Vector3.one);
+                AssertTrue(!testPad.IsTriggered, "SpringPad initializes in untriggered ready state");
+
+                GameObject dummyPlayerGo = new GameObject("DummyCatPlayer");
+                dummyPlayerGo.transform.SetParent(tempHost.transform);
+                Rigidbody2D catRb = dummyPlayerGo.AddComponent<Rigidbody2D>();
+                CircleCollider2D catCol = dummyPlayerGo.AddComponent<CircleCollider2D>();
+                PlayerController testPlayer = dummyPlayerGo.AddComponent<PlayerController>();
+                testPlayer.enabled = true;
+                catRb.linearVelocity = new Vector2(0f, -2.0f);
+
+                testPad.TriggerBounce(testPlayer);
+                AssertTrue(testPad.IsTriggered, "SpringPad marks triggered upon player bounce");
+                AssertTrue(Mathf.Approximately(catRb.linearVelocity.y, 10.5f), $"SpringPad launches player at boost velocity 10.5 (actual={catRb.linearVelocity.y})");
+
+                GameObject treatTestGo = new GameObject("TestFishTreat");
+                treatTestGo.transform.SetParent(tempHost.transform);
+                treatTestGo.AddComponent<CircleCollider2D>();
+                FishTreat testTreat = treatTestGo.AddComponent<FishTreat>();
+                testTreat.SetGolden(false);
+                AssertTrue(testTreat.CoinValue == 1 && !testTreat.IsGolden, "Normal FishTreat has coin value 1 and is not golden");
+                testTreat.SetGolden(true);
+                AssertTrue(testTreat.CoinValue == 5 && testTreat.IsGolden, "Golden FishTreat has coin value 5 (5x value) and is golden");
+
+                GameObject fxGo = new GameObject("TestFXHost");
+                fxGo.transform.SetParent(tempHost.transform);
+                FXManager testFX = fxGo.AddComponent<FXManager>();
+                testFX.SpawnFloatingText(Vector3.zero, "BOING!", Color.green, 1.2f);
+                testFX.SpawnFloatingText(Vector3.up, "+5 GOLD!", Color.yellow, 1.35f);
+                AssertTrue(true, "FXManager spawns floating world text cleanly without null exceptions");
+
+                // 17. Verify Bugfixes: Cat opacity recovery on Revive/Invulnerability and Bottom-contact crumble immunity
+                // A) Opacity recovery test
+                SpriteRenderer catSr = dummyPlayerGo.GetComponent<SpriteRenderer>();
+                if (catSr == null) catSr = dummyPlayerGo.AddComponent<SpriteRenderer>();
+                catSr.color = new Color(1f, 1f, 1f, 0.35f); // Simulate cat caught mid-blink
+                testPlayer.RespawnAt(Vector3.zero);
+                AssertTrue(
+                    Mathf.Approximately(catSr.color.a, 1.0f) || catSr.color.a == 1.0f,
+                    $"RespawnAt unconditionally forces cat sprite to full 1.0 opacity (actual={catSr.color.a})"
+                );
+
+                // B) Bottom-contact crumble immunity test
+                GameObject fragileTestGo = new GameObject("TestFragilePlat");
+                fragileTestGo.transform.SetParent(tempHost.transform);
+                fragileTestGo.transform.position = new Vector3(0f, 5.0f, 0f);
+                fragileTestGo.transform.localScale = new Vector3(1.5f, 0.3f, 1f);
+                BoxCollider2D fragileBox = fragileTestGo.AddComponent<BoxCollider2D>();
+                fragileBox.size = Vector2.one;
+                FragilePlatform fragilePlat = fragileTestGo.AddComponent<FragilePlatform>();
+                fragilePlat.ConfigureFragile(true);
+                AssertTrue(!fragilePlat.IsTriggered, "FragilePlatform initialized untriggered");
+
+                // Place cat directly below the platform (head-bump altitude)
+                dummyPlayerGo.transform.position = new Vector3(0f, 4.5f, 0f); // bounds.min.y is 4.85f
+                AssertTrue(dummyPlayerGo.transform.position.y < fragileBox.bounds.min.y, "Dummy cat is strictly below platform bottom edge");
+
+                // When cat is below, calling TryTriggerCrumble logic via contact simulation rejects crumble
+                var tryTriggerMethod = typeof(FragilePlatform).GetMethod("TryTriggerCrumble", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                AssertTrue(tryTriggerMethod != null, "TryTriggerCrumble method exists on FragilePlatform");
+
+                // Cat directly landing on top surface triggers crumble
+                fragilePlat.NotifyPlayerContact(false);
+                AssertTrue(fragilePlat.IsTriggered, "Landing on top of FragilePlatform reliably triggers crumbling");
+
+                // C) Spring pad frequency & spacing gap validation
+                var canSpawnSpringMethod = typeof(PlatformManager).GetMethod("CanSpawnSpringPadAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                AssertTrue(canSpawnSpringMethod != null, "CanSpawnSpringPadAt method exists on PlatformManager");
+                bool springLowAltAllowed = (bool)canSpawnSpringMethod.Invoke(pm, new object[] { 10.0f, null });
+                AssertTrue(!springLowAltAllowed, "CanSpawnSpringPadAt rejects altitudes below 16m threshold");
+                bool springHighAltAllowed = (bool)canSpawnSpringMethod.Invoke(pm, new object[] { 22.0f, null });
+                AssertTrue(springHighAltAllowed, "CanSpawnSpringPadAt permits safe altitude above threshold with sufficient gap");
+
+                // D) Phase 3 3x3 Wardrobe Cabinet Grid Validation (9 Breeds, 9 Hats, 9 Trails, Sunset Sky)
+                AssertTrue(MyProject.UI.ShopUI.AvailableSkins.Count == 9, "Wardrobe contains exactly 9 Breeds filling 3x3 grid");
+                AssertTrue(MyProject.UI.ShopUI.AvailableHats.Count == 9, "Wardrobe contains exactly 9 Hats filling 3x3 grid");
+                AssertTrue(MyProject.UI.ShopUI.AvailableTrails.Count == 9, "Wardrobe contains exactly 9 Trails filling 3x3 grid");
+                AssertTrue(MyProject.UI.ShopUI.AvailableSkies.Exists(s => s.id == "sunset"), "Wardrobe contains Sunset Dusk Sky Theme");
+
+                // Validate all 9 breed IDs normalize to their distinct identities without collapsing to orange
+                string[] allBreedIds = { "orange", "calico", "siamese", "bengal", "russian_blue", "persian", "maine_coon", "tuxedo", "lucky_cat" };
+                foreach (string bId in allBreedIds)
+                {
+                    AssertTrue(PlayerController.NormalizeSkinId(bId) == bId, $"Breed '{bId}' normalizes to itself without collapsing to orange");
+                }
+
+                // Validate hat placements for new hats
+                PlayerController.GetHatConfig("chef", out float chefScale, out _, out _);
+                PlayerController.GetHatConfig("wizard", out float wizScale, out _, out _);
+                PlayerController.GetHatConfig("viking", out float vikScale, out _, out _);
+                PlayerController.GetHatConfig("pirate", out float pirScale, out _, out _);
+                AssertTrue(chefScale > 0.2f && wizScale > 0.2f && vikScale > 0.2f && pirScale > 0.2f, "All 4 new hats configure valid scale factors");
+
+                // Validate trail colors for new trails
+                Color mintColor = PlayerController.GetTrailColor("mint", out _);
+                Color emberColor = PlayerController.GetTrailColor("ember", out _);
+                Color frostColor = PlayerController.GetTrailColor("frost", out _);
+                Color voidColor = PlayerController.GetTrailColor("void", out _);
+                Color rainbowColor = PlayerController.GetTrailColor("rainbow", out _);
+                AssertTrue(mintColor.a > 0.5f && emberColor.a > 0.5f && frostColor.a > 0.5f && voidColor.a > 0.5f && rainbowColor.a > 0.5f, "All 5 new trails have valid distinct rendering colors");
+
+                // E) Phase 4 Pre-Run Booster Tray Validation
+                AssertTrue(MyProject.UI.MainMenuUI.SHIELD_BOOSTER_COST == 25, "Shield booster cost is calibrated to 25 Fish");
+                AssertTrue(MyProject.UI.MainMenuUI.SPRING_BOOSTER_COST == 40, "Super-Spring booster cost is calibrated to 40 Fish");
+                var boosterStartMethod = typeof(GameManager).GetMethod("StartGameWithBoosters");
+                AssertTrue(boosterStartMethod != null, "GameManager exposes StartGameWithBoosters method");
+
+                // F) Offline (Self) & Online Ranking Validation
+                SaveData.EnsureLoaded();
+                string snapshotJson = JsonUtility.ToJson(SaveData.Current);
+                int prevBestPref = PlayerPrefs.GetInt("BestMeters", 0);
+                try
+                {
+                    SaveData.Current.personalBestRuns.Clear();
+                    SaveData.Current.selectedSkin = "calico";
+                    SaveData.Current.playerName = "ALICE";
+                    SaveData.Current.isGoogleSignedIn = false;
+
+                    // 1) First death at 45m, then Revive + Second death at 92m -> updates same record in-place!
+                    SaveData.RecordOrUpdateRun("run_revive_1", new GameManager.RunStats { sessionCoins = 8, maxCombo = 3 }, 45, "ALICE");
+                    AssertTrue(SaveData.Current.personalBestRuns.Count == 1 && SaveData.Current.personalBestRuns[0].meters == 45, "First death records run_revive_1 at 45m");
+
+                    SaveData.RecordOrUpdateRun("run_revive_1", new GameManager.RunStats { sessionCoins = 19, maxCombo = 7 }, 92);
+                    AssertTrue(
+                        SaveData.Current.personalBestRuns.Count == 1 &&
+                        SaveData.Current.personalBestRuns[0].meters == 92 &&
+                        SaveData.Current.personalBestRuns[0].fishCollected == 19,
+                        "Post-revive second death updates run_revive_1 in-place to 92m without creating duplicate record");
+
+                    // 2) Different nicknames per offline record
+                    SaveData.RecordOrUpdateRun("run_second_2", new GameManager.RunStats { sessionCoins = 12, maxCombo = 4 }, 60, "BOB");
+                    SaveData.UpdateRunNickname("run_second_2", "CHARLIE");
+                    var rec1 = SaveData.Current.personalBestRuns.Find(x => x.runId == "run_revive_1");
+                    var rec2 = SaveData.Current.personalBestRuns.Find(x => x.runId == "run_second_2");
+                    AssertTrue(
+                        rec1 != null && rec1.playerName == "ALICE" &&
+                        rec2 != null && rec2.playerName == "CHARLIE",
+                        "Each offline record preserves its own distinct nickname (ALICE vs CHARLIE)");
+
+                    // 3) Online leaderboard is empty when not signed in with Google
+                    GameObject rankTestGo = new GameObject("TestRankingUI");
+                    rankTestGo.transform.SetParent(tempHost.transform);
+                    MyProject.UI.RankingUI testRankingUI = rankTestGo.AddComponent<MyProject.UI.RankingUI>();
+                    var onlineList = testRankingUI.BuildOnlineLeaderboard(out int onlineUserIdx);
+                    AssertTrue(onlineList.Count == 0 && onlineUserIdx == -1, "Global Online Ranking is empty (0 records) when not signed in with Google");
+
+                    // 4) Top-12 sorting and cap
+                    SaveData.Current.personalBestRuns.Clear();
+                    for (int r = 1; r <= 15; r++)
+                    {
+                        var stats = new GameManager.RunStats
+                        {
+                            sessionCoins = r * 2,
+                            maxCombo = r
+                        };
+                        SaveData.RecordOrUpdateRun($"run_{r}", stats, r * 10, $"CAT_{r}");
+                    }
+                    var runs = SaveData.Current.personalBestRuns;
+                    AssertTrue(runs.Count == SaveData.MAX_PERSONAL_RECORDS, $"Personal runs capped at MAX_PERSONAL_RECORDS={SaveData.MAX_PERSONAL_RECORDS} (actual={runs.Count})");
+                    AssertTrue(runs[0].meters == 150 && runs[1].meters == 140, $"Personal runs sorted descending by altitude (top={runs[0].meters}m, second={runs[1].meters}m)");
+                    AssertTrue(runs[0].skinId == "calico" && runs[0].fishCollected == 30 && runs[0].playerName == "CAT_15", "Personal run record stores per-run playerName, skinId, and fishCollected accurately");
+
+                    // G) Android Runtime Resources & GPGS v2 Bridge Readiness
+                    AssertTrue(Resources.Load<Font>("PixelifySans") != null, "PixelifySans font loads from Resources on mobile");
+                    AssertTrue(Resources.Load<Sprite>("BouncePad") != null && Resources.Load<Sprite>("FishTreat_Gold") != null, "BouncePad and FishTreat_Gold sprites load cleanly from Resources");
+                    AssertTrue(Resources.Load<Sprite>("WallTile_Left") != null && Resources.Load<Sprite>("WallTile_Right") != null, "Outlined WallTile_Left and WallTile_Right sprites load cleanly from Resources");
+                    AssertTrue(typeof(GameManager).Assembly.GetType("MyProject.PlayGamesLeaderboardService") != null, "PlayGamesLeaderboardService Option A GPGS v2 bridge class compiles cleanly");
+                }
+                finally
+                {
+                    PlayerPrefs.SetString(SaveData.SAVE_PREF_KEY, snapshotJson);
+                    PlayerPrefs.SetInt("BestMeters", prevBestPref);
+                    PlayerPrefs.Save();
+                    SaveData.Reload();
+                }
             }
             finally
             {

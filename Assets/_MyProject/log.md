@@ -806,3 +806,533 @@
     - Implemented `CreateBreedRemappedSprite()` in `PlayerController.cs` to transform and cache all 22 cat animation frames (`walk 1..4`, `idle`, `turn`, `crouch`, `crouch_deep`, `takeoff`, `launch`, `rise 1..2`, `jump`, `jump_up`, `climb 1..4`, `attack 1..4`) with each breed's multi-zone coat pattern (Calico tri-color patches, Siamese chocolate seal points & sapphire-blue eyes, Russian Blue silver-slate coat & emerald eyes, Tuxedo black coat with snow-white bib/socks & amber eyes) rendered at `Color.white` without flat color tinting.
   - **5. Build Verification**:
     - Verified both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj` compile with **0 warnings and 0 errors**.
+
+## [2026-10-25] Complete Phases A–D: Biome Visuals & Ambient FX, Crumbling Platform Item Persistence, Catnip Shield Power-Up, 60 FPS Mobile Boot & Official App Icon
+- **Completed Work**:
+  - **1. Phase A — Biome Environmental Tints & Ambient Atmosphere ([BiomeManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BiomeManager.cs), [WallManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/WallManager.cs), [PlatformManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs))**:
+    - Extended `BiomeManager.BiomeTier` with `wallTint`, `platformTint`, and `ambientParticleColor` across all 4 altitude tiers (**Alley Dawn 0m**, **Rooftops Sunset 50m**, **Stratosphere 150m**, **Deep Space 300m+**) and exposed smoothly interpolated `CurrentWallTint` and `CurrentPlatformTint`.
+    - Added a world-space ambient particle emitter (`BiomeAmbientFX`) in `BiomeManager` that follows the camera vertically and smoothly shifts particle colors from warm alley fireflies to sunset embers, stratosphere mist motes, and deep-space starlight.
+    - Updated `WallManager` and `PlatformManager` to tint wall segments and non-fragile platforms with the active biome's palette while preserving the distinct cracked-amber warning tint on `FragilePlatform`s.
+  - **2. Phase B — Keep Items Active When Crumbling Platforms Collapse & Add "Catnip Shield" Power-Up ([FragilePlatform.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FragilePlatform.cs), [MagnetItem.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/MagnetItem.cs), [PlayerController.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs), [PlatformManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs), [GameplayHUDUI.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameplayHUDUI.cs))**:
+    - Removed the child-item deactivation block in `FragilePlatform.CrumbleRoutine()` so uncollected `MagnetItem`, `ShieldItem`, and `FishTreat` pickups remain active and hovering in place after a crumbling platform collapses beneath them.
+    - Generated and imported `Assets/_MyProject/Sprites/ShieldItem.png` (`128x128` RGBA pixel-art cyan/emerald energy bubble with a golden cat-paw core).
+    - Implemented `ShieldItem` (`MagnetItem.cs`) and pooled it on safe platforms above `15m` in `PlatformManager` (`shieldSpawnChance = 0.045f`, mutually exclusive with `MagnetItem` and `Enemy`).
+    - Added `ActivateShield(float duration)` and `TryConsumeShieldOnHit(GameObject hazardGo)` in `PlayerController.cs`: renders a pulsing translucent cyan bubble around the cat (`ShieldBubbleVisual`), absorbs a wall-spike or mouse-enemy hit without dying (defeating the mouse if hit), triggers a shield-shatter sparkle/dust burst + camera shake + `1.1s` post-break invulnerability, and bounces the cat safely upward/inward.
+    - Added `ShieldBadge` (`SHIELD: Xs`) to `GameplayHUDUI.cs` with tenths-of-a-second throttled text updates.
+  - **3. Phase C & D — Standalone Mobile Boot, Runtime Audio Fallbacks & Store App Icon ([GameManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/GameManager.cs), [AudioManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/AudioManager.cs), [SceneSetup.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/SceneSetup.cs))**:
+    - Configured `Application.targetFrameRate = 60` and `Screen.sleepTimeout = SleepTimeout.NeverSleep` in `GameManager.Awake()`.
+    - Added `SynthesizeRuntimeSFX` in `AudioManager.EnsureRuntimeBGMFallbacks()` so standalone Android builds always have zero-allocation synthesized SFX fallbacks even if an AudioClip reference is missing.
+    - Generated `Assets/_MyProject/Sprites/AppIcon_CatClimb.png` (`512x512` RGBA pixel-art store icon) and wired `SceneSetup.cs` to import `ShieldItem.png` and `AppIcon_CatClimb.png` and trigger automatic scene regeneration via `rebuild_scene.flag`.
+  - **4. Build Verification**:
+    - Verified both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj` compile with **0 warnings and 0 errors**.
+
+## [2026-10-25] Implement Option A: 4 Vertically Scrolling Pixel-Art Biome Parallax Backdrops
+- **Completed Work**:
+  - **1. Generated 4 Seamless 9:16 Vertical Pixel-Art Biome Backdrops (`Assets/_MyProject/Sprites/BG_*.png`)**:
+    - [BG_Alley.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Alley.png) (`576x1024`, `0m – 50m`): Moody dark-indigo urban back-alley with brick apartment silhouettes, glowing amber windows, fire escapes, and overhead string lights.
+    - [BG_Rooftops.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Rooftops.png) (`576x1024`, `50m – 150m`): Twilight metropolitan skyline in deep violet, magenta, and burnt gold with rooftop water towers and antennas.
+    - [BG_Stratosphere.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Stratosphere.png) (`576x1024`, `150m – 300m`): High-altitude upper atmosphere with glowing cumulus cloud banks and shimmering aurora borealis ribbons.
+    - [BG_Space.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Space.png) (`576x1024`, `300m+`): Deep cosmic space with swirling pixel-art nebula clouds, star clusters, and a glowing ringed planet.
+    - Processed all 4 textures with top/bottom edge blending so vertical tiling wraps seamlessly without visible seams.
+  - **2. Runtime Vertical Parallax & Smooth Crossfading ([BiomeManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BiomeManager.cs), [SceneSetup.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/SceneSetup.cs))**:
+    - Added `bgAlleySprite`, `bgRooftopsSprite`, `bgStratosphereSprite`, and `bgSpaceSprite` to `BiomeManager` with dual tiled background layers (`BiomeBackground_Primary` at `sortingOrder = -20` and `BiomeBackground_Secondary` at `sortingOrder = -19`).
+    - Implemented `UpdateParallaxBackground(float camY)` in `BiomeManager.LateUpdate()` to scroll the active backdrop at `parallaxFactor = 0.25f` (with `Mathf.Repeat` seamless vertical wrapping) and smoothly crossfade between biome backdrops as the player climbs across `0m -> 50m -> 150m -> 300m+`.
+    - Updated `SceneSetup.cs` to import all `BG_*.png` sprites with `FilterMode.Point`, `TextureWrapMode.Repeat`, and `SpriteMeshType.FullRect`, and serialize them onto `BiomeManager`.
+  - **3. Build Verification**:
+    - Verified both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj` compile with **0 warnings and 0 errors**.
+
+## [2026-10-26] Implement Infinite Stairs–Style 6-Band Connected Vertical Panorama & Midground Parallax System
+- **Completed Work**:
+  - **1. Generated & Horizon-Stitched 6 Connected Vertical Panorama Bands (`Assets/_MyProject/Sprites/BG_Band0..5_*.png`)**:
+    - [BG_Band0_AlleyGround.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Band0_AlleyGround.png) (`576x1024`): Anchored at street level (`0m`) with cobblestone alley floor, warm storefronts, brick apartment facades, and overhead string lights.
+    - [BG_Band1_CityTower.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Band1_CityTower.png) (`576x1024`): Mid-rise brick apartment facades, iron fire escapes, glowing windows, and neon signs rising into indigo skyscrapers (with zero street ground repeat).
+    - [BG_Band2_RooftopSunset.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Band2_RooftopSunset.png) (`576x1024`): High-rise rooftop water towers and silhouetted skyline opening into a golden-magenta sunset horizon.
+    - [BG_Band3_SunsetClouds.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Band3_SunsetClouds.png) (`576x1024`): Golden-orange and violet-pink cumulus cloud sea rising into deep twilight royal blue with early stars.
+    - [BG_Band4_Stratosphere.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Band4_Stratosphere.png) (`576x1024`): Upper sapphire atmosphere with glowing emerald-cyan aurora borealis ribbons transitioning into cosmic indigo.
+    - [BG_Band5_DeepSpace.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Band5_DeepSpace.png) (`576x1024`): Deep space cosmos with nebulae, star clusters, and a ringed planet, self-blended top-to-bottom for infinite high-altitude looping.
+    - Verified `0.0` max pixel delta across every consecutive band boundary (`Band 0 <-> 1 <-> 2 <-> 3 <-> 4 <-> 5` and `Band 5 <-> Band 5`).
+  - **2. Connected Vertical Panorama Stack & Midground Parallax Props ([BiomeManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BiomeManager.cs), [SceneSetup.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/SceneSetup.cs))**:
+    - Replaced in-place tiled crossfading with 4 pooled edge-to-edge vertical panorama band slots (`PanoramaBand_Slot_0..3` at `sortingOrder = -20`, `parallaxFactor = 0.22f`) that physically stack `Band 0 -> Band 1 -> Band 2 -> Band 3 -> Band 4 -> Band 5+` as the player climbs.
+    - Added `LoadBandSpriteRuntime()` with direct disk (`File.ReadAllBytes` + `ImageConversion.LoadImage`) fallback so newly generated PNGs appear immediately in Play Mode even before Unity reimports assets.
+    - Added 6 pooled midground parallax props (`MidgroundProp_0..5` at `sortingOrder = -14`, `midgroundParallaxFactor = 0.42f`) with horizontal drift for sunset cumulus clouds, stratosphere cloud wisps, crescent moon, and ringed planets.
+  - **3. Build Verification**:
+    - Verified both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj` compile with **0 warnings and 0 errors**.
+
+## [2026-10-26] Add Unlockable Day Mode & Night Mode 6-Band Vertical Panorama in Skins & Shop (Option 2)
+- **Completed Work**:
+  - **1. Generated & Horizon-Stitched 6 Day Mode Vertical Panorama Bands (`Assets/_MyProject/Sprites/BG_Day_Band0..5_*.png`)**:
+    - [BG_Day_Band0_AlleyGround.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Day_Band0_AlleyGround.png) (`576x1024`): Sunny morning alley street floor at `0m` with warm sunlit terracotta brick storefronts, striped awning, potted plants, clotheslines, and bright morning sky.
+    - [BG_Day_Band1_CityTower.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Day_Band1_CityTower.png) (`576x1024`): Sunlit mid-rise brick apartment facades, fire escapes, and blooming window boxes opening into glass skyscrapers and cerulean sky.
+    - [BG_Day_Band2_RooftopSunset.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Day_Band2_RooftopSunset.png) (`576x1024`): Daytime city rooftops, wooden water towers, and antennas beneath a bright blue sky with fluffy white cumulus clouds.
+    - [BG_Day_Band3_SunsetClouds.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Day_Band3_SunsetClouds.png) (`576x1024`): Sunny azure sky above a sea of billowing snow-white cumulus clouds, deepening into cobalt blue above.
+    - [BG_Day_Band4_Stratosphere.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Day_Band4_Stratosphere.png) (`576x1024`): High-altitude cobalt/cyan atmosphere and wispy white cirrus clouds thinning into starry exosphere.
+    - [BG_Day_Band5_DeepSpace.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Day_Band5_DeepSpace.png) (`576x1024`): Seamless orbital deep space loop.
+    - Verified `0.0` max pixel delta across every consecutive Day Mode band boundary (`Band 0 <-> 1 <-> 2 <-> 3 <-> 4 <-> 5` and `Band 5 <-> Band 5`).
+  - **2. Unlockable `SKY (2)` Tab in Shop & Live Day/Night Theme Switching ([ShopUI.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs), [BiomeManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BiomeManager.cs), [SaveData.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/SaveData.cs), [SceneSetup.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/SceneSetup.cs))**:
+    - Added `CosmeticCategory.Sky` (`SKY (2)` 4th tab in `ShopUI`) with **Night Mode** (`night`, default unlocked) and **Day Mode** (`day`, unlockable at `40m` or `50 Fish Coins`), persisted in `SaveData.Current.selectedSky` / `unlockedSkies` and `PlayerPrefs`.
+    - Added `BiomeManager.GetOrCreateSkyPreviewSprite()` to generate 64x64 pixel-art Moon/Stars (`Night Mode`) and Sun/Cloud (`Day Mode`) preview icons for the Shop cards.
+    - Added `BiomeManager.ApplySelectedSkyTheme()` to immediately switch the 6-band connected vertical panorama, midground drifting clouds (`spriteDayCloudLarge` / `spriteDayCloudSmall`), camera sky colors, and wall/platform tints when toggled in the Shop.
+  - **3. Build Verification**:
+    - Verified both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj` compile with **0 warnings and 0 errors**.
+
+## [2026-10-27] Re-Architect 6-Band Vertical Panoramas into Single-Horizon Continuous Master Tapestries (Night & Day)
+- **Completed Work**:
+  - **1. Eliminated Multi-Horizon Building Restarts & Mirrored Seam Ghosting (`Assets/_MyProject/Sprites/BG_Band0..5_*.png`, `BG_Day_Band0..5_*.png`)**:
+    - Generated complete Ground-to-Rooftop-to-Open-Sky city panels (`bg_night_city_full`, `bg_day_city_full`) where the cobblestone street sits at the bottom (`0m`), 4-story brick apartment facades & rooftop water towers rise through the middle, and **all buildings terminate cleanly below the top 30%**, leaving pure unobstructed sky across the full width before `Band 1` begins.
+    - Composed each 6-band theme as a single `576x6144` continuous master tapestry first using **forward (non-mirrored) vertical overlap cross-fading (`340px` overlap)** + 4x4 Bayer pixel-art dithering, and then sliced the master tapestry into `Band 0..5` (`576x1024` each) so no buildings ever appear on top of open sky and no upside-down reflection ghosts occur at band boundaries.
+  - **2. Landmark-Free Seamless Deep Space Loop (`BG_Band5_DeepSpace.png`, `BG_Day_Band5_DeepSpace.png`)**:
+    - Replaced the planet-heavy space tile with a homogeneous deep-space starfield & subtle cosmic nebula (`bg_space_seamless`), wrapped using a forward periodic translation blend (`S[y + H]` -> `S[y]` over `320px`) so `Band >= 5` loops infinitely without repeating a giant background planet (keeping the Moon and Ringed Planet on the drifting Midground Parallax Layer).
+  - **3. Immediate Disk Texture Reload in `BiomeManager.LoadBandSpriteRuntime()` ([BiomeManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BiomeManager.cs))**:
+    - Prioritized reading updated `BG_*.png` bytes from disk in `LoadBandSpriteRuntime()` so re-stitched background bands appear immediately in Play Mode without waiting for Unity `AssetDatabase` reimport.
+  - **4. Verification**:
+    - Verified `0.0` max pixel delta across all 5 inter-band seams (`Band 0 <-> 1 <-> 2 <-> 3 <-> 4 <-> 5`) and the `Band 5` self-loop for both Night Mode and Day Mode.
+    - Verified both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj` compile with **0 warnings and 0 errors**.
+
+## [2026-10-30] Extend Multi-Tier Orthographic Cityscape Across Bands 0–2 & Fix Cloud Proportions (Night & Day)
+- **Completed Work**:
+  - **1. Multi-Tier Orthographic Cityscape Spanning `Band 0 -> Band 1 -> Band 2` (~2.4x Longer Cityscape)**:
+    - Generated pure 2D front-facing orthographic pixel-art city panels (`bg_day_ortho_city`, `bg_night_skyscrapers_tall`, `bg_day_skyscrapers_tall`) with zero 3D perspective convergence.
+    - Measured exact vertical story periods via autocorrelation (`dy = 80px` for Night brick apartments, `dy = 100px` for Day brick apartments, `dy = 44px` for Night high-rise skyscrapers, `dy = 58px` for Day high-rise skyscrapers) and seamlessly extended the building facades using cosine-blended periodic floor insertion (`repeat_vertical_floors`).
+    - **Band 0 (`BG_Band0_AlleyGround.png`, `BG_Day_Band0_AlleyGround.png`)**: Ground-floor cobblestone street, bakery/cafe/tavern storefronts, and 10–11 stories of continuous red-brick apartments with iron fire escapes spanning the entire `1,024px` height of `Band 0`.
+    - **Band 1 (`BG_Band1_CityTower.png`, `BG_Day_Band1_CityTower.png`)**: Foreground brick apartment parapets, wooden water towers, and clotheslines cap the bottom of `Band 1` while dense metropolitan high-rise skyscrapers rise directly behind them across the full `1,024px` height of `Band 1`.
+    - **Band 2 (`BG_Band2_RooftopSunset.png`, `BG_Day_Band2_RooftopSunset.png`)**: Skyscraper shafts continue seamlessly from `Band 1` into the lower half of `Band 2`, terminating in stepped art-deco spires and rooftop antennas against the glowing sunset / crisp blue sky horizon, crowned by delicate, small-scale wispy horizon clouds in the upper half of `Band 2`.
+  - **2. Natural Cloud Proportions Across `Band 2`, `Band 3` & `Band 4`**:
+    - Eliminated the `3.8x` vertical cloud stretching that previously caused oversized clouds in `Band 1` and `Band 2`.
+    - Composed `Band 3` (`BG_Band3_SunsetClouds.png`, `BG_Day_Band3_SunsetClouds.png`) and `Band 4` (`BG_Band4_Stratosphere.png`, `BG_Day_Band4_Stratosphere.png`) from unstretched, naturally proportioned scattered clouds transitioning smoothly into the stratosphere and deep space (`Band 5`).
+  - **3. Build Verification**:
+    - Touched `Assets/_MyProject/rebuild_scene.flag` and verified both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj` compile with **0 warnings and 0 errors**.
+
+## [2026-10-31] Implement Option 1: Non-Repeating Vertical Landmarks & Soft Atmospheric Haze (Eliminating Scroll Dizziness)
+- **Completed Work**:
+  - **1. Eliminated Cloned Floor Strips & High-Frequency Window Grids (`Assets/_MyProject/Sprites/BG_Band0..2_*.png`, `BG_Day_Band0..2_*.png`)**:
+    - Removed `repeat_vertical_floors()` completely so zero floors are ever cloned or repeated vertically in `Band 0` or `Band 1`.
+    - Generated dedicated pure 2D front-elevation orthographic mid-city landmark panels (`bg_night_calm_landmarks`, `bg_day_calm_landmarks`) featuring broad, low-frequency architectural silhouettes veiled in soft twilight/daylight atmospheric haze (aerial perspective):
+      - **`Band 0` ([BG_Band0_AlleyGround.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Band0_AlleyGround.png), [BG_Day_Band0_AlleyGround.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Day_Band0_AlleyGround.png))**: Natural 4-story red-brick apartments at 1:1 un-cloned proportions, capped by wooden water towers & clotheslines and framed above by an elevated arched steel sky-bridge spanning across the misty canyon.
+      - **`Band 1` ([BG_Band1_CityTower.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Band1_CityTower.png), [BG_Day_Band1_CityTower.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Day_Band1_CityTower.png))**: A classic stone clocktower with a 1:1 circular clock face on the left and two wide, sleek towers with smooth vertical glass panels and diagonal light reflections on the right, softened by atmospheric mist with **zero tiny repeating window grids** so fast vertical camera scrolling never causes optical strobe or eye fatigue.
+      - **`Band 2` ([BG_Band2_RooftopSunset.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Band2_RooftopSunset.png), [BG_Day_Band2_RooftopSunset.png](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/BG_Day_Band2_RooftopSunset.png))**: Tower spire crowns finishing against the sunset / daytime sky with small wispy clouds, transitioning into `Band 3` (`SunsetClouds`), `Band 4` (`Stratosphere`), and `Band 5` (`DeepSpace`).
+  - **2. Build & Seam Verification**:
+    - Verified `< 0.5` mean pixel delta across all inter-band boundaries (`Band 0 <-> 1 <-> 2 <-> 3 <-> 4 <-> 5`) and touched `Assets/_MyProject/rebuild_scene.flag`.
+    - Verified both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj` compile with **0 warnings and 0 errors**.
+
+## [2026-10-31] Implement Option A: Horizontal Moving Platforms (Randomized Axis Movement & Full Clearance Safety)
+- **Completed Work**:
+  - **1. Dual-Axis Movement in [MovingPlatform.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/MovingPlatform.cs)**:
+    - Added `public enum MoveAxis { None, Vertical, Horizontal }` and properties `Axis`, `VerticalTravel`, `HorizontalMinX`, `HorizontalMaxX`.
+    - Added overloaded `ConfigureMovement(int shape, MoveAxis requestedAxis, float speedMultiplier, float travelMinX, float travelMaxX)` while maintaining backwards compatibility for existing calls.
+    - Implemented `StepHorizontal()` to oscillate platforms left-and-right between `minX` and `maxX` using configurable `horizontalSpeedRange = (1.0f, 1.5f)` units/sec.
+    - Implemented `WillOverlapOtherPlatformHorizontally()` as a runtime collision backstop.
+    - Updated `MovePlatform(Vector2 delta)` to carry the cat along both X and Y seamlessly without interfering with `PlayerController` jump momentum.
+  - **2. Safe Air-Zone Horizontal Sweep & Unified Configuration in [PlatformManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs)**:
+    - Added `TryGetHorizontalSweep(float spawnX, float halfW, out float minX, out float maxX)` to constrain horizontal movers strictly to the central "Air Zone" (`x ∈ [-airLimit, +airLimit]`), guaranteeing `>= 1.0u` (`WallLanes.LaneWidth` and `MinPassableGap`) clearance to both walls at every millisecond of movement.
+    - Wall-flush platforms (`|x| == maxX`) are rejected for horizontal movement, preserving zero-gap wall climbs.
+    - Updated `GetEffectivePlatformWorldRect()` to cover the full horizontal sweep `[minX - halfW, maxX + halfW]` when `mp.Axis == MoveAxis.Horizontal`.
+    - Updated `IsValidPlacement(...)` with `sweepMinX` / `sweepMaxX` parameters to validate the entire horizontal sweep path against all existing platforms, wall lanes, wall spikes, and active enemies.
+    - Consolidated duplicated mover logic in `InitializePool()` and `RecyclePlatform()` into unified helper `ConfigureMover(...)`.
+    - Updated `TryGetSafeRespawnPoint()` to reject any moving platform (`mp.IsMoving`), ensuring revived cats land on stable platforms.
+    - Updated item-near-spike checks to use `mp.VerticalTravel` instead of `mp.MoveRange`.
+  - **3. Spike Clearance Updates in [WallManager.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/WallManager.cs)**:
+    - Replaced `mp.MoveRange` with `mp.VerticalTravel` when validating fish treat and magnet conflicts with wall spikes, preventing horizontal movers from creating false positive spike rejections.
+  - **4. Progression Control in [DifficultyDirector.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/DifficultyDirector.cs)**:
+    - Added `horizontalMoveShareCurve` (default 50% flat) and `GetHorizontalMoveShare(float worldY)` to randomly distribute movement 50% horizontal / 50% vertical above the 20m score threshold.
+  - **5. Comprehensive Unit Test Assertions in [FishSpikeClearanceValidator.cs](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs)**:
+    - Added unit test cases to `RunLaneSelfTest()` verifying:
+      - Square platform horizontal sweep bounds at `x = 0` (`[-0.9, +0.9]`) maintain `>= 1.0u` gap to walls across entire path.
+      - Horizontally long platform sweep bounds clamp to Air Zone (`[-0.6525, +0.6525]`) with span `>= 0.6u`.
+      - Wall-flush platforms reject horizontal movement.
+      - `GetEffectivePlatformWorldRect` horizontal expansion covers full swept bounding box.
+      - Stepping-stone logic correctly rejects horizontally moving platforms.
+      - `TryGetSafeRespawnPoint` correctly excludes moving platforms.
+  - **6. Build Verification**:
+    - Touched `Assets/_MyProject/rebuild_scene.flag`.
+    - Verified both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj` compile with **0 warnings and 0 errors**.
+
+
+## [2026-11-02] Pixel-Art UI & UX Overhaul (9-Sliced Beveled Frames, PixelifySans Typography, Bottom Dock & Interactive Cat Wardrobe)
+- Executed the approved **UI & UX Enhancement Plan** across all menus, HUD elements, and modal screens:
+  - **Bundled Pixel Font (`Assets/_MyProject/Resources/PixelifySans.ttf`)**:
+    - Added open-license `PixelifySans` TrueType font and applied crisp dark pixel `Outline` (`(2, -2)`) + `Shadow` (`(0, -3)`) across all UI headers, badges, and buttons.
+  - **Central 16-Bit Pixel UI Style Kit ([`ButtonPressFeedback.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ButtonPressFeedback.cs))**:
+    - Implemented `UIStyleKit` providing cached 9-sliced `FilterMode.Point` sprites (`GetButtonSprite()`, `GetPanelSprite()`, `GetHighlightCardSprite()`, `GetInsetSlotSprite()`, `GetTabSprite(bool)`, `GetBarFillSprite()`) with dark pixel outlines, bright top inner highlights, and 3D bottom bevels + drop shadows.
+    - Generated procedural `32×32` pixel-art icons (`GetPauseIcon()`, `GetPlayIcon()`, `GetBackArrowIcon()`, `GetGearIcon()`, `GetTrophyIcon()`, `GetScrollIcon()`, `GetWardrobeIcon()`, `GetHatIcon()`, `GetSparkleIcon()`, `GetLockIcon()`, `GetCheckIcon()`, `GetFishIcon()`, `GetTrailPreviewIcon(string)`).
+    - Upgraded `ButtonPressFeedback` to depress child labels/icons by `-3.5px` along Y when pressed (`pressedScale = 0.95f`), simulating a physical 3D arcade button press.
+  - **Main Menu Thumb-Zone & Center Stage Overhaul ([`MainMenuUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MainMenuUI.cs))**:
+    - Added top status bar with `MenuCoinPill` (top-left), `MenuBestPill` (top-center), and `84×84` Gear icon Settings button (top-right).
+    - Lightened backdrop (`alpha = 0.26f`) and cleared the middle viewport (`Y = 0.36..0.72`) to showcase the player's customized cat on the starting street floor.
+    - Placed a chunky `520×124` `[► TAP TO PLAY]` emerald button at `Y = 0.265` and a 3-button horizontal bottom navigation dock (`WARDROBE`, `MISSIONS` with red notification badge, `RANKING`) at `Y = 0.115`.
+  - **Gameplay HUD & Pause Button Fix ([`GameplayHUDUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameplayHUDUI.cs))**:
+    - Replaced the broken `PauseIcon.jpg` (which had a baked-in checkerboard background) with a 9-sliced 3D beveled button (`UIStyleKit.BtnSlate`) and crisp white `||` pixel glyph (`UIStyleKit.GetPauseIcon()`).
+    - Combined `ScoreText` (`36pt` cyan) and `HighScoreText` (`20pt` gold) inside a unified top-left framed `ScoreCard`, with `CoinCard` (`FishIcon` + `FISH: N`) and power-up/combo badges stacked cleanly below.
+  - **Interactive Cat Wardrobe ([`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs))**:
+    - Redesigned the Shop into an interactive **Cat Wardrobe** featuring a top header bar (top-left `<` Back button, `"CAT WARDROBE"` title, top-right Fish Coin pill), a **Live Cat Preview Stage** (showing the selected Sky backdrop, Trail aura, Cat Breed sprite, and Hat overlay bobbing live, plus item title/description/loadout summary), a 4-category icon tab bar (`BREEDS`, `HATS`, `TRAILS`, `SKY`), a **3-column × 2-row item grid** with recessed icon slots and status corner badges (`✓` / Lock), tap-to-try-on support for locked items, and a context-sensitive bottom Primary Action Button.
+  - **Missions, Ranking & Modal Screens ([`MissionUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MissionUI.cs), [`RankingUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/RankingUI.cs), [`PauseUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/PauseUI.cs), [`GameOverUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameOverUI.cs), [`ReviveUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ReviveUI.cs), [`SettingsUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/SettingsUI.cs), [`DailyRewardUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/DailyRewardUI.cs), [`TutorialUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/TutorialUI.cs), [`UIManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/UIManager.cs), [`SceneSetup.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/SceneSetup.cs))**:
+    - Added visual fill progress bars (`ProgressBarTrack` + `ProgressBarFill`) to Daily Mission cards, Gold/Silver/Bronze rank badge slots to Leaderboard rows, and a framed `SummaryCard` to Game Over.
+    - Verified compilation with 0 warnings and 0 errors on both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-02] Fix Wardrobe Hat Alignment, Power-Up Cooldown Pacing, Main Menu Subtitle Removal & 'C' Glyph/Title Fix
+- **1. Wardrobe Preview Hat Alignment ([`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs), [`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs))**:
+  - Added `PlayerController.GetHatConfig(...)` and `PlayerController.GetIdleHatPreviewPlacement(...)` to convert the exact in-game idle cat head coordinates (`headX = -0.235f`, `headY = +0.185f` between the ears on the `128×128 @ 100 PPU` canvas) and per-hat scale/offset (`crown`, `ninja_band`, `party`, `astro`) into normalized `RectTransform` anchors and relative pixel sizes.
+  - Parented `stageCatHatImg` directly to `stageCatBreedImg` (`144×144`) in `ShopUI.cs` and dynamically applied `GetIdleHatPreviewPlacement(...)` whenever previewing or equipping a hat, eliminating the floating hat bug.
+- **2. Magnet & Shield Spawn Frequency & Vertical Cooldown Spacing ([`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs), `GameplayScene.unity`, `PrototypeScene.unity`)**:
+  - Reduced `magnetSpawnChance` from `0.08` (`8%`) to `0.025` (`2.5%`, only above `15m`) and `shieldSpawnChance` from `0.045` (`4.5%`) to `0.020` (`2.0%`, only above `30m`), clamping serialized values in `Awake()` and updating both scene files.
+  - Added `CanSpawnPowerupAt(...)` enforcing a strict minimum vertical cooldown gap (`minPowerupVerticalGap = 28f` world units, ~16–18 platforms apart) between any two power-up spawns across both `lastPowerupSpawnY` and active pooled platforms, and skipping Magnet/Shield rolls while that power-up is already active on the player—making consecutive or clustered power-ups impossible.
+- **3. Remove Design-Stage Main Menu Subtitle ([`MainMenuUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MainMenuUI.cs), [`SceneSetup.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/SceneSetup.cs))**:
+  - Removed `SubtitleRibbon` creation and deactivated `SubtitleText` (`"WALL CLIMB & DOODLE JUMP"`) in `MainMenuUI.cs` and `SceneSetup.cs`.
+- **4. Main Menu Title Banner & Font `C` Glyph Fix ([`PixelifySans.ttf`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Resources/PixelifySans.ttf), [`ButtonPressFeedback.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ButtonPressFeedback.cs), [`MainMenuUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MainMenuUI.cs))**:
+  - Patched the `C` (`gid=14`), `c` (`gid=142`), and `G` (`gid=35`) glyph contours in `Assets/_MyProject/Resources/PixelifySans.ttf` to shorten the inward-hanging vertical serif hooks by `155` font units (expanding the right-side aperture of `C` from `34` units to `344` units) and recomputed TrueType table checksums, so `C` is wide open across the entire game UI and never looks like `O`.
+  - Tightened `UIStyleKit.StyleText` outline distance (`1.5px–2.0px`) and added `UIStyleKit.GetMainMenuTitleLogoSprite()` to render a custom 16-bit pixel-art `"CAT CLIMB"` arcade logo banner on the Main Menu with wide-open `C` block letters, cute pixel cat ears, golden-amber-to-coral shading, and 3D dark-navy extrusion.
+- Verified compilation with 0 warnings and 0 errors on both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-03] Implement Empty-Wall Drought Cap (Anti-Free-Climb System)
+- **1. Altitude-Scaled Max Empty Wall Span ([`DifficultyDirector.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/DifficultyDirector.cs))**:
+  - Added `maxEmptyWallSpanCurve` (`0m → 8.0m`, `50m → 7.2m`, `150m → 6.5m`, `300m → 6.0m`) with `EnsureDefaultCurves()` fallback and `GetMaxEmptyWallSpan(float worldY)` so neither wall can remain empty for a full `10m` screen height.
+- **2. Spike Drought Safeguard & Slide-to-Salvage ([`WallManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/WallManager.cs))**:
+  - Added `GetHighestActiveSpikeTopY(bool leftWall, float maxY)` to report the highest active wall spike on each wall.
+  - Updated `PositionSpikesForSegment(...)` so if all slots in a `10m` wall segment roll inactive and leaving the segment bare would exceed `maxEmptyWallSpan`, at least one slot is forced to attempt spike placement.
+  - Added `TryRelocateSpikeInBand(...)` inside `ValidateSpikePositions(...)` so off-screen spikes that conflict with newly placed platforms or items try 6 nudged Y offsets (`±0.6u, ±1.1u, ±1.6u`) before deactivating.
+- **3. Unified Wall-Blocker Tracking & Drought-Breaking Wall Platforms ([`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs))**:
+  - Added `GetHighestWallBlockerY(bool leftWall, float maxY, GameObject ignorePlatform)` combining both active wall-intruding platforms and active wall spikes in `WallManager`.
+  - Consolidated `InitializePool()` and `RecyclePlatform()` placement logic into `SelectPlatformPlacement(...)` with:
+    - **Hard Drought Cap (`TryPlaceFlushOnWall`)**: when `leftEmptySpan >= maxEmptySpan` or `rightEmptySpan >= maxEmptySpan`, actively places a valid wall-flush platform (automatically switching from tall vertical pillars to compact Square `0.8×0.8` if needed) onto the neglected wall while preserving `IsValidPlacement` fairness rules (`MinLaneStagger = 1.6u`, `MinPassableGap = 1.0u`).
+    - **Soft Pity Ramp**: smoothly ramps wall-flush probability from `15%` up to `48%` once a wall's empty span exceeds `60%` of `maxEmptySpan`.
+- **4. Automated Unit Tests ([`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs))**:
+  - Added test case #12 verifying `GetHighestWallBlockerY` across Left/Right walls and confirming `SelectPlatformPlacement` snaps a platform flush to a neglected wall when `emptySpan >= maxEmptySpan`.
+- Verified compilation with 0 warnings and 0 errors on both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-04] Platform Design Variety (4 Variants per Shape) & Dedicated Night Theme Platform Skin Set
+- **1. Generated 21 New Aspect-Compensated `128×128` Platform Variant Sprites (`Assets/_MyProject/Sprites/` & `Assets/_MyProject/Resources/`)**:
+  - **Day Theme (3 new variants per shape joining `GroundSquare.png`, `GroundVertical.png`, `GroundHorizontal.png`)**:
+    - `GroundSquare_V1..V3.png`, `GroundVertical_V1..V3.png`, `GroundHorizontal_V1..V3.png`
+    - **V0**: Classic Grassy Turf & Staggered Cobblestone/Brickwork
+    - **V1**: Wildflower Turf & Cracked Interlocking Flagstone Masonry
+    - **V2**: Ivy-Draped Running-Bond Brickwork with Bottom Stone Sill
+    - **V3**: Carved Keystone Relief & Clover-Tufted Ashlar Masonry
+  - **Night Theme (4 matching variants per shape = 12 Night sprites)**:
+    - `GroundSquare_Night_V0..V3.png`, `GroundVertical_Night_V0..V3.png`, `GroundHorizontal_Night_V0..V3.png`
+    - Uses a dedicated **Moonlit Teal-Indigo Turf + Midnight Slate-Blue & Dusky Plum Stone** palette with silver-cyan moonlight highlights and starlight/blossom accents.
+- **2. Multi-Variant Selection & Live Sky-Theme Switching ([`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs), [`BiomeManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BiomeManager.cs))**:
+  - Added `EnsurePlatformVariantSpritesLoaded()`, `GetPlatformVariantSprite(int shapeChoice, int variantIndex, bool isDayMode)`, and `RefreshAllPlatformsForSkyTheme()` in `PlatformManager.cs`.
+  - Updated `ConfigurePlatformShape(...)` to randomly assign one of the 4 variants (`0..3`) per platform and apply the active Day or Night skin set.
+  - Updated `BiomeManager.ApplySelectedSkyTheme()` to call `PlatformManager.Instance.RefreshAllPlatformsForSkyTheme()`, so switching between Day Mode and Night Mode in the Wardrobe updates all platforms immediately.
+- **3. Automated Unit Tests ([`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs))**:
+  - Added test case #13 verifying that all 4 Day variants and all 4 Night variants across all 3 platform shapes (`24` total sprites) resolve to valid, distinct `128×128` sprites.
+- Verified compilation with 0 warnings and 0 errors on both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-04] Remove Night-Themed Platform Skins & Keep 4 Classic Block Variants per Shape
+- Removed the 12 Night-themed platform sprite files (`GroundSquare_Night_V0..V3.png`, `GroundVertical_Night_V0..V3.png`, `GroundHorizontal_Night_V0..V3.png` and their `.meta` files) from `Assets/_MyProject/Sprites/` and `Assets/_MyProject/Resources/`.
+- Simplified [`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs) (`EnsurePlatformVariantSpritesLoaded`, `GetPlatformVariantSprite`, `RefreshAllPlatformsForSkyTheme`, and `ConfigurePlatformShape`) so both Day and Night sky modes use the 4 classic green-turf + warm sandstone/terracotta block variants (`V0` original + `V1..V3` across Square, Vertical, and Horizontal = 12 sprites total).
+- Updated test #13 in [`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs) and verified 0 warnings and 0 errors across `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-04] Streamline Cat Wardrobe Flow (Option 2: Preview on Card Tap, Buy/Equip via Bottom Button)
+- Refactored [`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs) grid cards to remove redundant interactive child buttons inside each tile.
+- Enlarged the central item preview slot (`96×84`) and icon (`76×76`) inside each card for improved clarity.
+- Converted card status labels into clean information tags (`✓ EQUIPPED`, `OWNED`, or price/milestone info) styled with theme accent colors.
+- Changed grid tile tap behavior (`OnCardTileSelected`) so tapping any card selects and previews it in the top stage without immediate auto-equip.
+- Established the large bottom button as the single primary action point for `EQUIP`, `BUY & EQUIP`, or locked status.
+- Verified compilation with 0 warnings and 0 errors on both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-04] Connected Folder-Tab Wardrobe Cabinet & Multi-Page Grid (Idea 1A)
+- Implemented a unified `WardrobeCabinet` (`936×548`) frame with an inner recessed dark tray (`CabinetInnerTray`, `908×456`) in [`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs).
+- Mounted `CosmeticTabsBar` directly onto the top rim of `WardrobeCabinet` (`y = -6px` overlap), with active tabs expanding to `74px` height (`64px` for inactive) to form seamless physical folder tabs with zero gap to the cabinet body.
+- Arranged all 6 grid cards inside `WardrobeCabinet` with tight, consistent pixel spacing (`16px` between cards, `22px` below tabs), ensuring the layout never stretches apart across different screen aspect ratios.
+- Added a built-in pagination system inside the cabinet (`CabinetPageBar` at `y = -228px`) with `◄` / `►` buttons and `● ○ PAGE X / Y` indicator, supporting unlimited future pages of 6 items per tab.
+- Verified compilation with 0 warnings and 0 errors on both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-04] Expand Wardrobe Cabinet Grid to 3x3 (9 Items per Page)
+- Updated `ITEMS_PER_PAGE` from 6 to 9 in [`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs) to accommodate 3 columns × 3 rows of cosmetic cards per page.
+- Expanded `WardrobeCabinet` size to `936×634` (inner tray `908×556`) and tuned card dimensions to `282×168` with `14px` vertical spacing.
+- Repositioned the top preview stage to `Y = 0.775` (`936×248`) and bottom pagination bar to `Y = -278px` to maintain balanced hierarchy with zero overlap.
+- Verified compilation with 0 warnings and 0 errors across `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-04] Dedicated 2-Stage "Cracked Brittle Ruin Stone" Crumbling Platform Skins
+- Generated 4 dedicated pixel-art sprite assets (`GroundSquare_Fragile.png`, `GroundSquare_Fragile_Break.png`, `GroundHorizontal_Fragile.png`, `GroundHorizontal_Fragile_Break.png`) in `Assets/_MyProject/Sprites/` and `Assets/_MyProject/Resources/` featuring withered dry straw turf, pale bone-sandstone body, jagged fissure cracks, and chipped bottom corners.
+- Updated [`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs) to load fragile sprites and provide `GetFragilePlatformSprites(...)` for Square and Horizontal shapes.
+- Updated [`FragilePlatform.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FragilePlatform.cs) to display the Idle Cracked sprite when fragile, and dynamically swap to the Shattering (`_Break`) sprite the moment the player touches the top surface during the 0.55s wobble countdown.
+- Extended test #13 in [`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs) and verified compilation with 0 warnings and 0 errors across `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-04] Redesign Crumbling Platforms as High-Contrast "Cracked Rotten Wood Planks"
+- Replaced the stone-block fragile platform sprites (`GroundSquare_Fragile.png`, `GroundSquare_Fragile_Break.png`, `GroundHorizontal_Fragile.png`, `GroundHorizontal_Fragile_Break.png` in `Assets/_MyProject/Sprites/` and `Assets/_MyProject/Resources/`) with a high-contrast **Cracked Rotten Wood Planks** scaffold design.
+- Removed the grass top and solid rectangular brick body completely in favor of two weathered reddish-mahogany wooden planks nailed to vertical timber posts with a wide see-through hollow window (`Alpha = 0`) through the middle, jagged splintered ends, bent steel-blue iron nails, and a center V-crack (`_Fragile.png`) that snaps completely open in half (`_Fragile_Break.png`) when stepped on.
+- Updated [`PlatformManager.LoadPlatformSpriteByName`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs#L307-L343) to read the latest PNG bytes directly from disk first in Editor/dev environments so updated sprites appear immediately without stale `AssetDatabase` caching.
+- Verified compilation with 0 warnings and 0 errors across `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-07] Fix Recycled Platform Sprite Leakage & Non-Crumbling Wooden Platforms
+- Fixed [`FragilePlatform.ResetFragile`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FragilePlatform.cs#L82-L101) so it no longer overwrites `spriteRenderer.sprite` with the platform's previous lifecycle sprite (`normalSprite` or `fragileIdleSprite`) after `ConfigurePlatformShape` has already assigned the new shape's sprite.
+- Updated [`FragilePlatform.ConfigureFragile`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FragilePlatform.cs#L44-L80) to unconditionally replace `normalSprite`, `fragileIdleSprite`, and `fragileBreakSprite` and apply the matching sprite for the current lifecycle.
+- Hardened [`FragilePlatform.TryTriggerCrumble`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FragilePlatform.cs#L113-L138) to inspect all collision contact points in both `OnCollisionEnter2D` and `OnCollisionStay2D`, ensuring top landings after a side brush reliably trigger crumbling.
+- Updated [`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs) (`GetFragilePlatformSprites`, `RefreshAllPlatformsForSkyTheme`, `InitializePool`, and `RecyclePlatform`) to pass the authoritative recorded variant sprite (`platformVisualAssignments[platform]`) into `ConfigureFragile` and return `null` fragile sprites for Vertical (`shapeChoice == 1`) pillars.
+- Added deterministic self-test #14 in [`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs) and verified compilation with 0 warnings and 0 errors across `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-07] Shape-Specific Wooden Crumbling Platform Designs & Side-Climb Crumbling
+- Generated 6 shape-specific wooden crumbling platform sprites (`128×128`) in `Assets/_MyProject/Sprites/` and `Assets/_MyProject/Resources/`:
+  - **Square (`0.8 × 0.8`) — Cracked X-Braced Wooden Crate** (`GroundSquare_Fragile.png` & `GroundSquare_Fragile_Break.png`): Full 4-sided timber box frame with steel-blue iron corner brackets, a diagonal X-brace inside 4 open see-through triangles (`Alpha = 0`), and a splintered top lid that caves inward and snaps the X-brace apart when triggered.
+  - **Horizontal (`1.5 × 0.3`) — Sagging Plank Catwalk Bridge** (`GroundHorizontal_Fragile.png` & `GroundHorizontal_Fragile_Break.png`): Wide 2-board plank catwalk with a see-through middle slot that snaps in half.
+  - **Vertical (`0.5 × 1.5`) — Rickety Split Wooden Ladder / Scaffold Pillar** (`GroundVertical_Fragile.png` & `GroundVertical_Fragile_Break.png`): Tall wooden ladder tower with two vertical side-rails, 5 horizontal rungs, iron rivets, and 4 stacked see-through windows that splits and buckles outward when climbed or landed on.
+- Updated [`FragilePlatform.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FragilePlatform.cs) (`NotifyPlayerContact`, `TryTriggerCrumble`, `sideClimbCrumbleDelay = 0.70f`) and [`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L1805-L1868) so both landing on top (`0.55s`) and climbing/wall-sliding on the left or right sides (`0.70s`, via physics contacts or ground/wall raycast sensors) reliably trigger crumbling while ignoring bottom head-bumps.
+- Updated [`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs) so all 3 platform shapes (`Square`, `Vertical`, `Horizontal`) can roll as fragile platforms with their dedicated wooden sprites.
+- Updated tests #13 and #14 in [`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs) and verified compilation with 0 warnings and 0 errors across `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-11] Add Crisp Dark Pixel Outlines & Chiseled Stone Inner Rim to Climbable Walls
+- Generated dedicated Left and Right outlined wall tile sprites (`WallTile_Left.png`, `WallTile_Right.png`, and updated `pixel_wall_tile.png` in `Assets/_MyProject/Sprites/` and `Assets/_MyProject/Resources/` at `64×320` px, `160 PPU` = `0.40 × 2.00` world units).
+- Added a continuous dark outer pixel outline (`#100E16`) along the playfield-facing edge (`X = -2.6125` on `LeftWall`, `X = +2.6125` on `RightWall`), a bright chiseled stone inner curbing rim (`#B6CEEC` / `#94AED2`) so the wall edge pops cleanly against both dark Night skies and bright Day skies, and properly scaled 10-course masonry blocks that tile `5×` per `10.0m` wall segment with zero seams.
+- Updated [`WallManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/WallManager.cs) (`EnsureWallTileSpritesLoaded`, `LoadWallTileSprite`, `ApplyOutlinedWallSprite`, `SetupWallPools`) to load and assign `WallTile_Left` and `WallTile_Right` to all pooled wall segments.
+- Added self-test #15 in [`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs) and verified compilation with 0 warnings and 0 errors across `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-11] Game Completion Plan: Phase 1 (Spring Cushion Boosts & Golden Fish Treats) and Phase 2 (Floating Popups & Resume Countdown)
+- **1. Velvet Cat Cushion / Spring Pad (`SpringPad.cs`, `BouncePad.png`)**:
+  - Generated `BouncePad.png` (`128×128`) in `Assets/_MyProject/Sprites/` and `Assets/_MyProject/Resources/` featuring royal ruby velvet cushioning, gold stitched piping, tufted button paws, and coiled steel springs.
+  - Implemented [`SpringPad.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/SpringPad.cs) with 3-phase squash-and-stretch animation (squash `0.42x`, overshoot `1.30x`, settle).
+  - Integrated with [`PlayerController.LaunchFromSpring`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs) launching the cat upward at `10.5` velocity (`1.75×` standard jump) and granting `1.0s` upward invulnerability.
+  - Added buoyant spring sound (`AudioManager.PlaySpring`), dust/sparkle bursts, medium haptic impulse, and floating `"BOING!"` text popup.
+  - Updated [`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs) to pool `SpringPad` on platforms, spawning on safe, non-fragile platforms above `12m` altitude (`~8%` spawn rate) with spike-clearance verification.
+- **2. Shimmering Golden Fish Treat (`5× Value` on Risky Platforms)**:
+  - Generated `FishTreat_Gold.png` (`128×128`) in `Assets/_MyProject/Sprites/` and `Assets/_MyProject/Resources/` featuring radiant golden scales, diamond star glints, and a royal ruby crown.
+  - Updated [`FishTreat.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FishTreat.cs) (`IsGolden`, `CoinValue`, `SetGolden`) awarding `+5` coins when golden.
+  - Updated [`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs) to roll a `35%` chance for fish treats on Crumbling Wooden Platforms or Moving Platforms to spawn as Golden Fish Treats.
+  - Added golden star particle bursts, distinct floating `"★ +5 GOLD!"` text, and haptic feedback on collection.
+- **3. Floating World-Space Popups (`FloatingWorldText.cs`, `FXManager.cs`)**:
+  - Implemented zero-allocation pooled [`FloatingWorldText.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FloatingWorldText.cs) using bold `TextMesh` at sorting order 30 with dynamic scale pop (`0.6 -> 1.25 -> 1.0`), smooth upward drift, and ease-out alpha fade.
+  - Integrated `FXManager.SpawnFloatingText(...)` across key actions:
+    - Normal fish pickup: `"+1"` (cyan)
+    - Golden fish pickup: `"★ +5 GOLD!"` (radiant gold, 1.35x scale)
+    - Melee mouse defeat: `"SMASH!"` (fiery orange, 1.30x scale) in [`Enemy.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Enemy.cs)
+    - Spring pad launch: `"BOING!"` (spring green, 1.35x scale) in [`SpringPad.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/SpringPad.cs)
+    - Catnip Shield absorption: `"SAVED!"` (electric cyan, 1.35x scale) in [`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs)
+- **4. Snappy `3 - 2 - 1 - GO!` Resume & Revive Countdown (`CountdownUI.cs`, `UIManager.cs`, `GameManager.cs`)**:
+  - Implemented [`CountdownUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/CountdownUI.cs) center-screen countdown with high-contrast outlined pixel typography, unscaled beats (`0.38s` per tick), punchy spring scale pop (`1.55 -> 1.0`), and pitch tick / chime audio triggers.
+  - Updated [`GameManager.ResumeWithCountdown`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/GameManager.cs) and [`PauseUI.OnContinueClicked`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/PauseUI.cs) to freeze cat velocity safely and grant `1.5s` invulnerability upon resuming.
+  - Updated [`GameManager.RevivePlayer`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/GameManager.cs) to execute the countdown on safe respawn and grant `2.0s` invulnerability on `GO!`.
+- **5. Automated Unit Tests & Zero Build Warnings**:
+  - Added self-test #16 in [`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs) validating sprite imports, `SpringPad` launch impulse (`10.5`), `FishTreat` golden vs normal coin values (5 vs 1), and floating text pooling.
+  - Verified compilation with 0 warnings and 0 errors across `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-11] Fix Cat Post-Revive Transparency & Bottom-Contact Crumbling Immunity
+- **1. Fix Cat Staying Transparent After Revive ([`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs), [`GameManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/GameManager.cs))**:
+  - Identified root causes:
+    - `InvulnerabilityRoutine` previously used scaled `WaitForSeconds(0.12f)` which froze during `GameState.Revive` (`Time.timeScale = 0f`), locking the sprite in mid-blink at `alpha = 0.35f`.
+    - Subsequent calls to `TriggerInvulnerability` sampled `spriteRenderer.color` while `alpha = 0.35f`, permanently setting `baseColor.a = 0.35f`.
+  - Switched `InvulnerabilityRoutine` to `WaitForSecondsRealtime(0.12f)` so the blinking animation executes smoothly regardless of time scale.
+  - Forced `baseColor.a = 1.0f` explicitly inside `InvulnerabilityRoutine` and unconditionally reset `spriteRenderer.color` with `alpha = 1.0f` in [`PlayerController.RespawnAt`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L2225-L2245), [`PlayerController.TriggerInvulnerability`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L2247-L2265), and [`PlayerController.OnDisable`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L1210-L1225).
+- **2. Fix Crumbling Platforms Triggering from Below ([`FragilePlatform.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FragilePlatform.cs), [`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs))**:
+  - Hardened [`FragilePlatform.TryTriggerCrumble`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FragilePlatform.cs#L127-L185) with strict boundary enforcement:
+    - If the cat's center is below the platform bottom edge (`player.transform.position.y < platBounds.min.y`), any contact is rejected immediately.
+    - Contact points at or below the bottom edge (`point.y <= platBounds.min.y + 0.05f`) are explicitly ignored.
+    - Top landing requires `normal.y < -0.4f` and `point.y >= platBounds.max.y - 0.15f`.
+    - Side touches require `Mathf.Abs(normal.x) > 0.45f` and `point.y > platBounds.min.y + 0.08f`.
+  - Removed indiscriminate `NotifyPlayerContact(true)` calls from the raw horizontal raycast loops in [`PlayerController.FixedUpdate`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L1855-L1885).
+  - Added dedicated [`PlayerController.NotifySideClimbingFragilePlatform`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L1935-L1965) which only notifies fragile platforms when the player is actively climbing (`isClimbing`) or wall-sliding (`isWallSliding`), and only when the cat is level with the platform (`transform.position.y >= col.bounds.min.y + 0.05f`).
+- **3. Verification**:
+  - Added self-test #17 in [`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs) testing cat opacity recovery and bottom head-bump crumble immunity.
+  - Verified 0 warnings and 0 errors on both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-11] Tune Spring Pad Spawn Frequency & Vertical Spacing Gap
+- **1. Balanced Spring Pad Frequency & Anti-Clustering Spacing ([`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs))**:
+  - Reduced `springPadSpawnChance` from `0.08f` (8%) to `0.035f` (3.5%), pacing springs as rare, high-excitement boosts (~1 every 25–35 platforms).
+  - Raised the starting spawn altitude threshold `minSpringPadAltitude` from `12.0m` to `16.0m`.
+  - Added strict anti-clustering spacing `minSpringPadVerticalGap = 18.0f` and `lastSpringPadSpawnY` tracking in [`CanSpawnSpringPadAt`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs#L125-L160) ensuring no two springs ever spawn closer than `18m` apart.
+- **2. Verification**:
+  - Updated test #17 in [`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs) validating altitude thresholds and spacing rules.
+  - Verified 0 warnings and 0 errors on both `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-15] Game Completion Plan: Phase 3 (3x3 Wardrobe Cabinet Grid) and Phase 4 (Pre-Run Fish Boosters)
+- **1. Phase 3: Complete 3x3 Wardrobe Cabinet Grid (9 Breeds, 9 Hats, 9 Trails, Sunset Sky)**:
+  - **9 Cat Breeds**:
+    - Integrated 4 new breeds: `bengal` (Bengal Leopard, 75m, 80 coins), `persian` (Persian Snow, 130m, 150 coins), `maine_coon` (Maine Coon, 170m, 190 coins), and `lucky_cat` (Golden Lucky Cat, 250m, 280 coins).
+    - Expanded [`ShopUI.AvailableSkins`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs#L38-L50) to exactly 9 breeds filling the 3×3 cabinet grid with zero empty holes.
+    - Updated [`PlayerController.GetOrCreateRuntimeBreedPreviewSprite`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L475-L545) with disk PNG loading and `Resources.Load` fallbacks.
+    - Updated [`PlayerController.CreateBreedRemappedSprite`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L630-L820) dynamically remapping climb, jump, crouch, and attack frames for Bengal leopard rosettes, Persian snow cloud fur, Maine Coon forest brindle, and Maneki-Neko lucky gold.
+  - **9 Cosmetic Hats**:
+    - Integrated 4 new hats: `chef` (Chef Toque, 40m, 45 coins), `wizard` (Wizard Star Hat, 90m, 95 coins), `viking` (Viking Horned Helmet, 160m, 165 coins), and `pirate` (Pirate Captain Tricorne, 190m, 200 coins).
+    - Expanded [`ShopUI.AvailableHats`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs#L52-L64) to exactly 9 hats filling the 3×3 grid.
+    - Added head anchor configurations in [`PlayerController.GetHatConfig`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L960-L1000) and runtime procedural pixel-art fallbacks in [`PlayerController.GetOrCreateRuntimeHatSprite`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L1150-L1350).
+  - **9 Particle Jump Trails**:
+    - Integrated 5 new trails: `mint` (Mint Breeze, 20m, 25 coins), `ember` (Ember Flame, 60m, 70 coins), `frost` (Frost Crystal, 120m, 130 coins), `void` (Void Shadow, 200m, 210 coins), and `rainbow` (Rainbow Nyan, 260m, 270 coins).
+    - Expanded [`ShopUI.AvailableTrails`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs#L66-L78) to exactly 9 trails filling the 3×3 grid.
+    - Added custom 16×16 pixel preview icons in [`UIStyleKit.GetTrailPreviewIcon`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ButtonPressFeedback.cs#L1265-L1440).
+    - Updated [`PlayerController.GetTrailColor`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L1435-L1470) and created a 5-stop vibrant gradient for Rainbow Nyan trail in [`PlayerController.ApplySelectedTrail`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L1370-L1430).
+  - **Sunset Dusk Sky Theme**:
+    - Added `sunset` (Golden Dusk Mode, 100m, 100 coins) to [`ShopUI.AvailableSkies`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs#L80-L86).
+    - Updated [`BiomeManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BiomeManager.cs) with warm golden-amber dusk sky palette (`#F58A42`, `#D1567C`, `#75347A`, `#231535`), warm wall/platform tints, sunset ember motes, and procedural preview icon.
+- **2. Phase 4: Pre-Run Fish Boosters**:
+  - Implemented the Pre-Run Booster Tray in [`MainMenuUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MainMenuUI.cs#L395-L535) located at `Y = 0.366f` above the Play button with two toggle pills:
+    - **Catnip Shield (`25 FISH`)**: Starts the run with a 15-second protective bubble shield.
+    - **Super-Spring (`40 FISH`)**: Starts the run with a 17.0 launch impulse bounce to ~25m with upward invulnerability and `"SUPER BOOST!"` floating text.
+  - Added coin check validation with toast feedback, haptic warnings, and active gold styling when selected.
+  - Updated [`MainMenuUI.OnPlayClicked`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MainMenuUI.cs#L585-L615) to deduct selected booster costs and trigger [`GameManager.StartGameWithBoosters`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/GameManager.cs#L240-L255).
+  - Updated [`GameManager.SetState(GameState.Playing)`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/GameManager.cs#L198-L215) to trigger `player.ApplyPreRunShieldBooster()` and `player.ApplySuperSpringBooster()`.
+  - Added tactile feedback alias in [`Haptics.Warning`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Haptics.cs#L88-L95).
+- **3. Verification & Zero Build Warnings**:
+  - Added automated test suites D and E in [`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs#L460-L490) asserting 9 breeds, 9 hats, 9 trails, sunset sky, booster costs (25 and 40), and game start triggers.
+  - Verified 0 warnings and 0 errors across `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-15] Fix Breed ID Normalization & Enhance Visual Contrast for Orange/Gold Breeds
+- **1. Identified Root Cause of "No Difference Between Orange Breeds"**:
+  - [`PlayerController.NormalizeSkinId`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L411-L432) previously only handled legacy IDs (`pink`, `ninja`, `gold`, `cyan`, `orange`), and its `default:` case unconditionally returned `"orange"`.
+  - As a result, newly added breeds (`bengal`, `lucky_cat`, `persian`, `maine_coon`) were all normalized back to `"orange"`.
+  - When viewing them in the Wardrobe or equipping them, [`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs) and [`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs) converted them to `"orange"`, causing the default Orange Tabby sprite (`pixel_cat_idle.png`) to be loaded and rendered for all of them.
+- **2. Fixed ID Normalization & Robust Direct Disk Loading**:
+  - Added explicit cases for `bengal`, `persian`, `maine_coon`, and `lucky_cat` to [`PlayerController.NormalizeSkinId`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L411-L435) preserving their distinct identities.
+  - Added robust direct PNG disk loading in [`PlayerController.GetOrCreateRuntimeBreedPreviewSprite`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L540-L575) ensuring newly created or updated sprites on disk load immediately in runtime and development without waiting for Unity `AssetDatabase` re-import cycles.
+- **3. High-Contrast Visual Redesign of Orange/Gold Breeds**:
+  - **Orange Tabby (`orange`)**: Remains the classic ginger mackerel tabby with white muzzle/bib and white socks (`#F57D05`).
+  - **Bengal Leopard (`bengal`)**: Enhanced with high-contrast dark espresso rosette rings (`#231006`) with cinnamon cores across the body and tail, cheetah-style facial tear stripes, warm tawny-honey coat, and piercing neon-emerald green eyes (`#00E65A`). Tint color in [`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs#L43) set to energetic jade emerald (`#1FE073`).
+  - **Maneki-Neko / Lucky Cat (`lucky_cat`)**: Redesigned as the iconic Japanese Lucky Cat featuring a pure 24K shimmering gold body, **bright scarlet vermilion ceremonial bib/collar (`#E51925`)**, **gleaming oval Koban coin (`#FFF59D`)** with kanji engraving on its chest, black lacquer ear tip, and sparkling cyan jewel eyes (`#00E1FF`). Tint color in [`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs#L48) set to lucky scarlet red (`#EB2E38`).
+- **4. Verification**:
+  - Added unit test loop in [`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs#L465-L475) asserting that all 9 breed IDs normalize to their unique IDs without collapsing to orange.
+  - Verified 0 warnings and 0 errors across `Assembly-CSharp.csproj` and `Assembly-CSharp-Editor.csproj`.
+
+## [2026-11-15] Standardize Cat Wardrobe Scale & Align All 9 Breed Sprites
+- **1. Root Cause Analysis**:
+  - Investigated the visual size discrepancy between cats in the Wardrobe UI (3×3 grid cards and top Preview Stage).
+  - The first 5 breeds (`orange`, `calico`, `siamese`, `russian_blue`, `tuxedo`) were imported as `spriteMode: 1` (Single Sprite, full 128×128 canvas, `(0.5, 0.5)` center pivot, 100 PPU) where the sitting cat body occupies `85×78` centered pixels.
+  - The 4 newer breeds (`bengal`, `persian`, `maine_coon`, `lucky_cat`) had meta files imported as `spriteMode: 2` (Multiple Sprite Sheet) with a tightly cropped sub-sprite (`rect: 87×80`, `pivot: (0, 0)`).
+  - When rendered in UI `Image` elements with `preserveAspect = true`, the tightly cropped 87×80 sprites expanded to fill 100% of the UI icon bounds, appearing ~50% larger than the 128×128 sprites whose bodies occupied only ~66% of the canvas. This also misaligned hat positioning on the Preview Stage due to mismatched coordinate spaces and pivots.
+- **2. Standardized Sprite Import Settings**:
+  - Updated all 8 meta files across both `Assets/_MyProject/Sprites/` and `Assets/_MyProject/Resources/` (`Skin_Bengal.png.meta`, `Skin_LuckyCat.png.meta`, `Skin_MaineCoon.png.meta`, `Skin_Persian.png.meta`) to `spriteMode: 1` (Single Sprite), `spriteMeshType: 0` (Full Rect), `spritePivot: {x: 0.5, y: 0.5}`, `spritePixelsToUnits: 100`, and Point filtering (`filterMode: 0`), perfectly matching `Skin_Calico.png.meta` and `pixel_cat_idle.png.meta`.
+- **3. Bulletproof Runtime Sprite Normalization in PlayerController**:
+  - In [`PlayerController.GetOrCreateRuntimeBreedPreviewSprite`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L496-L630), added canvas size verification: any loaded sprite whose rect is smaller than its underlying texture dimensions is automatically wrapped into a clean, uniform 128×128 sprite centered at `(0.5, 0.5)` with `100 PPU`.
+  - Added support for `"orange"` in resource and disk fallback loaders (`pixel_cat_idle.png`).
+  - Updated [`PlayerController.Awake`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L353-L366) to prewarm all 9 breeds with uniform full-rect sprites.
+- **4. Explicit UI Layout Enforcement in ShopUI**:
+  - In [`ShopUI.RefreshCardSlot`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs#L1102-L1120), explicitly enforce `previewIcon.rectTransform.sizeDelta = new Vector2(68f, 68f)` and `previewIcon.preserveAspect = true` on every slot refresh.
+  - In [`ShopUI.UpdatePreviewStage`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs#L1230-L1255), explicitly lock `stageCatBreedImg.rectTransform.sizeDelta = new Vector2(144f, 144f)` with `preserveAspect = true`.
+  - Because all 9 breeds now share identical 128×128 dimensions, center pivots, and body bounding boxes, hat preview placement (`stageCatHatImg`) sits at the exact same proportional size and coordinate alignment across all 9 breeds.
+- **5. Scene References & Verification**:
+  - Serialized all 8 hat sprites and 8 custom skin sprites with their `fileID: 21300000` references directly on `PlayerController` in [`GameplayScene.unity`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scenes/GameplayScene.unity#L9132-L9148) and [`PrototypeScene.unity`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scenes/PrototypeScene.unity#L20058-L20074).
+  - Verified compilation via `dotnet build Assembly-CSharp.csproj && dotnet build Assembly-CSharp-Editor.csproj` with 0 warnings and 0 errors.
+
+## [2026-11-16] Complete Offline (Self) & Online Ranking Cabinet System
+- **1. Personal Run History & Custom Player Nickname ([`SaveData.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/SaveData.cs#L14-L58), [`SaveData.RecordRunCompleted`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/SaveData.cs#L295-L325))**:
+  - Added `[Serializable] public class PersonalRunRecord` storing `meters`, `fishCollected`, `maxCombo`, `skinId`, and `dateStr`, plus `public string playerName = "YOU"` and `public List<PersonalRunRecord> personalBestRuns` (capped at `MAX_PERSONAL_RECORDS = 12`) inside `SaveData.SaveModel`.
+  - Added `EnsurePersonalRecordsSeeded()` to automatically seed the player's existing `bestMeters` record on load if `personalBestRuns` is empty.
+  - Updated `RecordRunCompleted(...)` to record every completed run (`runMeters > 0`), sort `personalBestRuns` descending by `meters` (then `fishCollected`), and trim to the top 12 personal climbs.
+- **2. Connected 2-Tab Ranking Cabinet (`★ MY RECORDS (SELF)` & `🌐 GLOBAL ONLINE`) ([`RankingUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/RankingUI.cs))**:
+  - Redesigned `RankingUI` into a connected 2-tab folder cabinet (`RankingCabinet`, `936×700`) matching the Cat Wardrobe's visual hierarchy.
+  - **Offline (Self) Mode (`★ MY RECORDS`)**: Displays the player's Top 12 personal climbs (6 per page across 2 pages) with their equipped Cat Breed avatar icon, run date/time (`MM/dd HH:mm`), fish collected (`🐟`), max combo (`🔥`), altitude (`m`), and lifetime career stats in the bottom summary banner (`RUNS`, `WALL KICKS`, `MICE DEFEATED`).
+  - **Online Mode (`🌐 GLOBAL ONLINE`)**: Displays a 20-climber Global Season leaderboard (with the player's live rank dynamically sorted in) across 4 pages, featuring each rival's Cat Breed avatar, climber title badge, altitude (`m`), a **Next-Rival Tracker Banner** (`NEXT RIVAL: #X NAME (+Ym TO PASS)`), and optional keyless `UnityWebRequest` cloud leaderboard sync (`onlineLeaderboardEndpointUrl`) with graceful offline fallback.
+  - **Custom Nickname Modal (`[ ✎ NAME ]`)**: Added a top-right header button that opens a clean modal (`NameModalOverlay`) with an `InputField` (up to 12 characters, auto-trimmed) so players can customize their climber tag on the leaderboard without hardcoded keys.
+- **3. Automated Self-Test & Build Verification ([`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs#L497-L527))**:
+  - Added Section F (`Offline (Self) & Online Ranking Validation`) to `FishSpikeClearanceValidator.cs` verifying nickname persistence, top-12 sorting, and `MAX_PERSONAL_RECORDS` capping while snapshotting and restoring existing save state.
+  - Verified `dotnet build Assembly-CSharp.csproj && dotnet build Assembly-CSharp-Editor.csproj` passes with `0 warnings, 0 errors`.
+
+## [2026-11-16] Refine Ranking Lifecycle: Death-Only Recording with Post-Revive In-Place Update, Per-Run Nicknames & Empty Online Tab Until Google Sign-In
+- **1. Fixed All Rows Showing `0m` in Ranking UI ([`RankingUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/RankingUI.cs#L202-L208))**:
+  - Updated `EnsurePixelRankingLayout()` to bind `(cardTr.Find("Score") ?? cardTr.Find("ScoreText"))?.GetComponent<Text>()` so `scoreTexts[i]` properly updates every row with `${entry.score}m`.
+- **2. Death-Only Recording & In-Place Post-Revive Update ([`GameManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/GameManager.cs#L455-L565), [`SaveData.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/SaveData.cs#L315-L420))**:
+  - Removed mid-run recording from `GameManager.ReturnToMainMenu()` so exiting via Pause -> Main Menu never records an unfinished run.
+  - Assigned a unique `currentRunId` on `GameManager.StartGame()`.
+  - On **first death** (`ProcessDefeat` -> `Revive` state), `RecordCurrentRunSnapshot()` records the run under `currentRunId` via `SaveData.RecordOrUpdateRun(currentRunId, currentRunStats, currentScore)`.
+  - If the player **revives** and dies a **second time** (`TriggerGameOver`), `SaveData.RecordOrUpdateRun(currentRunId, ...)` finds the existing record with `runId == currentRunId` and **updates it in-place** with the higher post-revive score and delta stats without creating a duplicate entry.
+- **3. Per-Run Custom Nicknames on Game Over & Offline Leaderboard ([`GameOverUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameOverUI.cs#L475-L570), [`SaveData.UpdateRunNickname`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/SaveData.cs#L422-L455), [`RankingUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/RankingUI.cs#L790-L810))**:
+  - Added a `RecordNameRow` (`RecordNameInput` + `SaveRecordNameBtn`) directly inside the Game Over `SummaryCard` so players can save each finished run with a different nickname.
+  - `SaveData.UpdateRunNickname(runId, newNickname)` updates **only** that specific run's `playerName` (and sets the default pre-fill for the next run) without overwriting the nicknames of earlier offline runs.
+- **4. Empty Global Online Ranking Until Google Sign-In ([`RankingUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/RankingUI.cs#L555-L620), [`RankingUI.BuildOnlineLeaderboard`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/RankingUI.cs#L880-L915))**:
+  - Removed all 20 hardcoded bot entries (`globalSeasonClimbers`).
+  - When not signed in with Google (`!SaveData.Current.isGoogleSignedIn`), `BuildOnlineLeaderboard()` returns an empty list (`Count == 0`), hides all row cards, and displays `OnlineAuthGatePanel` (`GOOGLE SIGN-IN REQUIRED` + `[ G  SIGN IN WITH GOOGLE ]`).
+- **5. Automated Verification ([`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs#L497-L560))**:
+  - Updated Section F to verify in-place post-revive record updates, independent per-run nicknames (`ALICE` vs `CHARLIE`), empty online ranking when signed out, and top-12 sorting with `0 warnings, 0 errors`.
+
+## [2026-11-17] Position GameOver Nickname Input Cleanly Inside SummaryCard Box & Enlarge GAME OVER Title (~2x)
+- **Fixed Nickname Row Sitting on SummaryCard Border ([`GameOverUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameOverUI.cs#L260-L605))**:
+  - **Root Cause**: `SummaryCard` used a fixed pixel height (`sizeDelta = 840×620`, bottom border at `Y = 0.3285`), while `RecordNameRow` was parented to `gameOverPanel` using a screen-percentage anchor (`Y = 0.335`), which placed the 68px-tall nickname input bar directly across the bottom border of `SummaryCard`.
+  - **Fix**: Parented all 5 interior elements (`FinalScoreText` at `+195px`, `FishEarnedPillBg`/`FishEarnedText` at `+76px`, `HighScoreText` at `-6px`, `RunStatsText` at `-72px`, and `RecordNameRow` at `-182px`) directly inside `SummaryCard` (`840×620`, spanning `-310px .. +310px`) using local center anchors `(0.5, 0.5)`. The nickname input row now spans `-214px .. -150px` inside the card, leaving a crisp **`96px` inner margin** above `SummaryCard`'s bottom border across all aspect ratios.
+- **Doubled "GAME OVER" Title Size ([`GameOverUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameOverUI.cs#L286-L315))**:
+  - Increased `titleText` ("GAME OVER") font size from `64` to **`124`** (~2× larger), expanded its `RectTransform` bounds to `1020 × 180` (`Overflow` enabled), and nudged `CelebrationBanner` to `Y = 0.875` so there is clean vertical spacing above and below the title.
+
+## [2026-11-17] Complete Step 1 (Android Build Readiness, Runtime Asset Hardening & Option A GPGS v2 Bridge)
+- **1. Android Runtime Asset Hardening & Spring SFX Asset ([`WallManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/WallManager.cs#L132-L285), [`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs#L381-L417), [`BiomeManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BiomeManager.cs#L421-L445), [`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs#L546-L580), [`AudioManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/AudioManager.cs#L84-L87))**:
+  - Wrapped `Application.dataPath` file-system reads inside `#if UNITY_EDITOR` so Android builds never attempt raw filesystem probes inside `base.apk` and seamlessly use scene-serialized assets + `Resources.Load`.
+  - Generated [`sfx_spring.wav`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Audio/sfx_spring.wav) (44.1kHz 16-bit mono bouncy spring chime) and wired Editor fallback loading onto `AudioManager.springClip`.
+  - Exposed `leftWallTileSprite` and `rightWallTileSprite` on `WallManager` for explicit scene serialization.
+- **2. Android PlayerSettings, App Icon & Full Scene Serialization Helpers ([`SceneSetup.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/SceneSetup.cs#L106-L180), [`AndroidBuildValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/AndroidBuildValidator.cs))**:
+  - Upgraded `SceneSetup.ApplyMobilePlayerSettings()` to configure `NamedBuildTarget.Android` (`com.StudioPawprint.CatClimb`, Portrait lock, `minSdkVersion = AndroidApiLevel25`, `targetSdkVersion = AndroidApiLevelAuto`, `IL2CPP`, `ARM64 | ARMv7`, and Adaptive Android launcher icons from `AppIcon_CatClimb.png`).
+  - Updated `SceneSetup.CreateScene()` to wire `fishTreatGoldSprite`, `springPadSprite`, `leftWallTileSprite`, `rightWallTileSprite`, `springClip`, and all 8 hats + 8 cat breeds, plus set `FilterMode.Point` on `BouncePad` and `WallTile_` textures.
+  - Added [`AndroidBuildValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/AndroidBuildValidator.cs) (`Tools/MyProject/Validate Android Build Readiness` & `Tools/MyProject/Build Android Debug APK`) auditing 31 `Resources` assets, all 13 audio files, `isReadable` texture flags, `GameplayScene.unity` serialization, PlayerSettings readiness, and GPGS v2 SDK detection.
+- **3. Option A (GPGS v2) Google Play Games Foundation ([`PlayGamesLeaderboardService.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayGamesLeaderboardService.cs))**:
+  - Added `PlayGamesLeaderboardService` (reflection bridge to `GooglePlayGames.PlayGamesPlatform`) listening to `RankingUI.OnGoogleSignInRequested` and `GameManager.OnHighScoreChanged` with zero external SDK compile dependency until Step 2's `.unitypackage` import.
+- **4. Verification ([`FishSpikeClearanceValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/FishSpikeClearanceValidator.cs#L555-L561))**:
+  - Added Section G checks and verified compilation of all existing and newly added runtime & editor scripts (`0 warnings, 0 errors`), plus on-disk verification of 31/31 Resources assets, 13/13 WAV audio assets, and `isReadable: 1` across all cat animation & breed textures.
+
+## [2026-11-20] Android Playtest Overhaul (10 Playtest Fixes + UI Consistency Pass)
+- **1. Dynamic 23-Pose Hat Alignment ([`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs))**:
+  - Replaced static hat offset/0° rotation in `UpdateHatTransform()` and `GetIdleHatPreviewPlacement()` with a 23-frame `(headX, headY, tiltDeg)` lookup table spanning Idle, Walk, Jump, Fall, WallSlide, WallClimb, and Attack frames, including `localRotation`, `flipX` mirroring, and sprite-name fallback.
+- **2. Full-Screen Safe-Area Peripheral Bleed for Modals ([`SafeAreaFitter.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/SafeAreaFitter.cs), [`MainMenuUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MainMenuUI.cs), [`PauseUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/PauseUI.cs), [`ReviveUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ReviveUI.cs), [`SettingsUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/SettingsUI.cs), [`DailyRewardUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/DailyRewardUI.cs))**:
+  - Upgraded `SafeAreaFitter` with 4 non-overlapping edge bleed strips (`SafeBleed_Top/Bottom/Left/Right`) synced via `LateUpdate()` and `OnEnable()` (including deferred-tint re-creation) so modal dark overlays extend behind Android cutouts and gesture bars without double-darkening inside the safe zone.
+- **3. Empty Preview Stage for Locked Wardrobe Items ([`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs))**:
+  - Updated `UpdatePreviewStageAndPrimaryAction()` to hide the preview stage cat/hat/trail/sky and display `StageLockedOverlay` whenever a selected item is locked (`!isUnlocked`), while keeping 3×3 grid icons visible with a darkened tint and lock badge.
+- **4. Simplified Settings & 3-Way Control Mode Selector ([`SettingsUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/SettingsUI.cs))**:
+  - Removed volume sliders/step buttons while preserving `BGM` and `SFX` `ON`/`OFF` toggles, added a 3-way `CONTROL MODE` selector (`JOYSTICK` / `DRAG` / `TILT`), and changed `DONE` from red to green (`UIStyleKit.BtnGreen`).
+- **5. Multi-Touch Virtual Joystick & Switchable Controls ([`VirtualJoystickUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/VirtualJoystickUI.cs), [`SaveData.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/SaveData.cs), [`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs), [`UIManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/UIManager.cs), [`TutorialUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/TutorialUI.cs))**:
+  - Added `ControlScheme` (`VirtualJoystick = 0`, `TouchDrag = 1`, `Tilt = 2`) in `SaveData`.
+  - Built `VirtualJoystickUI` with a bottom-left floating thumbstick and bottom-right 1-button `JUMP` pad; branched `PlayerController.Update()` per scheme and made `TutorialUI` (`anchorY = 0.72f`) adapt its hints to the selected control mode.
+- **6. Minimalist App Icon (`Assets/_MyProject/Sprites/AppIcon_CatClimb.png`)**:
+  - Replaced the busy store artwork with a clean `512×512` close-up pixel Orange Tabby Cat head on a 2-tone indigo backdrop.
+- **7. Responsive Portrait Layouts for Wardrobe, Missions & Ranking ([`ButtonPressFeedback.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ButtonPressFeedback.cs), [`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs), [`MissionUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MissionUI.cs), [`RankingUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/RankingUI.cs))**:
+  - Standardized all subscreens on a shared `104px` `SubscreenHeaderBar` (`UIStyleKit.ConfigureSubscreenHeader`) and converted `ShopUI` (`WardrobeCabinet`), `MissionUI` (`MissionListContainer`), and `RankingUI` (`RankingCabinet`) to vertical stretch anchoring with proportional internal cards to eliminate portrait blank gaps.
+- **8. Upgraded Pre-Run Booster Cards ([`MainMenuUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MainMenuUI.cs), `Assets/_MyProject/Resources/ShieldItem.png`)**:
+  - Replaced tiny booster pills with `270×98` beveled booster cards displaying recessed `ShieldItem`/`BouncePad` sprites, fish cost, and `"READY!"` feedback; copied `ShieldItem.png` into `Resources/` with unique GUID `e3330001000000000000000000000301`.
+- **9. Foreground Platform & Wall Spike Contrast ([`BiomeManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BiomeManager.cs), [`WallManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/WallManager.cs), `Sprites/Ground*.png`, `Resources/Ground*.png`, `Sprites/WallSpike.png`)**:
+  - Dimmed/cooled sky panoramas in `BiomeManager.GetActiveBackdropTint()` (including clamping bright serialized scene tints).
+  - Added bold dark outlines and crisp top rims across all 20 `Ground*.png` textures (verified synced between `Sprites/` and `Resources/`) and redesigned `WallSpike.png` (`128×128`) with hazard chevron bases, bright silver blades, crimson tips, and subtle `WallManager` danger sheen.
+- **10. Enlarged Gameplay HUD & Font Glyph Cleanup ([`GameplayHUDUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameplayHUDUI.cs), [`GameOverUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameOverUI.cs), [`FishTreat.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FishTreat.cs), [`BestHeightMarker.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BestHeightMarker.cs))**:
+  - Enlarged `ScoreCard` (`44pt` altitude, `28pt` `BEST`), `CoinCard` (`44×44` `FishIcon`, `31pt` coin count) in a pixel-pinned top-left stack, and removed all 11 unsupported `PixelifySans.ttf` Unicode glyphs (`★`, `✓`, `✎`, `🐟`, `🌐`, `👑`, `📅`, `◄`, `►`, `●`, `○`) across `Assets/_MyProject/Scripts/`.
+- **11. Verification**:
+  - Missing-glyph grep across `Assets/_MyProject/Scripts/`: `GLYPH_CHECK_OK` (0 matches).
+  - Asset check: `ASSETS_OK` (20/20 `Ground*.png` synced SHA256, `Resources/ShieldItem.png` synced with unique GUID, `AppIcon_CatClimb.png` `512×512`, `WallSpike.png` `128×128`).
+  - `dotnet build` via scratch verification: `Scratch_Assembly-CSharp.csproj` succeeded with `0 Error(s)` (29 pre-existing `[SerializeField]` `CS0649` warnings when building outside VSTU analyzer), and `Scratch_Assembly-CSharp-Editor.csproj` succeeded with `0 Warning(s), 0 Error(s)`.
+
+## [2026-11-21] Android Playtest Follow-Up Refinements (One-Hand Center Joystick, Seamless City Floor, Thin Platform Borders, Square Boosters, 6 Missions & Wall-Climbing Icon)
+- **1. Seamless City Sidewalk & Cobblestone Starting Floor ([`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs), [`GroundSprite.png`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/GroundSprite.png), [`GroundDirtOnly.png`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/GroundDirtOnly.png))**:
+  - Redesigned `GroundSprite.png` (`128×128`) with a continuous urban concrete sidewalk curb and horizontally seamless staggered slate cobblestones (`0px` left/right dark divider border) so `Floor` tiling across 5 tiles has no vertical seam cuts and matches the city alley theme.
+  - Added `PlatformManager.RefreshStartingFloorVisual()` in `Start()` and `RefreshAllPlatformsForSkyTheme()` to apply the refreshed floor sprite and active biome tint.
+- **2. Thin, Crisp Original Borders on Floating Platforms (`Sprites/Ground*.png` & `Resources/Ground*.png`)**:
+  - Restored all 18 floating platform textures (`GroundSquare*`, `GroundVertical*`, `GroundHorizontal*`, `Ground*_Fragile*`) from original pixel art without adding extra outer/inner dark border expansion, retaining a light interior midtone lift and subtle `1–2px` top landing highlight.
+- **3. Square Pre-Run Booster Buttons ([`MainMenuUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MainMenuUI.cs))**:
+  - Reshaped `ShieldBoosterBtn` and `SpringBoosterBtn` into `148×148` square beveled cards (`BoosterTray` at `Y = 0.395`, `TAP TO PLAY` nudged to `Y = 0.235`) with centered `72×72` icon slots, title label, fish cost, and `"READY!"` state.
+- **4. Consistent `64px` Bottom Margin & Enlarged Ranking Pagination ([`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs), [`MissionUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MissionUI.cs), [`RankingUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/RankingUI.cs))**:
+  - Raised Wardrobe `PrimaryActionButton` (`88px` tall) to `Y = 64f` (`WardrobeCabinet.offsetMin.y = 168f`), raised `MissionListContainer.offsetMin.y` to `64f`, and raised `RankingCabinet.offsetMin.y` to `64f`.
+  - Enlarged `RankingUI` `PrevPageBtn` and `NextPageBtn` to `236×68` with `25pt` bold labels (`RankingPageBar` height `74px`, `CabinetInnerTray.offsetMin.y = 96f`).
+- **5. 6 Daily Mission Slots & Compact Claim Buttons ([`MissionUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MissionUI.cs))**:
+  - Increased daily missions from `5` to `DAILY_MISSION_COUNT = 6` in `EnsureDailyMissionsGenerated()`, auto-cloning the 6th card in `CacheDynamicCardLabelsIfNeeded()` with `12f` layout spacing.
+  - Shrunk each card's `ClaimButton` to `(0.76, 0.24)..(0.96, 0.76)` (`18pt` text) and expanded title/description/progress width to `0.735`.
+- **6. One-Hand Center Joystick Mode ([`VirtualJoystickUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/VirtualJoystickUI.cs), [`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs), [`TutorialUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/TutorialUI.cs))**:
+  - Moved the virtual joystick to bottom-center (`anchor = (0.5, 0)`, `defaultRingPos = (0, 195)`) across a full-width lower touch zone and removed the separate right jump button.
+  - Quick taps (`<= 0.25s`, drag `<= 38px`) trigger Jump / Wall-Kick / Mid-Air Attack (`TriggerVirtualJumpAction()`), while holding the thumbstick while touching a wall climbs automatically unless pulling away or downward (`IsPullingAwayFromWall`).
+  - Updated `TutorialUI` Virtual Joystick prompts for one-hand center play.
+- **7. Wall-Climbing Pixel App Icon Option A ([`AppIcon_CatClimb.png`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/AppIcon_CatClimb.png))**:
+  - Replaced `AppIcon_CatClimb.png` (`512×512`) with the classic city wall-climbing orange tabby scene in twilight skyline/crescent moon style without cape, fish swarm, stars, or text.
+- **8. Verification**:
+  - Missing-glyph grep across `Assets/_MyProject/Scripts/`: `GLYPH_CHECK_OK` (0 matches).
+  - Asset sync check: `ALL_ASSETS_SYNCED_OK` (`20/20` `Ground*.png` SHA256-matched across `Sprites/` and `Resources/`, `AppIcon_CatClimb.png` `512×512`).
+  - `dotnet build` via scratch verification: `Scratch_Assembly-CSharp.csproj` succeeded with `0 Error(s)` (29 pre-existing `[SerializeField]` `CS0649` warnings outside VSTU analyzer) and `Scratch_Assembly-CSharp-Editor.csproj` succeeded with `0 Warning(s), 0 Error(s)`.
+- **9. Fixed-Height Empty Slots in Ranking UI ([`RankingUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/RankingUI.cs))**:
+  - Updated `PopulateVisibleCards()` to keep all 6 card slots active with styled empty slot placeholders (`--- EMPTY SLOT ---` / `NO RECORD YET` / `-- m`, dim silhouette icon & muted dark card panel) whenever `displayList` has fewer than 6 items on a page, preventing `VerticalLayoutGroup` from vertically stretching partial pages (while still hiding all 6 cards when the `OnlineAuthGatePanel` is shown on an empty signed-out `OnlineGlobal` tab).
+  - Re-verified `GLYPH_CHECK_OK`, `Scratch_Assembly-CSharp.csproj` (`0 Error(s)`), and `Scratch_Assembly-CSharp-Editor.csproj` (`0 Warning(s), 0 Error(s)`).
+- **10. Fix Pre-Game & Revive Countdown Cat Shrinkage ([`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs))**:
+  - Fixed root cause where `FixedUpdate()` -> `OnLanded()` squashed `spriteRenderer.transform.localScale` (`0.85 * baseVisualScale.y`) and `LateUpdate()` switched to crouch/jump-tuck sprites while `Update()` returned early whenever `GameManager.Instance.CurrentState != GameState.Playing` (`MainMenu` and `Revive` countdown), leaving the cat shrunken until active gameplay resumed.
+  - Snapped `spriteRenderer.transform.localScale = baseVisualScale` when `CurrentState != GameState.Playing` in `Update()`, guarded `OnLanded()` and `LateUpdate()` landing transitions to active gameplay only (`CatState.Idle` outside `Playing`), and updated `RespawnAt()` to cancel active transition coroutines, zero velocity, restore `baseVisualScale`, and apply `CatState.Idle` + `UpdateHatTransform()` immediately.
+  - Verified `GLYPH_CHECK_OK`, `Scratch_Assembly-CSharp.csproj` (`0 Error(s)`, 29 pre-existing `[SerializeField]` `CS0649` warnings outside VSTU analyzer), and `Scratch_Assembly-CSharp-Editor.csproj` (`0 Warning(s), 0 Error(s)`).
+- **11. Fix Inactive `GameplayHUDPanel` Coroutine Error & Reparent `ToastBanner` ([`GameplayHUDUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameplayHUDUI.cs))**:
+  - Reparented `ToastBanner` onto the always-active root `Canvas` (`UIManager.Instance.transform` via `GetToastHostParent()`) in `EnsureToastBanner()` and `ShowToast()`, bringing it to the front (`SetAsLastSibling()`) and sizing it (`560×68` with best-fit wrapping) so toast banners display cleanly over any screen (Main Menu, Ranking, Game Over, Gameplay).
+  - Updated `ShowToast()` to execute `ToastRoutine()` on an active `MonoBehaviour` host (`UIManager.Instance` when active, falling back to `this` only if `isActiveAndEnabled`) and track `toastCoroutineHost` for stopping/clearing, preventing `"Coroutine couldn't be started because the the game object 'GameplayHUDPanel' is inactive"` errors when toasts fire while `GameplayHUDPanel` is hidden.
+  - Guarded `UpdateComboBadge()` with `!isActiveAndEnabled` before starting `PulseBadgeRoutine()` and added `OnDisable()` to reset `comboPulseCoroutine`, badge scale, and fallback host references cleanly.
+  - Verified via `dotnet build` on `Scratch_Assembly-CSharp.csproj` (`0 Error(s)`, 29 pre-existing `CS0649` warnings) and `Scratch_Assembly-CSharp-Editor.csproj` (`0 Warning(s), 0 Error(s)`).
+
+## [2026-11-24] Restore Original Oct 25 App Icon (`AppIcon_CatClimb.png`)
+- Restored [`AppIcon_CatClimb.png`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/AppIcon_CatClimb.png) to the very first `512×512` RGBA pixel-art app icon created on Oct 25, 2026 (caped wall-kicking orange tabby cat with floating fish, stars, crescent moon, and neon city skyline).
+- Preserved [`AppIcon_CatClimb.png.meta`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Sprites/AppIcon_CatClimb.png.meta) (`guid: 14a51c618067f40538c60ec6a907401d`) so all Android Adaptive and Legacy app icon slots in `ProjectSettings/ProjectSettings.asset` remain wired automatically.
+
+## [2026-11-24] Audio & Animation Polish Overhaul (Cat Death SFX/Tumble + Gameplay & UI Juice)
+- **1. 17 New 16-Bit Retro WAV SFX Assets & `AudioManager` Upgrade ([`AudioManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/AudioManager.cs), `Assets/_MyProject/Audio/sfx_*.wav`)**:
+  - Synthesized 17 crisp 44.1 kHz 16-bit mono PCM WAV clips with matching `.meta` GUIDs (`d111000a...` – `d111001a...`): `sfx_cat_death.wav`, `sfx_fall_death.wav`, `sfx_gameover.wav`, `sfx_claw_swipe.wav`, `sfx_enemy_defeat.wav`, `sfx_land.wav`, `sfx_crack.wav`, `sfx_shield_up.wav`, `sfx_shield_break.wav`, `sfx_powerup_end.wav`, `sfx_golden_fish.wav`, `sfx_revive.wav`, `sfx_tick.wav`, `sfx_purchase.wav`, `sfx_equip.wav`, `sfx_error.wav`, and `sfx_new_record.wav`.
+  - Wired all 17 clips into `AudioManager` (serialized fields, Editor fallback loaders, and zero-allocation `SynthesizeRuntimeSFX` standalone fallbacks), added rising-pitch fish coin pickup streaks (`PlayCoin` within `0.85s`), speed-scaled landing thumps (`PlayLand`), ascending jump combo chimes (`PlayComboStep`), and explicit-pitch `PlayTick`.
+- **2. Pooled Visual FX & Slash/Ring Pools ([`FXManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FXManager.cs))**:
+  - Added `deathBurstPS` and `softPuffPS` particle systems plus zero-GC pools of `ClawSlashFX` (procedural 3-claw pixel slash arc) and `RingPulseFX` (procedural expanding shockwave halo).
+  - Exposed `EmitDeathBurst`, `EmitFallPuff`, `EmitEnemyDefeat`, `EmitWallSlideDust`, `EmitCrackChips`, `EmitShieldBreak`, `EmitReviveBurst`, `EmitRecordCelebration`, `EmitBiomeBurst`, `SpawnClawSlash`, and `SpawnRingPulse`.
+- **3. Cat Death Sequences & Core Gameplay Juice ([`GameManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/GameManager.cs), [`PlayerController.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlayerController.cs), [`Enemy.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Enemy.cs), [`PlatformManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/PlatformManager.cs), [`FragilePlatform.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FragilePlatform.cs), [`FishTreat.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/FishTreat.cs), [`MagnetItem.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/MagnetItem.cs), [`BestHeightMarker.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BestHeightMarker.cs), [`BiomeManager.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/BiomeManager.cs))**:
+  - **Hazard & Fall Deaths**: Hazard hits trigger `PlayCatDeath()` + hit-stop + a snappy `0.42s` unscaled knockback tumble (`PlayDeathTumbleAnimation` with red/white flash, hop, spin, and star burst) cleanly reset via `ResetDeathVisualState`; off-screen falls trigger `PlayFallDeath()`, medium haptics, bottom-edge puff + `"MEOW!"` popup, and a `0.28s` beat before opening Revive/Game Over. Revive plays `PlayRevive()` + `EmitReviveBurst`.
+  - **Combat, Movement & Power-Ups**: Added claw swipe SFX/slash VFX + micro hit-stop (`0.03s`) on enemy hits; bouncy idle scurry & defeat pop/SFX on `Enemy` (synced across pooling in `PlatformManager`); grounded idle breathing on the cat (including Main Menu); landing paw thump SFX; wall-slide/climb dust wisps; instant fracture `PlayCrack()` + pebble chips on `FragilePlatform`; pulsing red/gold `MagnetAuraVisual` ring + `"MAGNET!"` popup; dedicated Shield up/break SFX + shatter ring; power-up expiration chime; `PlayGoldenFish()` + golden scale pulse; and `PlayNewRecord()` + confetti celebration on `BestHeightMarker` / biome bursts on `BiomeManager`.
+- **4. UI Micro-Animations & Sound Feedback ([`ReviveUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ReviveUI.cs), [`GameOverUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameOverUI.cs), [`GameplayHUDUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/GameplayHUDUI.cs), [`MainMenuUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MainMenuUI.cs), [`ShopUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/ShopUI.cs), [`DailyRewardUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/DailyRewardUI.cs), [`MissionUI.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/UI/MissionUI.cs))**:
+  - Added `EaseOutBack` modal pop-ins on `ReviveUI`, `GameOverUI`, and `DailyRewardUI`; per-second tick SFX & digit scale bounce on Revive countdown; odometer count-up ticks, `PlayGameOver()`/`PlayNewRecord()`, and final meter scale punch on Game Over; Fish Coin card pop, 25m milestone score pop, and low-time `<2s` badge pulse on `GameplayHUDUI`; floating title logo & bouncing Mission `!` badge on `MainMenuUI`; squash-stretch preview bounce + `PlayEquip()`/`PlayPurchase()`/`PlayError()` on `ShopUI`; and `PlayPurchase()` + pulsing today card on `DailyRewardUI` / `MissionUI`.
+- **5. Scene Serialization & Verification ([`GameplayScene.unity`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scenes/GameplayScene.unity), [`PrototypeScene.unity`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scenes/PrototypeScene.unity), [`SceneSetup.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/SceneSetup.cs), [`AndroidBuildValidator.cs`](file:///Users/minwookang/cat_climb/Assets/_MyProject/Scripts/Editor/AndroidBuildValidator.cs))**:
+  - Serialized `springClip` and all 17 new SFX clips onto `AudioManager` in `GameplayScene.unity`, `PrototypeScene.unity`, and `SceneSetup.cs`; expanded `AndroidBuildValidator` audio checklist to all 30 files.
+  - Verified all 30 WAV files (`WAV_CHECK_OK`: 1ch 16-bit PCM, 44.1kHz SFX, non-clipping peaks) and ran Unity `6000.3.28f1` batchmode `AndroidBuildValidator.ValidateAndroidReadiness` (`11 passed, 0 failed, 1 advisories`, exit code `0`, 0 compiler errors).

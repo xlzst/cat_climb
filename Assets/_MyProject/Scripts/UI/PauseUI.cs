@@ -30,8 +30,97 @@ namespace MyProject.UI
         {
             if (pausePanel == null) return;
 
+            if (pausePanel.GetComponent<SafeAreaFitter>() == null)
+            {
+                pausePanel.AddComponent<SafeAreaFitter>();
+            }
+
             Transform card = pausePanel.transform.Find("PauseCard");
             Transform parentTransform = card != null ? card : pausePanel.transform;
+
+            if (card != null)
+            {
+                RectTransform cardRt = card.GetComponent<RectTransform>();
+                if (cardRt != null)
+                {
+                    cardRt.sizeDelta = new Vector2(740f, 640f);
+                }
+                Image cardImg = card.GetComponent<Image>();
+                if (cardImg != null)
+                {
+                    UIStyleKit.StylePanel(cardImg, UIStyleKit.PanelBgLight, highlighted: true);
+                }
+            }
+
+            if (titleText != null)
+            {
+                RectTransform titleRt = titleText.GetComponent<RectTransform>();
+                if (titleRt != null)
+                {
+                    titleRt.anchorMin = new Vector2(0.5f, 0.84f);
+                    titleRt.anchorMax = new Vector2(0.5f, 0.84f);
+                }
+                UIStyleKit.StyleText(titleText, 54, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
+            }
+
+            Transform pauseSubTr = parentTransform.Find("PauseSub");
+            if (pauseSubTr != null)
+            {
+                RectTransform subRt = pauseSubTr.GetComponent<RectTransform>();
+                if (subRt != null)
+                {
+                    subRt.anchorMin = new Vector2(0.5f, 0.72f);
+                    subRt.anchorMax = new Vector2(0.5f, 0.72f);
+                }
+                Text subTxt = pauseSubTr.GetComponent<Text>();
+                if (subTxt != null)
+                {
+                    UIStyleKit.StyleText(subTxt, 24, UIStyleKit.TextSecondary, true, TextAnchor.MiddleCenter);
+                }
+            }
+
+            if (continueButton != null)
+            {
+                RectTransform contRt = continueButton.GetComponent<RectTransform>();
+                if (contRt != null)
+                {
+                    contRt.anchorMin = new Vector2(0.5f, 0.54f);
+                    contRt.anchorMax = new Vector2(0.5f, 0.54f);
+                    contRt.sizeDelta = new Vector2(480f, 96f);
+                }
+                UIStyleKit.StyleButton(continueButton, UIStyleKit.BtnGreen);
+                Text contTxt = continueButton.GetComponentInChildren<Text>();
+                if (contTxt != null)
+                {
+                    contTxt.text = "CONTINUE";
+                    UIStyleKit.StyleText(contTxt, 32, Color.white, true, TextAnchor.MiddleCenter);
+                }
+                UIStyleKit.EnsureIconChild(
+                    continueButton.transform,
+                    "PlayIcon",
+                    UIStyleKit.GetPlayIcon(),
+                    new Vector2(0.18f, 0.54f),
+                    new Vector2(36f, 36f),
+                    Color.white);
+            }
+
+            if (homeButton != null)
+            {
+                RectTransform homeRt = homeButton.GetComponent<RectTransform>();
+                if (homeRt != null)
+                {
+                    homeRt.anchorMin = new Vector2(0.5f, 0.16f);
+                    homeRt.anchorMax = new Vector2(0.5f, 0.16f);
+                    homeRt.sizeDelta = new Vector2(420f, 82f);
+                }
+                UIStyleKit.StyleButton(homeButton, UIStyleKit.BtnSlate);
+                Text homeTxt = homeButton.GetComponentInChildren<Text>();
+                if (homeTxt != null)
+                {
+                    homeTxt.text = "MAIN MENU";
+                    UIStyleKit.StyleText(homeTxt, 26, Color.white, true, TextAnchor.MiddleCenter);
+                }
+            }
 
             if (settingsButton == null)
             {
@@ -42,65 +131,15 @@ namespace MyProject.UI
                 }
                 else
                 {
-                    // Adjust card and existing elements to fit Title, Subtitle, Continue, Settings, and Home cleanly
-                    RectTransform cardRt = card != null ? card.GetComponent<RectTransform>() : null;
-                    if (cardRt != null && cardRt.sizeDelta.y < 620f)
-                    {
-                        cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, 620f);
-                    }
-
-                    if (titleText != null)
-                    {
-                        RectTransform titleRt = titleText.GetComponent<RectTransform>();
-                        if (titleRt != null)
-                        {
-                            titleRt.anchorMin = new Vector2(0.5f, 0.83f);
-                            titleRt.anchorMax = new Vector2(0.5f, 0.83f);
-                        }
-                    }
-
-                    Transform pauseSubTr = parentTransform.Find("PauseSub");
-                    if (pauseSubTr != null)
-                    {
-                        RectTransform subRt = pauseSubTr.GetComponent<RectTransform>();
-                        if (subRt != null)
-                        {
-                            subRt.anchorMin = new Vector2(0.5f, 0.72f);
-                            subRt.anchorMax = new Vector2(0.5f, 0.72f);
-                        }
-                    }
-
-                    if (continueButton != null)
-                    {
-                        RectTransform contRt = continueButton.GetComponent<RectTransform>();
-                        if (contRt != null)
-                        {
-                            contRt.anchorMin = new Vector2(0.5f, 0.54f);
-                            contRt.anchorMax = new Vector2(0.5f, 0.54f);
-                        }
-                    }
-
-                    if (homeButton != null)
-                    {
-                        RectTransform homeRt = homeButton.GetComponent<RectTransform>();
-                        if (homeRt != null)
-                        {
-                            homeRt.anchorMin = new Vector2(0.5f, 0.16f);
-                            homeRt.anchorMax = new Vector2(0.5f, 0.16f);
-                        }
-                    }
-
                     GameObject btnGo = new GameObject("PauseSettingsButton", typeof(RectTransform), typeof(Image), typeof(Button), typeof(ButtonPressFeedback));
                     btnGo.transform.SetParent(parentTransform, false);
                     RectTransform rt = btnGo.GetComponent<RectTransform>();
                     rt.anchorMin = new Vector2(0.5f, 0.35f);
                     rt.anchorMax = new Vector2(0.5f, 0.35f);
                     rt.pivot = new Vector2(0.5f, 0.5f);
-                    rt.sizeDelta = new Vector2(460f, 82f);
+                    rt.sizeDelta = new Vector2(480f, 86f);
 
                     Image img = btnGo.GetComponent<Image>();
-                    img.color = new Color(0.24f, 0.32f, 0.50f, 1f);
-
                     settingsButton = btnGo.GetComponent<Button>();
                     settingsButton.targetGraphic = img;
 
@@ -112,18 +151,21 @@ namespace MyProject.UI
                     lblRt.sizeDelta = Vector2.zero;
 
                     Text txt = lblGo.GetComponent<Text>();
-                    txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf") ?? Font.CreateDynamicFontFromOSFont("Arial", 28);
                     txt.text = "SETTINGS";
-                    txt.fontSize = 28;
-                    txt.fontStyle = FontStyle.Bold;
-                    txt.color = Color.white;
-                    txt.alignment = TextAnchor.MiddleCenter;
-                    txt.raycastTarget = false;
+                    UIStyleKit.StyleText(txt, 28, Color.white, true, TextAnchor.MiddleCenter);
                 }
             }
 
             if (settingsButton != null)
             {
+                UIStyleKit.StyleButton(settingsButton, UIStyleKit.BtnBlue);
+                UIStyleKit.EnsureIconChild(
+                    settingsButton.transform,
+                    "GearIcon",
+                    UIStyleKit.GetGearIcon(),
+                    new Vector2(0.18f, 0.54f),
+                    new Vector2(36f, 36f),
+                    Color.white);
                 settingsButton.onClick.RemoveListener(OnSettingsClicked);
                 settingsButton.onClick.AddListener(OnSettingsClicked);
             }
@@ -149,10 +191,11 @@ namespace MyProject.UI
         private void OnContinueClicked()
         {
             AudioManager.Instance?.PlayClick();
-            Debug.Log("[PauseUI] Continue button clicked. Resuming game...");
+            Debug.Log("[PauseUI] Continue button clicked. Resuming game with countdown...");
+            Hide();
             if (GameManager.Instance != null)
             {
-                GameManager.Instance.ResumeGame();
+                GameManager.Instance.ResumeWithCountdown();
             }
         }
 

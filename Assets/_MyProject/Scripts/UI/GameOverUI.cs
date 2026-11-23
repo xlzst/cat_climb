@@ -22,7 +22,13 @@ namespace MyProject.UI
         [SerializeField] private bool pulseRestartButton = true;
         private Vector3 originalRestartScale = Vector3.one;
 
+        private InputField recordNameInput;
+        private Button saveNameButton;
+        private Text saveNameStatusText;
+
         private Coroutine countUpCoroutine;
+        private Coroutine cardPopCoroutine;
+        private Transform summaryCardTransform;
 
         private void Awake()
         {
@@ -73,32 +79,52 @@ namespace MyProject.UI
 
             bool isNewRecord = finalMeters > 0 && finalMeters >= bestMeters;
 
+            if (isNewRecord)
+            {
+                AudioManager.Instance?.PlayNewRecord();
+                Haptics.DoublePulse();
+                if (FXManager.Instance != null && Camera.main != null)
+                {
+                    FXManager.Instance.EmitRecordCelebration(Camera.main.transform.position + Vector3.forward * 2f, 4.2f);
+                }
+            }
+            else
+            {
+                AudioManager.Instance?.PlayGameOver();
+            }
+
             if (celebrationBannerText != null)
             {
                 if (isNewRecord)
                 {
                     celebrationBannerText.gameObject.SetActive(true);
-                    celebrationBannerText.text = "★ NEW BEST RECORD! ★";
-                    celebrationBannerText.color = new Color(1f, 0.88f, 0.2f, 1f);
-                    AudioManager.Instance?.PlayStreak();
-                    Haptics.DoublePulse();
-                    if (FXManager.Instance != null && Camera.main != null)
-                    {
-                        FXManager.Instance.EmitCoinSparkle(Camera.main.transform.position + Vector3.forward * 2f);
-                    }
+                    celebrationBannerText.text = "NEW BEST RECORD!";
+                    celebrationBannerText.color = UIStyleKit.AccentGold;
                 }
                 else
                 {
                     int diff = Mathf.Max(1, bestMeters - finalMeters);
                     celebrationBannerText.gameObject.SetActive(true);
                     celebrationBannerText.text = $"Only {diff}m from your best!";
-                    celebrationBannerText.color = new Color(0.75f, 0.85f, 0.95f, 1f);
+                    celebrationBannerText.color = UIStyleKit.TextSecondary;
                 }
             }
 
             if (highScoreText != null)
             {
-                highScoreText.text = $"BEST: {bestMeters}m";
+                highScoreText.text = $"BEST CLIMB: {bestMeters}m";
+            }
+
+            if (recordNameInput != null)
+            {
+                string defaultNick = SaveData.Current != null && !string.IsNullOrWhiteSpace(SaveData.Current.playerName)
+                    ? SaveData.Current.playerName
+                    : "YOU";
+                recordNameInput.text = defaultNick;
+            }
+            if (saveNameStatusText != null)
+            {
+                saveNameStatusText.text = "SAVE NAME";
             }
 
             // Run stats summary
@@ -110,30 +136,63 @@ namespace MyProject.UI
                 {
                     fishEarnedText.text = claimableMissions > 0
                         ? $"+{stats.sessionCoins} FISH   •   {claimableMissions} MISSION READY!"
-                        : $"+{stats.sessionCoins} FISH";
+                        : $"+{stats.sessionCoins} FISH EARNED";
                 }
                 if (runStatsText != null)
                 {
-                    runStatsText.text = $"MAX COMBO: {stats.maxCombo}x   |   WALL KICKS: {stats.wallKicks}   |   MICE: {stats.miceDefeated}";
+                    runStatsText.text = $"MAX COMBO: {stats.maxCombo}x   •   WALL KICKS: {stats.wallKicks}   •   MICE: {stats.miceDefeated}";
                 }
             }
 
             if (countUpCoroutine != null) StopCoroutine(countUpCoroutine);
             countUpCoroutine = StartCoroutine(CountUpMetersRoutine(finalMeters));
+
+            if (cardPopCoroutine != null) StopCoroutine(cardPopCoroutine);
+            if (summaryCardTransform != null && gameObject.activeInHierarchy)
+            {
+                cardPopCoroutine = StartCoroutine(PopCardRoutine(summaryCardTransform));
+            }
+        }
+
+        private IEnumerator PopCardRoutine(Transform target)
+        {
+            float elapsed = 0f;
+            float duration = 0.18f;
+            target.localScale = new Vector3(0.88f, 0.88f, 1f);
+            while (elapsed < duration && target != null)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                float easeOutBack = 1f + 1.8f * Mathf.Pow(t - 1f, 3f) + 0.8f * Mathf.Pow(t - 1f, 2f);
+                float s = Mathf.LerpUnclamped(0.88f, 1.0f, easeOutBack);
+                target.localScale = new Vector3(s, s, 1f);
+                yield return null;
+            }
+            if (target != null) target.localScale = Vector3.one;
+            cardPopCoroutine = null;
         }
 
         private IEnumerator CountUpMetersRoutine(int targetMeters)
         {
             float duration = 0.65f;
             float elapsed = 0f;
+            float tickTimer = 0f;
 
             while (elapsed < duration)
             {
-                elapsed += Time.unscaledDeltaTime;
-                int current = Mathf.RoundToInt(Mathf.Lerp(0, targetMeters, elapsed / duration));
+                float dt = Time.unscaledDeltaTime;
+                elapsed += dt;
+                tickTimer += dt;
+                float t = Mathf.Clamp01(elapsed / duration);
+                int current = Mathf.RoundToInt(Mathf.Lerp(0, targetMeters, t));
                 if (finalScoreText != null)
                 {
                     finalScoreText.text = $"{current}m";
+                }
+                if (targetMeters > 0 && tickTimer >= 0.075f)
+                {
+                    tickTimer = 0f;
+                    AudioManager.Instance?.PlayTick(0.95f + t * 0.35f, 0.35f);
                 }
                 yield return null;
             }
@@ -141,6 +200,20 @@ namespace MyProject.UI
             if (finalScoreText != null)
             {
                 finalScoreText.text = $"{targetMeters}m";
+                if (targetMeters > 0)
+                {
+                    float punchElapsed = 0f;
+                    float punchDuration = 0.16f;
+                    while (punchElapsed < punchDuration)
+                    {
+                        punchElapsed += Time.unscaledDeltaTime;
+                        float pt = Mathf.Clamp01(punchElapsed / punchDuration);
+                        float s = Mathf.Lerp(1.24f, 1.0f, Mathf.Sin(pt * Mathf.PI * 0.5f));
+                        finalScoreText.transform.localScale = new Vector3(s, s, 1f);
+                        yield return null;
+                    }
+                    finalScoreText.transform.localScale = Vector3.one;
+                }
             }
         }
 
@@ -150,6 +223,19 @@ namespace MyProject.UI
             {
                 StopCoroutine(countUpCoroutine);
                 countUpCoroutine = null;
+            }
+            if (cardPopCoroutine != null)
+            {
+                StopCoroutine(cardPopCoroutine);
+                cardPopCoroutine = null;
+            }
+            if (summaryCardTransform != null)
+            {
+                summaryCardTransform.localScale = Vector3.one;
+            }
+            if (finalScoreText != null)
+            {
+                finalScoreText.transform.localScale = Vector3.one;
             }
 
             if (restartButton != null)
@@ -165,6 +251,7 @@ namespace MyProject.UI
 
         private void OnRestartClicked()
         {
+            CommitRunNickname(showToast: false);
             if (restartButton != null) restartButton.transform.localScale = originalRestartScale;
             AudioManager.Instance?.PlayClick();
             Haptics.Light();
@@ -177,6 +264,7 @@ namespace MyProject.UI
 
         private void OnHomeClicked()
         {
+            CommitRunNickname(showToast: false);
             if (restartButton != null) restartButton.transform.localScale = originalRestartScale;
             AudioManager.Instance?.PlayClick();
             Haptics.Light();
@@ -187,12 +275,69 @@ namespace MyProject.UI
             }
         }
 
+        private void OnSaveNameClicked()
+        {
+            AudioManager.Instance?.PlayClick();
+            Haptics.Light();
+            CommitRunNickname(showToast: true);
+        }
+
+        private void CommitRunNickname(bool showToast)
+        {
+            if (recordNameInput == null) return;
+            string entered = recordNameInput.text != null ? recordNameInput.text.Trim() : "";
+            if (string.IsNullOrEmpty(entered))
+            {
+                entered = "YOU";
+            }
+            if (entered.Length > 14)
+            {
+                entered = entered.Substring(0, 14);
+            }
+
+            recordNameInput.text = entered;
+            string runId = GameManager.Instance != null ? GameManager.Instance.CurrentRunId : "";
+            SaveData.UpdateRunNickname(runId, entered);
+
+            if (saveNameStatusText != null)
+            {
+                saveNameStatusText.text = "SAVED!";
+            }
+            if (showToast)
+            {
+                UIManager.Instance?.ShowToast($"RECORD SAVED AS '{entered}'!", UIStyleKit.AccentGold);
+            }
+        }
+
         private void EnsureUIReferences()
         {
             if (gameOverPanel == null)
             {
                 gameOverPanel = gameObject;
             }
+
+            if (gameOverPanel.GetComponent<SafeAreaFitter>() == null)
+            {
+                gameOverPanel.AddComponent<SafeAreaFitter>();
+            }
+
+            // 0. Central Framed Summary Card behind score & stats
+            Transform summaryCardTr = gameOverPanel.transform.Find("SummaryCard");
+            if (summaryCardTr == null)
+            {
+                GameObject cardGo = new GameObject("SummaryCard", typeof(RectTransform), typeof(Image));
+                cardGo.transform.SetParent(gameOverPanel.transform, false);
+                summaryCardTr = cardGo.transform;
+                summaryCardTr.SetAsFirstSibling();
+            }
+            summaryCardTransform = summaryCardTr;
+            RectTransform cardRt = summaryCardTr.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.505f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.505f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.anchoredPosition = Vector2.zero;
+            cardRt.sizeDelta = new Vector2(840f, 620f);
+            UIStyleKit.StylePanel(summaryCardTr.GetComponent<Image>(), UIStyleKit.PanelBgLight, highlighted: true);
 
             // 1. Celebration Banner (Top Feedback: New Best Record or Near-miss)
             if (celebrationBannerText == null && gameOverPanel != null)
@@ -204,27 +349,23 @@ namespace MyProject.UI
                 }
                 else
                 {
-                    GameObject bannerGo = new GameObject("CelebrationBanner");
+                    GameObject bannerGo = new GameObject("CelebrationBanner", typeof(RectTransform), typeof(Text));
                     bannerGo.transform.SetParent(gameOverPanel.transform, false);
-                    celebrationBannerText = bannerGo.AddComponent<Text>();
-                    celebrationBannerText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                    celebrationBannerText.fontSize = 24;
-                    celebrationBannerText.fontStyle = FontStyle.Bold;
-                    celebrationBannerText.alignment = TextAnchor.MiddleCenter;
-                    celebrationBannerText.color = new Color(1f, 0.88f, 0.2f, 1f);
+                    celebrationBannerText = bannerGo.GetComponent<Text>();
                 }
             }
             if (celebrationBannerText != null)
             {
                 RectTransform rt = celebrationBannerText.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.5f, 0.77f);
-                rt.anchorMax = new Vector2(0.5f, 0.77f);
+                rt.anchorMin = new Vector2(0.5f, 0.875f);
+                rt.anchorMax = new Vector2(0.5f, 0.875f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(720, 50);
+                rt.sizeDelta = new Vector2(840f, 56f);
                 rt.anchoredPosition = Vector2.zero;
+                UIStyleKit.StyleText(celebrationBannerText, 26, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
             }
 
-            // 2. Title ("GAME OVER")
+            // 2. Title ("GAME OVER") — ~2x larger (124pt)
             if (titleText == null && gameOverPanel != null)
             {
                 titleText = gameOverPanel.transform.Find("GameOverTitle")?.GetComponent<Text>();
@@ -232,107 +373,140 @@ namespace MyProject.UI
             if (titleText != null)
             {
                 RectTransform rt = titleText.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.5f, 0.69f);
-                rt.anchorMax = new Vector2(0.5f, 0.69f);
+                rt.anchorMin = new Vector2(0.5f, 0.772f);
+                rt.anchorMax = new Vector2(0.5f, 0.772f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(800, 90);
+                rt.sizeDelta = new Vector2(1020f, 180f);
                 rt.anchoredPosition = Vector2.zero;
+                UIStyleKit.StyleText(titleText, 124, new Color(1f, 0.42f, 0.44f, 1f), true, TextAnchor.MiddleCenter);
+                titleText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                titleText.verticalOverflow = VerticalWrapMode.Overflow;
             }
 
-            // 3. Final Score Text ("124m")
+            // 3. Final Score Text ("124m") inside SummaryCard
             if (finalScoreText == null && gameOverPanel != null)
             {
-                finalScoreText = gameOverPanel.transform.Find("FinalScoreText")?.GetComponent<Text>();
+                finalScoreText = (summaryCardTr.Find("FinalScoreText") ?? gameOverPanel.transform.Find("FinalScoreText"))?.GetComponent<Text>();
             }
             if (finalScoreText != null)
             {
+                if (finalScoreText.transform.parent != summaryCardTr)
+                {
+                    finalScoreText.transform.SetParent(summaryCardTr, false);
+                }
                 RectTransform rt = finalScoreText.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.5f, 0.57f);
-                rt.anchorMax = new Vector2(0.5f, 0.57f);
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(600, 110);
-                rt.anchoredPosition = Vector2.zero;
-                finalScoreText.fontSize = 58;
-                finalScoreText.color = new Color(0.3f, 0.95f, 0.8f, 1f);
+                rt.sizeDelta = new Vector2(640f, 110f);
+                rt.anchoredPosition = new Vector2(0f, 195f);
+                UIStyleKit.StyleText(finalScoreText, 76, UIStyleKit.AccentCyan, true, TextAnchor.MiddleCenter);
             }
 
-            // 4. Fish Earned Text ("+N FISH")
+            // 4. Fish Earned Text ("+N FISH") in a recessed pill inside SummaryCard
+            Transform fishPillTr = summaryCardTr.Find("FishEarnedPillBg") ?? gameOverPanel.transform.Find("FishEarnedPillBg");
+            if (fishPillTr == null)
+            {
+                GameObject pillGo = new GameObject("FishEarnedPillBg", typeof(RectTransform), typeof(Image));
+                pillGo.transform.SetParent(summaryCardTr, false);
+                fishPillTr = pillGo.transform;
+            }
+            else if (fishPillTr.parent != summaryCardTr)
+            {
+                fishPillTr.SetParent(summaryCardTr, false);
+            }
+            RectTransform pillRt = fishPillTr.GetComponent<RectTransform>();
+            pillRt.anchorMin = new Vector2(0.5f, 0.5f);
+            pillRt.anchorMax = new Vector2(0.5f, 0.5f);
+            pillRt.pivot = new Vector2(0.5f, 0.5f);
+            pillRt.anchoredPosition = new Vector2(0f, 76f);
+            pillRt.sizeDelta = new Vector2(540f, 58f);
+            UIStyleKit.StyleInsetSlot(fishPillTr.GetComponent<Image>(), UIStyleKit.InsetBgDark);
+
             if (fishEarnedText == null && gameOverPanel != null)
             {
-                Transform existing = gameOverPanel.transform.Find("FishEarnedText");
+                Transform existing = summaryCardTr.Find("FishEarnedText") ?? gameOverPanel.transform.Find("FishEarnedText");
                 if (existing != null)
                 {
                     fishEarnedText = existing.GetComponent<Text>();
                 }
                 else
                 {
-                    GameObject fishGo = new GameObject("FishEarnedText");
-                    fishGo.transform.SetParent(gameOverPanel.transform, false);
-                    fishEarnedText = fishGo.AddComponent<Text>();
-                    fishEarnedText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                    fishEarnedText.fontSize = 26;
-                    fishEarnedText.fontStyle = FontStyle.Bold;
-                    fishEarnedText.alignment = TextAnchor.MiddleCenter;
-                    fishEarnedText.color = new Color(1f, 0.84f, 0.28f, 1f);
+                    GameObject fishGo = new GameObject("FishEarnedText", typeof(RectTransform), typeof(Text));
+                    fishGo.transform.SetParent(summaryCardTr, false);
+                    fishEarnedText = fishGo.GetComponent<Text>();
                 }
             }
             if (fishEarnedText != null)
             {
+                if (fishEarnedText.transform.parent != summaryCardTr)
+                {
+                    fishEarnedText.transform.SetParent(summaryCardTr, false);
+                }
+                fishEarnedText.transform.SetAsLastSibling();
                 RectTransform rt = fishEarnedText.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.5f, 0.47f);
-                rt.anchorMax = new Vector2(0.5f, 0.47f);
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(500, 42);
-                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = new Vector2(520f, 48f);
+                rt.anchoredPosition = new Vector2(0f, 76f);
+                UIStyleKit.StyleText(fishEarnedText, 25, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
             }
 
-            // 5. High Score Text ("BEST: 210m")
+            // 5. High Score Text ("BEST CLIMB: 210m") inside SummaryCard
             if (highScoreText == null && gameOverPanel != null)
             {
-                highScoreText = gameOverPanel.transform.Find("HighScoreText")?.GetComponent<Text>();
+                highScoreText = (summaryCardTr.Find("HighScoreText") ?? gameOverPanel.transform.Find("HighScoreText"))?.GetComponent<Text>();
             }
             if (highScoreText != null)
             {
+                if (highScoreText.transform.parent != summaryCardTr)
+                {
+                    highScoreText.transform.SetParent(summaryCardTr, false);
+                }
                 RectTransform rt = highScoreText.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.5f, 0.41f);
-                rt.anchorMax = new Vector2(0.5f, 0.41f);
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(600, 45);
-                rt.anchoredPosition = Vector2.zero;
-                highScoreText.fontSize = 26;
-                highScoreText.color = new Color(1f, 0.92f, 0.45f, 1f);
+                rt.sizeDelta = new Vector2(640f, 46f);
+                rt.anchoredPosition = new Vector2(0f, -6f);
+                UIStyleKit.StyleText(highScoreText, 27, new Color(1f, 0.92f, 0.45f, 1f), true, TextAnchor.MiddleCenter);
             }
 
-            // 6. Run Stats Text ("MAX COMBO: 5x | WALL KICKS: 12 | MICE: 2")
+            // 6. Run Stats Text ("MAX COMBO: 5x • WALL KICKS: 12 • MICE: 2") inside SummaryCard
             if (runStatsText == null && gameOverPanel != null)
             {
-                Transform existing = gameOverPanel.transform.Find("RunStatsText");
+                Transform existing = summaryCardTr.Find("RunStatsText") ?? gameOverPanel.transform.Find("RunStatsText");
                 if (existing != null)
                 {
                     runStatsText = existing.GetComponent<Text>();
                 }
                 else
                 {
-                    GameObject statsGo = new GameObject("RunStatsText");
-                    statsGo.transform.SetParent(gameOverPanel.transform, false);
-                    runStatsText = statsGo.AddComponent<Text>();
-                    runStatsText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                    runStatsText.fontSize = 17;
-                    runStatsText.alignment = TextAnchor.MiddleCenter;
-                    runStatsText.color = new Color(0.80f, 0.86f, 0.96f, 0.95f);
+                    GameObject statsGo = new GameObject("RunStatsText", typeof(RectTransform), typeof(Text));
+                    statsGo.transform.SetParent(summaryCardTr, false);
+                    runStatsText = statsGo.GetComponent<Text>();
                 }
             }
             if (runStatsText != null)
             {
+                if (runStatsText.transform.parent != summaryCardTr)
+                {
+                    runStatsText.transform.SetParent(summaryCardTr, false);
+                }
                 RectTransform rt = runStatsText.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.5f, 0.33f);
-                rt.anchorMax = new Vector2(0.5f, 0.33f);
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(720, 36);
-                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = new Vector2(760f, 38f);
+                rt.anchoredPosition = new Vector2(0f, -72f);
+                UIStyleKit.StyleText(runStatsText, 19, UIStyleKit.TextSecondary, true, TextAnchor.MiddleCenter);
             }
 
-            // 7. Restart Button ("TRY AGAIN") - Prominent, centered primary CTA
+            // 6B. Per-Run Nickname Entry Row ("NICKNAME: [ Input ] [ SAVE NAME ]") inside SummaryCard
+            EnsurePerRunNicknameRow(summaryCardTr);
+
+            // 7. Restart Button ("TRY AGAIN") - Prominent 3D beveled primary CTA
             if (restartButton == null && gameOverPanel != null)
             {
                 restartButton = gameOverPanel.transform.Find("RestartButton")?.GetComponent<Button>();
@@ -340,29 +514,30 @@ namespace MyProject.UI
             if (restartButton != null)
             {
                 RectTransform rt = restartButton.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.5f, 0.21f);
-                rt.anchorMax = new Vector2(0.5f, 0.21f);
+                rt.anchorMin = new Vector2(0.5f, 0.20f);
+                rt.anchorMax = new Vector2(0.5f, 0.20f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(460, 96);
+                rt.sizeDelta = new Vector2(500f, 106f);
                 rt.anchoredPosition = Vector2.zero;
 
-                Image img = restartButton.GetComponent<Image>();
-                if (img != null)
-                {
-                    img.color = new Color(1f, 0.38f, 0.42f, 1f); // Vibrant Coral CTA
-                }
+                UIStyleKit.StyleButton(restartButton, UIStyleKit.BtnGreen);
+                UIStyleKit.EnsureIconChild(
+                    restartButton.transform,
+                    "PlayIcon",
+                    UIStyleKit.GetPlayIcon(),
+                    new Vector2(0.18f, 0.54f),
+                    new Vector2(38f, 38f),
+                    Color.white);
 
                 Text txt = restartButton.GetComponentInChildren<Text>();
                 if (txt != null)
                 {
                     txt.text = "TRY AGAIN";
-                    txt.fontSize = 34;
-                    txt.fontStyle = FontStyle.Bold;
-                    txt.color = Color.white;
+                    UIStyleKit.StyleText(txt, 36, Color.white, true, TextAnchor.MiddleCenter);
                 }
             }
 
-            // 8. Home / Main Menu Button ("MAIN MENU") - Clean, beautifully centered secondary button
+            // 8. Home / Main Menu Button ("MAIN MENU") - Clean secondary 3D beveled button
             if (homeButton == null && gameOverPanel != null)
             {
                 Transform existingHome = gameOverPanel.transform.Find("HomeButton");
@@ -376,7 +551,6 @@ namespace MyProject.UI
             {
                 GameObject homeGo = new GameObject("HomeButton", typeof(RectTransform), typeof(Image), typeof(Button));
                 homeGo.transform.SetParent(gameOverPanel.transform, false);
-
                 homeButton = homeGo.GetComponent<Button>();
 
                 GameObject txtGo = new GameObject("HomeBtnText", typeof(RectTransform), typeof(Text));
@@ -386,39 +560,125 @@ namespace MyProject.UI
                 txtRt.anchorMax = Vector2.one;
                 txtRt.offsetMin = Vector2.zero;
                 txtRt.offsetMax = Vector2.zero;
-
-                Text txt = txtGo.GetComponent<Text>();
-                txt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                txt.fontSize = 24;
-                txt.fontStyle = FontStyle.Bold;
-                txt.alignment = TextAnchor.MiddleCenter;
-                txt.color = new Color(0.92f, 0.95f, 1f, 1f);
-                txt.text = "MAIN MENU";
             }
 
             if (homeButton != null)
             {
                 RectTransform rt = homeButton.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.5f, 0.11f);
-                rt.anchorMax = new Vector2(0.5f, 0.11f);
+                rt.anchorMin = new Vector2(0.5f, 0.095f);
+                rt.anchorMax = new Vector2(0.5f, 0.095f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(360, 76);
+                rt.sizeDelta = new Vector2(380f, 82f);
                 rt.anchoredPosition = Vector2.zero;
 
-                Image img = homeButton.GetComponent<Image>();
-                if (img != null)
-                {
-                    img.color = new Color(0.20f, 0.24f, 0.36f, 0.95f); // Sleek Midnight Indigo Card
-                }
+                UIStyleKit.StyleButton(homeButton, UIStyleKit.BtnSlate);
 
                 Text txt = homeButton.GetComponentInChildren<Text>();
                 if (txt != null)
                 {
                     txt.text = "MAIN MENU";
-                    txt.fontSize = 24;
-                    txt.fontStyle = FontStyle.Bold;
-                    txt.color = new Color(0.92f, 0.95f, 1f, 1f);
+                    UIStyleKit.StyleText(txt, 25, Color.white, true, TextAnchor.MiddleCenter);
                 }
+            }
+        }
+
+        private void EnsurePerRunNicknameRow(Transform summaryCardTr)
+        {
+            if (gameOverPanel == null) return;
+            Transform hostTr = summaryCardTr != null ? summaryCardTr : gameOverPanel.transform;
+
+            Transform rowTr = hostTr.Find("RecordNameRow") ?? gameOverPanel.transform.Find("RecordNameRow");
+            if (rowTr == null)
+            {
+                GameObject rowGo = new GameObject("RecordNameRow", typeof(RectTransform));
+                rowGo.transform.SetParent(hostTr, false);
+                rowTr = rowGo.transform;
+
+                // Input Box
+                GameObject inputGo = new GameObject("RecordNameInput", typeof(RectTransform), typeof(Image), typeof(InputField));
+                inputGo.transform.SetParent(rowTr, false);
+                RectTransform inRt = inputGo.GetComponent<RectTransform>();
+                inRt.anchorMin = new Vector2(0.5f, 0.5f);
+                inRt.anchorMax = new Vector2(0.5f, 0.5f);
+                inRt.pivot = new Vector2(0.5f, 0.5f);
+                inRt.anchoredPosition = new Vector2(-115f, 0f);
+                inRt.sizeDelta = new Vector2(490f, 64f);
+                UIStyleKit.StyleInsetSlot(inputGo.GetComponent<Image>(), UIStyleKit.InsetBgDark);
+
+                GameObject txtChild = new GameObject("Text", typeof(RectTransform), typeof(Text));
+                txtChild.transform.SetParent(inputGo.transform, false);
+                RectTransform tcRt = txtChild.GetComponent<RectTransform>();
+                tcRt.anchorMin = Vector2.zero;
+                tcRt.anchorMax = Vector2.one;
+                tcRt.offsetMin = new Vector2(16f, 4f);
+                tcRt.offsetMax = new Vector2(-16f, -4f);
+                Text inTxt = txtChild.GetComponent<Text>();
+                inTxt.supportRichText = false;
+                UIStyleKit.StyleText(inTxt, 24, Color.white, true, TextAnchor.MiddleLeft);
+
+                GameObject phChild = new GameObject("Placeholder", typeof(RectTransform), typeof(Text));
+                phChild.transform.SetParent(inputGo.transform, false);
+                RectTransform phRt = phChild.GetComponent<RectTransform>();
+                phRt.anchorMin = Vector2.zero;
+                phRt.anchorMax = Vector2.one;
+                phRt.offsetMin = new Vector2(16f, 4f);
+                phRt.offsetMax = new Vector2(-16f, -4f);
+                Text phTxt = phChild.GetComponent<Text>();
+                phTxt.text = "Enter nickname for this record...";
+                UIStyleKit.StyleText(phTxt, 20, new Color(0.55f, 0.62f, 0.74f, 0.75f), false, TextAnchor.MiddleLeft);
+
+                recordNameInput = inputGo.GetComponent<InputField>();
+                recordNameInput.textComponent = inTxt;
+                recordNameInput.placeholder = phTxt;
+                recordNameInput.characterLimit = 14;
+
+                // Save Name Button
+                GameObject btnGo = new GameObject("SaveRecordNameBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+                btnGo.transform.SetParent(rowTr, false);
+                RectTransform btnRt = btnGo.GetComponent<RectTransform>();
+                btnRt.anchorMin = new Vector2(0.5f, 0.5f);
+                btnRt.anchorMax = new Vector2(0.5f, 0.5f);
+                btnRt.pivot = new Vector2(0.5f, 0.5f);
+                btnRt.anchoredPosition = new Vector2(250f, 0f);
+                btnRt.sizeDelta = new Vector2(210f, 64f);
+
+                saveNameButton = btnGo.GetComponent<Button>();
+                UIStyleKit.StyleButton(saveNameButton, UIStyleKit.BtnBlue);
+
+                GameObject lblGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+                lblGo.transform.SetParent(btnGo.transform, false);
+                RectTransform lblRt = lblGo.GetComponent<RectTransform>();
+                lblRt.anchorMin = Vector2.zero;
+                lblRt.anchorMax = Vector2.one;
+                lblRt.offsetMin = Vector2.zero;
+                lblRt.offsetMax = Vector2.zero;
+                saveNameStatusText = lblGo.GetComponent<Text>();
+                saveNameStatusText.text = "SAVE NAME";
+                UIStyleKit.StyleText(saveNameStatusText, 21, Color.white, true, TextAnchor.MiddleCenter);
+            }
+            else
+            {
+                if (rowTr.parent != hostTr)
+                {
+                    rowTr.SetParent(hostTr, false);
+                }
+                recordNameInput = rowTr.Find("RecordNameInput")?.GetComponent<InputField>();
+                saveNameButton = rowTr.Find("SaveRecordNameBtn")?.GetComponent<Button>();
+                saveNameStatusText = rowTr.Find("SaveRecordNameBtn/Label")?.GetComponent<Text>();
+            }
+
+            RectTransform rRt = rowTr.GetComponent<RectTransform>();
+            rRt.anchorMin = new Vector2(0.5f, 0.5f);
+            rRt.anchorMax = new Vector2(0.5f, 0.5f);
+            rRt.pivot = new Vector2(0.5f, 0.5f);
+            // SummaryCard is 620px tall (-310..+310); -182f places this 64px-tall row at [-214..-150], 96px inside the bottom border
+            rRt.anchoredPosition = new Vector2(0f, -182f);
+            rRt.sizeDelta = new Vector2(740f, 68f);
+
+            if (saveNameButton != null)
+            {
+                saveNameButton.onClick.RemoveListener(OnSaveNameClicked);
+                saveNameButton.onClick.AddListener(OnSaveNameClicked);
             }
         }
     }

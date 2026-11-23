@@ -22,3 +22,6 @@
 - Create `log.md` if it does not exist.
 - Add a dated entry describing the completed work.
 - Preserve all existing log entries and append new ones chronologically.
+
+## 4. Planning
+- When planning make the plan detailed and in simple terms.

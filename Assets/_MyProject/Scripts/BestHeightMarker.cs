@@ -109,7 +109,7 @@ namespace MyProject
             lineRenderer.sortingOrder = 3;
             lineObject.transform.localScale = new Vector3(4.2f, 1.2f, 1f);
 
-            // 2. World text label showing "★ BEST: 120m"
+            // 2. World text label showing "BEST: 120m"
             GameObject labelGo = new GameObject("RecordLabel");
             labelGo.transform.SetParent(transform, false);
             labelGo.transform.localPosition = new Vector3(0f, 0.28f, 0f);
@@ -165,7 +165,8 @@ namespace MyProject
         private void TriggerCelebration()
         {
             UIManager.Instance?.ShowToast("NEW BEST RECORD!", new Color(1f, 0.88f, 0.2f, 1f));
-            AudioManager.Instance?.PlayStreak();
+            AudioManager.Instance?.PlayNewRecord();
+            FXManager.Instance?.EmitRecordCelebration(transform.position, 4.2f);
             CameraFollowTarget.Instance?.AddTrauma(0.25f);
             Haptics.DoublePulse();
 

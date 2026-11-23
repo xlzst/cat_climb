@@ -63,12 +63,26 @@ namespace MyProject
             new Keyframe(300f, 1.50f)
         );
 
+        [Tooltip("Share of moving platforms that move horizontally (0..1) across altitude (meters). Default is flat 50%.")]
+        [SerializeField] private AnimationCurve horizontalMoveShareCurve = new AnimationCurve(
+            new Keyframe(0f, 0.5f),
+            new Keyframe(300f, 0.5f)
+        );
+
         [Tooltip("Per-slot wall spike activation probability across altitude (meters).")]
         [SerializeField] private AnimationCurve spikeActivationChanceCurve = new AnimationCurve(
             new Keyframe(0f, 0.32f),
             new Keyframe(50f, 0.52f),
             new Keyframe(150f, 0.68f),
             new Keyframe(300f, 0.80f)
+        );
+
+        [Tooltip("Maximum vertical distance (meters) a single wall can go without any spike or wall-flush platform.")]
+        [SerializeField] private AnimationCurve maxEmptyWallSpanCurve = new AnimationCurve(
+            new Keyframe(0f, 8.0f),
+            new Keyframe(50f, 7.2f),
+            new Keyframe(150f, 6.5f),
+            new Keyframe(300f, 6.0f)
         );
 
         private float initialPlayerY = -4.55f;
@@ -83,6 +97,21 @@ namespace MyProject
             {
                 Destroy(gameObject);
                 return;
+            }
+
+            EnsureDefaultCurves();
+        }
+
+        private void EnsureDefaultCurves()
+        {
+            if (maxEmptyWallSpanCurve == null || maxEmptyWallSpanCurve.length == 0)
+            {
+                maxEmptyWallSpanCurve = new AnimationCurve(
+                    new Keyframe(0f, 8.0f),
+                    new Keyframe(50f, 7.2f),
+                    new Keyframe(150f, 6.5f),
+                    new Keyframe(300f, 6.0f)
+                );
             }
         }
 
@@ -141,6 +170,12 @@ namespace MyProject
             return Mathf.Clamp(movingSpeedMultiplierCurve.Evaluate(meters), 0.5f, 2.2f);
         }
 
+        public float GetHorizontalMoveShare(float worldY)
+        {
+            float meters = WorldYToMeters(worldY);
+            return Mathf.Clamp01(horizontalMoveShareCurve.Evaluate(meters));
+        }
+
         /// <summary>
         /// Returns how many spike slots (1..4) on a 10m wall segment can be active at the given world Y.
         /// 0-35m: 1 spike, 35-120m: 2 spikes, 120-240m: 3 spikes, 240m+: 4 spikes.
@@ -158,6 +193,17 @@ namespace MyProject
         {
             float meters = WorldYToMeters(segmentWorldY);
             return Mathf.Clamp01(spikeActivationChanceCurve.Evaluate(meters));
+        }
+
+        /// <summary>
+        /// Returns the maximum vertical distance (in world units/meters) that a single wall (Left or Right)
+        /// is allowed to remain completely empty (neither an active spike nor a wall-flush platform).
+        /// </summary>
+        public float GetMaxEmptyWallSpan(float worldY)
+        {
+            EnsureDefaultCurves();
+            float meters = WorldYToMeters(worldY);
+            return Mathf.Clamp(maxEmptyWallSpanCurve.Evaluate(meters), 4.5f, 10.0f);
         }
     }
 }

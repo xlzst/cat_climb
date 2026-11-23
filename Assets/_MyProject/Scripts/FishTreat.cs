@@ -11,6 +11,12 @@ namespace MyProject
         [Tooltip("The amount of fish coins awarded when collected.")]
         [SerializeField] private int coinValue = 1;
 
+        [Tooltip("Whether this fish treat is a high-value golden fish (5x coins).")]
+        [SerializeField] private bool isGolden = false;
+
+        public bool IsGolden => isGolden;
+        public int CoinValue => coinValue;
+
         [Tooltip("Floating amplitude for gentle hover animation.")]
         [SerializeField] private float bobAmplitude = 0.08f;
 
@@ -21,9 +27,12 @@ namespace MyProject
         [SerializeField] private float magnetPullSpeed = 18f;
 
         private Vector3 initialLocalPos;
+        private Vector3 baseLocalScale = Vector3.one;
+        private bool hasBaseScale = false;
         private CircleCollider2D circleCollider;
         private SpriteRenderer spriteRenderer;
         private bool isAttracted = false;
+        private static Sprite cachedGoldFishSprite;
         public bool IsAttracted => isAttracted;
 
         private void Awake()
@@ -31,6 +40,11 @@ namespace MyProject
             circleCollider = GetComponent<CircleCollider2D>();
             circleCollider.isTrigger = true;
             spriteRenderer = GetComponent<SpriteRenderer>();
+            if (!hasBaseScale)
+            {
+                baseLocalScale = transform.localScale;
+                hasBaseScale = true;
+            }
         }
 
         private void OnEnable()
@@ -42,6 +56,12 @@ namespace MyProject
 
             isAttracted = false;
             initialLocalPos = transform.localPosition;
+            if (!hasBaseScale)
+            {
+                baseLocalScale = transform.localScale;
+                hasBaseScale = true;
+            }
+            transform.localScale = baseLocalScale;
             if (spriteRenderer != null)
             {
                 spriteRenderer.color = Color.white;
@@ -52,6 +72,10 @@ namespace MyProject
         {
             ActiveFishTreats.Remove(this);
             isAttracted = false;
+            if (hasBaseScale)
+            {
+                transform.localScale = baseLocalScale;
+            }
         }
 
         private void OnDestroy()
@@ -64,9 +88,54 @@ namespace MyProject
             isAttracted = false;
             initialLocalPos = pos;
             transform.localPosition = pos;
+            baseLocalScale = transform.localScale;
+            hasBaseScale = true;
             if (spriteRenderer != null)
             {
                 spriteRenderer.color = Color.white;
+            }
+        }
+
+        public void SetGolden(bool golden, Sprite normalSp = null, Sprite goldSp = null)
+        {
+            isGolden = golden;
+            coinValue = isGolden ? 5 : 1;
+
+            if (spriteRenderer != null)
+            {
+                if (isGolden)
+                {
+                    if (goldSp != null)
+                    {
+                        spriteRenderer.sprite = goldSp;
+                    }
+                    else
+                    {
+                        if (cachedGoldFishSprite == null)
+                        {
+                            cachedGoldFishSprite = Resources.Load<Sprite>("FishTreat_Gold");
+#if UNITY_EDITOR
+                            if (cachedGoldFishSprite == null)
+                            {
+                                cachedGoldFishSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/FishTreat_Gold.png");
+                            }
+#endif
+                        }
+                        if (cachedGoldFishSprite != null)
+                        {
+                            spriteRenderer.sprite = cachedGoldFishSprite;
+                        }
+                    }
+                    spriteRenderer.color = Color.white;
+                }
+                else
+                {
+                    if (normalSp != null)
+                    {
+                        spriteRenderer.sprite = normalSp;
+                    }
+                    spriteRenderer.color = Color.white;
+                }
             }
         }
 
@@ -105,6 +174,12 @@ namespace MyProject
             // 3. Normal gentle idle hovering bobbing animation when not magnetized
             float newY = initialLocalPos.y + Mathf.Sin(Time.time * bobSpeed) * bobAmplitude;
             transform.localPosition = new Vector3(initialLocalPos.x, newY, initialLocalPos.z);
+
+            if (isGolden && hasBaseScale)
+            {
+                float pulse = 1f + Mathf.Sin(Time.time * 5.2f) * 0.09f;
+                transform.localScale = new Vector3(baseLocalScale.x * pulse, baseLocalScale.y * pulse, baseLocalScale.z);
+            }
         }
 
         private void FlyTowardsPlayer(PlayerController player)
@@ -151,9 +226,20 @@ namespace MyProject
                 GameManager.Instance.AddCoins(coinValue);
             }
 
-            FXManager.Instance?.EmitCoinSparkle(transform.position);
-            AudioManager.Instance?.PlayCoin();
-            Haptics.Light();
+            if (isGolden)
+            {
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.35f, "+5 GOLD!", new Color(1f, 0.88f, 0.2f), 1.35f);
+                FXManager.Instance?.EmitCoinSparkle(transform.position);
+                AudioManager.Instance?.PlayGoldenFish();
+                Haptics.Medium();
+            }
+            else
+            {
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.35f, "+1", new Color(0.45f, 0.95f, 1f), 1.0f);
+                FXManager.Instance?.EmitCoinSparkle(transform.position);
+                AudioManager.Instance?.PlayCoin();
+                Haptics.Light();
+            }
 
             // Deactivate and return to pool without allocations
             gameObject.SetActive(false);

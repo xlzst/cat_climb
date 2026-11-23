@@ -17,6 +17,24 @@ namespace MyProject
         public AudioClip hitClip;
         public AudioClip streakClip;
         public AudioClip clickClip;
+        public AudioClip springClip;
+        public AudioClip catDeathClip;
+        public AudioClip fallDeathClip;
+        public AudioClip gameOverClip;
+        public AudioClip clawSwipeClip;
+        public AudioClip enemyDefeatClip;
+        public AudioClip landClip;
+        public AudioClip crackClip;
+        public AudioClip shieldUpClip;
+        public AudioClip shieldBreakClip;
+        public AudioClip powerupEndClip;
+        public AudioClip goldenFishClip;
+        public AudioClip reviveClip;
+        public AudioClip tickClip;
+        public AudioClip purchaseClip;
+        public AudioClip equipClip;
+        public AudioClip errorClip;
+        public AudioClip newRecordClip;
 
         [Header("BGM Clips (Per Biome)")]
         public AudioClip bgmAlley;
@@ -46,6 +64,8 @@ namespace MyProject
         private float duckMultiplier = 1f;
         private float targetDuckMultiplier = 1f;
         private float targetMusicPitch = 1f;
+        private float lastCoinPickupTime = -10f;
+        private int coinStreakCount = 0;
 
         public bool IsAudioEnabled => isAudioEnabled;
         public bool IsMusicEnabled => isMusicEnabled;
@@ -82,6 +102,24 @@ namespace MyProject
             if (hitClip == null) hitClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_hit.wav");
             if (streakClip == null) streakClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_streak.wav");
             if (clickClip == null) clickClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_click.wav");
+            if (springClip == null) springClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_spring.wav");
+            if (catDeathClip == null) catDeathClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_cat_death.wav");
+            if (fallDeathClip == null) fallDeathClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_fall_death.wav");
+            if (gameOverClip == null) gameOverClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_gameover.wav");
+            if (clawSwipeClip == null) clawSwipeClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_claw_swipe.wav");
+            if (enemyDefeatClip == null) enemyDefeatClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_enemy_defeat.wav");
+            if (landClip == null) landClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_land.wav");
+            if (crackClip == null) crackClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_crack.wav");
+            if (shieldUpClip == null) shieldUpClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_shield_up.wav");
+            if (shieldBreakClip == null) shieldBreakClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_shield_break.wav");
+            if (powerupEndClip == null) powerupEndClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_powerup_end.wav");
+            if (goldenFishClip == null) goldenFishClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_golden_fish.wav");
+            if (reviveClip == null) reviveClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_revive.wav");
+            if (tickClip == null) tickClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_tick.wav");
+            if (purchaseClip == null) purchaseClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_purchase.wav");
+            if (equipClip == null) equipClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_equip.wav");
+            if (errorClip == null) errorClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_error.wav");
+            if (newRecordClip == null) newRecordClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_new_record.wav");
 
             if (bgmAlley == null) bgmAlley = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_alley.wav");
             if (bgmRooftops == null) bgmRooftops = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_rooftops.wav");
@@ -275,6 +313,55 @@ namespace MyProject
             {
                 bgmSpace = SynthesizeRuntimeLoop("bgm_space_runtime", 156f, new float[] { 783.99f, 1046.50f, 987.77f, 783.99f, 659.25f, 783.99f, 1046.50f, 783.99f });
             }
+
+            if (jumpClip == null) jumpClip = SynthesizeRuntimeSFX("sfx_jump_rt", 380f, 720f, 0.11f);
+            if (wallKickClip == null) wallKickClip = SynthesizeRuntimeSFX("sfx_wallkick_rt", 320f, 880f, 0.13f);
+            if (coinClip == null) coinClip = SynthesizeRuntimeSFX("sfx_coin_rt", 880f, 1320f, 0.12f);
+            if (magnetClip == null) magnetClip = SynthesizeRuntimeSFX("sfx_magnet_rt", 520f, 1040f, 0.18f);
+            if (crumbleClip == null) crumbleClip = SynthesizeRuntimeSFX("sfx_crumble_rt", 260f, 110f, 0.16f);
+            if (hitClip == null) hitClip = SynthesizeRuntimeSFX("sfx_hit_rt", 300f, 95f, 0.20f);
+            if (streakClip == null) streakClip = SynthesizeRuntimeSFX("sfx_streak_rt", 660f, 1320f, 0.22f);
+            if (clickClip == null) clickClip = SynthesizeRuntimeSFX("sfx_click_rt", 700f, 980f, 0.05f);
+            if (springClip == null) springClip = SynthesizeRuntimeSFX("sfx_spring_rt", 340f, 980f, 0.22f);
+            if (catDeathClip == null) catDeathClip = SynthesizeRuntimeSFX("sfx_cat_death_rt", 820f, 290f, 0.36f);
+            if (fallDeathClip == null) fallDeathClip = SynthesizeRuntimeSFX("sfx_fall_death_rt", 1050f, 240f, 0.42f);
+            if (gameOverClip == null) gameOverClip = SynthesizeRuntimeSFX("sfx_gameover_rt", 440f, 220f, 0.48f);
+            if (clawSwipeClip == null) clawSwipeClip = SynthesizeRuntimeSFX("sfx_claw_swipe_rt", 1200f, 420f, 0.10f);
+            if (enemyDefeatClip == null) enemyDefeatClip = SynthesizeRuntimeSFX("sfx_enemy_defeat_rt", 980f, 380f, 0.18f);
+            if (landClip == null) landClip = SynthesizeRuntimeSFX("sfx_land_rt", 180f, 70f, 0.07f);
+            if (crackClip == null) crackClip = SynthesizeRuntimeSFX("sfx_crack_rt", 860f, 440f, 0.11f);
+            if (shieldUpClip == null) shieldUpClip = SynthesizeRuntimeSFX("sfx_shield_up_rt", 520f, 1040f, 0.25f);
+            if (shieldBreakClip == null) shieldBreakClip = SynthesizeRuntimeSFX("sfx_shield_break_rt", 1400f, 620f, 0.24f);
+            if (powerupEndClip == null) powerupEndClip = SynthesizeRuntimeSFX("sfx_powerup_end_rt", 780f, 520f, 0.20f);
+            if (goldenFishClip == null) goldenFishClip = SynthesizeRuntimeSFX("sfx_golden_fish_rt", 980f, 1660f, 0.26f);
+            if (reviveClip == null) reviveClip = SynthesizeRuntimeSFX("sfx_revive_rt", 520f, 1180f, 0.34f);
+            if (tickClip == null) tickClip = SynthesizeRuntimeSFX("sfx_tick_rt", 980f, 840f, 0.05f);
+            if (purchaseClip == null) purchaseClip = SynthesizeRuntimeSFX("sfx_purchase_rt", 660f, 1320f, 0.24f);
+            if (equipClip == null) equipClip = SynthesizeRuntimeSFX("sfx_equip_rt", 440f, 880f, 0.12f);
+            if (errorClip == null) errorClip = SynthesizeRuntimeSFX("sfx_error_rt", 220f, 150f, 0.16f);
+            if (newRecordClip == null) newRecordClip = SynthesizeRuntimeSFX("sfx_new_record_rt", 523f, 1318f, 0.42f);
+        }
+
+        private AudioClip SynthesizeRuntimeSFX(string clipName, float startFreq, float endFreq, float durationSec)
+        {
+            int sampleRate = 22050;
+            int totalSamples = Mathf.Max(1, Mathf.RoundToInt(durationSec * sampleRate));
+            float[] data = new float[totalSamples];
+            float phase = 0f;
+
+            for (int i = 0; i < totalSamples; i++)
+            {
+                float t = (float)i / totalSamples;
+                float freq = Mathf.Lerp(startFreq, endFreq, t);
+                float env = 1f - t;
+                phase += freq / sampleRate;
+                float sq = (phase % 1f) < 0.5f ? 1f : -1f;
+                data[i] = sq * 0.24f * env;
+            }
+
+            AudioClip clip = AudioClip.Create(clipName, totalSamples, 1, sampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         private AudioClip SynthesizeRuntimeLoop(string clipName, float bpm, float[] notes)
@@ -376,6 +463,18 @@ namespace MyProject
             channel.PlayOneShot(clip);
         }
 
+        private void PlayClipExplicitPitch(AudioClip clip, float volumeScale, float explicitPitch)
+        {
+            if (!isAudioEnabled || clip == null || audioSourcePool.Count == 0) return;
+
+            AudioSource channel = audioSourcePool[currentChannelIndex];
+            currentChannelIndex = (currentChannelIndex + 1) % audioSourcePool.Count;
+
+            channel.pitch = Mathf.Clamp(explicitPitch, 0.5f, 2.0f);
+            channel.volume = sfxVolume * volumeScale;
+            channel.PlayOneShot(clip);
+        }
+
         // Gameplay Audio Triggers
         public void PlayJump()
         {
@@ -389,7 +488,19 @@ namespace MyProject
 
         public void PlayCoin()
         {
-            PlayClip(coinClip, 0.85f, 0.04f);
+            float now = Time.unscaledTime;
+            if (now - lastCoinPickupTime <= 0.85f)
+            {
+                coinStreakCount = Mathf.Min(coinStreakCount + 1, 8);
+            }
+            else
+            {
+                coinStreakCount = 0;
+            }
+            lastCoinPickupTime = now;
+
+            float pitch = 1.0f + coinStreakCount * 0.05f + UnityEngine.Random.Range(-0.015f, 0.015f);
+            PlayClipExplicitPitch(coinClip, 0.85f, pitch);
         }
 
         public void PlayMagnet()
@@ -415,6 +526,106 @@ namespace MyProject
         public void PlayClick()
         {
             PlayClip(clickClip, 0.7f, 0.05f);
+        }
+
+        public void PlaySpring()
+        {
+            PlayClip(springClip, 1.0f, 0.06f);
+        }
+
+        public void PlayCatDeath()
+        {
+            PlayClip(catDeathClip != null ? catDeathClip : hitClip, 1.0f, 0.03f);
+        }
+
+        public void PlayFallDeath()
+        {
+            PlayClip(fallDeathClip != null ? fallDeathClip : hitClip, 0.95f, 0.03f);
+        }
+
+        public void PlayGameOver()
+        {
+            PlayClip(gameOverClip != null ? gameOverClip : hitClip, 0.90f, 0f);
+        }
+
+        public void PlayClawSwipe()
+        {
+            PlayClip(clawSwipeClip, 0.78f, 0.08f);
+        }
+
+        public void PlayEnemyDefeat()
+        {
+            PlayClip(enemyDefeatClip != null ? enemyDefeatClip : hitClip, 0.95f, 0.06f);
+        }
+
+        public void PlayLand(float impactSpeed = 4f)
+        {
+            float t = Mathf.Clamp01(impactSpeed / 12f);
+            float vol = Mathf.Lerp(0.25f, 0.72f, t);
+            float pitch = Mathf.Lerp(1.08f, 0.90f, t);
+            PlayClipExplicitPitch(landClip, vol, pitch);
+        }
+
+        public void PlayCrack()
+        {
+            PlayClip(crackClip, 0.85f, 0.08f);
+        }
+
+        public void PlayShieldUp()
+        {
+            PlayClip(shieldUpClip != null ? shieldUpClip : magnetClip, 0.95f, 0.02f);
+        }
+
+        public void PlayShieldBreak()
+        {
+            PlayClip(shieldBreakClip != null ? shieldBreakClip : streakClip, 1.0f, 0.03f);
+        }
+
+        public void PlayPowerupEnd()
+        {
+            PlayClip(powerupEndClip, 0.72f, 0.02f);
+        }
+
+        public void PlayGoldenFish()
+        {
+            PlayClip(goldenFishClip != null ? goldenFishClip : coinClip, 1.0f, 0.02f);
+        }
+
+        public void PlayRevive()
+        {
+            PlayClip(reviveClip != null ? reviveClip : streakClip, 0.95f, 0f);
+        }
+
+        public void PlayTick(float pitch = 1.0f, float volumeScale = 0.65f)
+        {
+            PlayClipExplicitPitch(tickClip != null ? tickClip : clickClip, volumeScale, pitch);
+        }
+
+        public void PlayPurchase()
+        {
+            PlayClip(purchaseClip != null ? purchaseClip : streakClip, 0.92f, 0.02f);
+        }
+
+        public void PlayEquip()
+        {
+            PlayClip(equipClip != null ? equipClip : clickClip, 0.78f, 0.05f);
+        }
+
+        public void PlayError()
+        {
+            PlayClip(errorClip != null ? errorClip : hitClip, 0.75f, 0.02f);
+        }
+
+        public void PlayNewRecord()
+        {
+            PlayClip(newRecordClip != null ? newRecordClip : streakClip, 1.0f, 0f);
+        }
+
+        public void PlayComboStep(int combo)
+        {
+            AudioClip clip = equipClip != null ? equipClip : coinClip;
+            float pitch = Mathf.Clamp(1.0f + (combo - 2) * 0.06f, 1.0f, 1.55f);
+            PlayClipExplicitPitch(clip, 0.48f, pitch);
         }
     }
 }

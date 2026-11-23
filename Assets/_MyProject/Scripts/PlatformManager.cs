@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 namespace MyProject
@@ -19,17 +20,41 @@ namespace MyProject
         [Header("Collectible Settings")]
         [Tooltip("The fish treat sprite. Assigned programmatically by the scene builder.")]
         public Sprite fishTreatSprite;
+        [Tooltip("The golden fish treat sprite (5x value on risky platforms).")]
+        public Sprite fishTreatGoldSprite;
         [Tooltip("Spawn chance for fish treat on empty platforms.")]
         [SerializeField] private float fishTreatSpawnChance = 0.35f;
+        [Tooltip("Probability for fish treat to become golden when placed on risky platforms.")]
+        [SerializeField] private float goldenFishSpawnChance = 0.35f;
         [Tooltip("The target world scale for the fish treat sprite.")]
         [SerializeField] private float fishTreatScale = 0.45f;
+
+        [Header("Spring Pad Settings")]
+        [Tooltip("The cushion bounce spring pad sprite.")]
+        public Sprite springPadSprite;
+        [Tooltip("Spawn chance for Spring Pad on eligible safe platforms.")]
+        [SerializeField] private float springPadSpawnChance = 0.035f;
+        [SerializeField] private float springPadScale = 0.55f;
+        [Tooltip("Minimum altitude in meters before Spring Pads can begin spawning.")]
+        [SerializeField] private float minSpringPadAltitude = 16.0f;
+        [Tooltip("Minimum vertical gap between consecutive Spring Pads.")]
+        [SerializeField] private float minSpringPadVerticalGap = 18.0f;
+        private float lastSpringPadSpawnY = -999f;
 
         [Header("Power-up Settings")]
         [Tooltip("The magnet item sprite.")]
         public Sprite magnetItemSprite;
         [Tooltip("Spawn chance for magnet power-up.")]
-        [SerializeField] private float magnetSpawnChance = 0.08f;
+        [SerializeField] private float magnetSpawnChance = 0.025f;
         [SerializeField] private float magnetItemScale = 0.5f;
+        [Tooltip("The shield item sprite.")]
+        public Sprite shieldItemSprite;
+        [Tooltip("Spawn chance for Catnip Shield power-up.")]
+        [SerializeField] private float shieldSpawnChance = 0.020f;
+        [SerializeField] private float shieldItemScale = 0.5f;
+        [Tooltip("Minimum vertical distance (in world units) required between any two power-up spawns.")]
+        [SerializeField] private float minPowerupVerticalGap = 28f;
+        private float lastPowerupSpawnY = -999f;
 
         [Tooltip("Spawn chance for fragile crumbling platforms.")]
         [SerializeField] private float fragilePlatformChance = 0.20f;
@@ -46,13 +71,18 @@ namespace MyProject
         [Header("Moving Platform Settings")]
         [Tooltip("Altitude in meters required to unlock moving platforms.")]
         public int movingPlatformScoreThreshold = 20;
-        [Tooltip("Chance for an eligible platform above the threshold to move vertically.")]
+        [Tooltip("Chance for an eligible platform above the threshold to move vertically or horizontally.")]
         [SerializeField] private float movingPlatformChance = 0.35f;
+        [Tooltip("Target horizontal move range (sweep half-distance) from center.")]
+        [SerializeField] private float horizontalMoveRange = 0.9f;
+        [Tooltip("Minimum allowable horizontal sweep (maxX - minX) for a horizontal mover.")]
+        [SerializeField] private float minHorizontalSweep = 0.6f;
 
         private List<GameObject> platformPool = new List<GameObject>();
         public IReadOnlyList<GameObject> PlatformPool => platformPool;
         private float highestPlatformY;
         private Transform cameraTransform;
+        private SpriteRenderer floorRenderer;
 
         [Header("Platform Sprites")]
         public Sprite groundSprite;
@@ -62,6 +92,19 @@ namespace MyProject
         public Sprite groundDirtOnlySprite;
         public Sprite wallSquareSprite;
 
+        private const int VARIANT_COUNT = 4;
+        private readonly Sprite[] squareVariants = new Sprite[VARIANT_COUNT];
+        private readonly Sprite[] verticalVariants = new Sprite[VARIANT_COUNT];
+        private readonly Sprite[] horizontalVariants = new Sprite[VARIANT_COUNT];
+        private Sprite fragileSquareSprite;
+        private Sprite fragileSquareBreakSprite;
+        private Sprite fragileVerticalSprite;
+        private Sprite fragileVerticalBreakSprite;
+        private Sprite fragileHorizontalSprite;
+        private Sprite fragileHorizontalBreakSprite;
+        private bool variantSpritesLoaded = false;
+        private readonly Dictionary<GameObject, Vector2Int> platformVisualAssignments = new Dictionary<GameObject, Vector2Int>();
+
         public static PlatformManager Instance { get; private set; }
 
         private void Awake()
@@ -70,6 +113,83 @@ namespace MyProject
             {
                 Instance = this;
             }
+
+            // Clamp serialized scene values so legacy scene overrides cannot force excessive power-up rates
+            magnetSpawnChance = Mathf.Clamp(magnetSpawnChance, 0f, 0.025f);
+            shieldSpawnChance = Mathf.Clamp(shieldSpawnChance, 0f, 0.020f);
+            minPowerupVerticalGap = Mathf.Max(28f, minPowerupVerticalGap);
+            lastPowerupSpawnY = -999f;
+
+            springPadSpawnChance = Mathf.Clamp(springPadSpawnChance, 0f, 0.045f);
+            minSpringPadVerticalGap = Mathf.Max(16f, minSpringPadVerticalGap);
+            lastSpringPadSpawnY = -999f;
+        }
+
+        private bool CanSpawnSpringPadAt(float platformY, GameObject excludePlatform)
+        {
+            if (platformY < minSpringPadAltitude)
+            {
+                return false;
+            }
+
+            if (platformY - lastSpringPadSpawnY < minSpringPadVerticalGap)
+            {
+                return false;
+            }
+
+            // Verify no active platform in the pool within minSpringPadVerticalGap already has an active SpringPad
+            for (int i = 0; i < platformPool.Count; i++)
+            {
+                GameObject p = platformPool[i];
+                if (p == null || p == excludePlatform || !p.activeInHierarchy) continue;
+
+                if (Mathf.Abs(p.transform.position.y - platformY) < minSpringPadVerticalGap)
+                {
+                    Transform sp = p.transform.Find("SpringPad");
+                    if (sp != null && sp.gameObject.activeSelf) return false;
+                }
+            }
+
+            return true;
+        }
+
+        private bool CanSpawnPowerupAt(float platformY, GameObject excludePlatform, out bool canSpawnMagnet, out bool canSpawnShield)
+        {
+            canSpawnMagnet = false;
+            canSpawnShield = false;
+
+            if (platformY < 15f)
+            {
+                return false;
+            }
+
+            if (platformY - lastPowerupSpawnY < minPowerupVerticalGap)
+            {
+                return false;
+            }
+
+            // Also verify no active platform in the pool within minPowerupVerticalGap already carries a power-up
+            for (int i = 0; i < platformPool.Count; i++)
+            {
+                GameObject p = platformPool[i];
+                if (p == null || p == excludePlatform || !p.activeInHierarchy) continue;
+
+                if (Mathf.Abs(p.transform.position.y - platformY) < minPowerupVerticalGap)
+                {
+                    Transform mag = p.transform.Find("MagnetItem");
+                    if (mag != null && mag.gameObject.activeSelf) return false;
+
+                    Transform shd = p.transform.Find("ShieldItem");
+                    if (shd != null && shd.gameObject.activeSelf) return false;
+                }
+            }
+
+            bool playerHasMagnet = PlayerController.Instance != null && PlayerController.Instance.IsMagnetActive;
+            bool playerHasShield = PlayerController.Instance != null && PlayerController.Instance.IsShieldActive;
+
+            canSpawnMagnet = !playerHasMagnet && (platformY >= 15f);
+            canSpawnShield = !playerHasShield && (platformY >= 30f);
+            return canSpawnMagnet || canSpawnShield;
         }
 
         private void OnDestroy()
@@ -169,6 +289,28 @@ namespace MyProject
 #endif
             }
 
+            if (fishTreatGoldSprite == null)
+            {
+                fishTreatGoldSprite = Resources.Load<Sprite>("FishTreat_Gold");
+#if UNITY_EDITOR
+                if (fishTreatGoldSprite == null)
+                {
+                    fishTreatGoldSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/FishTreat_Gold.png");
+                }
+#endif
+            }
+
+            if (springPadSprite == null)
+            {
+                springPadSprite = Resources.Load<Sprite>("BouncePad");
+#if UNITY_EDITOR
+                if (springPadSprite == null)
+                {
+                    springPadSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/BouncePad.png");
+                }
+#endif
+            }
+
             if (magnetItemSprite == null)
             {
                 magnetItemSprite = Resources.Load<Sprite>("MagnetItem");
@@ -180,12 +322,221 @@ namespace MyProject
 #endif
             }
 
+            if (shieldItemSprite == null)
+            {
+                shieldItemSprite = Resources.Load<Sprite>("ShieldItem");
+#if UNITY_EDITOR
+                if (shieldItemSprite == null)
+                {
+                    shieldItemSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/ShieldItem.png");
+                }
+#endif
+                if (shieldItemSprite == null)
+                {
+                    shieldItemSprite = ShieldItem.GetOrCreateFallbackSprite();
+                }
+            }
+
+            EnsurePlatformVariantSpritesLoaded();
+            RefreshStartingFloorVisual();
+
             if (WallManager.Instance != null)
             {
                 WallManager.Instance.EnsureInitialized();
             }
 
             InitializePool();
+        }
+
+        public void EnsurePlatformVariantSpritesLoaded()
+        {
+            if (variantSpritesLoaded && squareVariants[0] != null)
+            {
+                return;
+            }
+
+            if (groundSquareSprite == null) groundSquareSprite = LoadPlatformSpriteByName("GroundSquare");
+            if (groundVerticalSprite == null) groundVerticalSprite = LoadPlatformSpriteByName("GroundVertical");
+            if (groundHorizontalSprite == null) groundHorizontalSprite = LoadPlatformSpriteByName("GroundHorizontal");
+
+            squareVariants[0] = groundSquareSprite;
+            verticalVariants[0] = groundVerticalSprite;
+            horizontalVariants[0] = groundHorizontalSprite;
+
+            for (int v = 1; v < VARIANT_COUNT; v++)
+            {
+                squareVariants[v] = LoadPlatformSpriteByName($"GroundSquare_V{v}") ?? groundSquareSprite;
+                verticalVariants[v] = LoadPlatformSpriteByName($"GroundVertical_V{v}") ?? groundVerticalSprite;
+                horizontalVariants[v] = LoadPlatformSpriteByName($"GroundHorizontal_V{v}") ?? groundHorizontalSprite;
+            }
+
+            fragileSquareSprite = LoadPlatformSpriteByName("GroundSquare_Fragile") ?? groundSquareSprite;
+            fragileSquareBreakSprite = LoadPlatformSpriteByName("GroundSquare_Fragile_Break") ?? fragileSquareSprite;
+            fragileVerticalSprite = LoadPlatformSpriteByName("GroundVertical_Fragile") ?? groundVerticalSprite;
+            fragileVerticalBreakSprite = LoadPlatformSpriteByName("GroundVertical_Fragile_Break") ?? fragileVerticalSprite;
+            fragileHorizontalSprite = LoadPlatformSpriteByName("GroundHorizontal_Fragile") ?? groundHorizontalSprite;
+            fragileHorizontalBreakSprite = LoadPlatformSpriteByName("GroundHorizontal_Fragile_Break") ?? fragileHorizontalSprite;
+
+            variantSpritesLoaded = true;
+        }
+
+        private static Sprite LoadPlatformSpriteByName(string baseName)
+        {
+#if UNITY_EDITOR
+            // Prefer reading the latest PNG directly from disk in Editor so updated sprites appear immediately without stale AssetDatabase caching
+            string diskPath = Path.Combine(Application.dataPath, "_MyProject", "Sprites", $"{baseName}.png");
+            if (File.Exists(diskPath))
+            {
+                byte[] bytes = File.ReadAllBytes(diskPath);
+                Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (ImageConversion.LoadImage(tex, bytes))
+                {
+                    tex.filterMode = FilterMode.Point;
+                    tex.wrapMode = TextureWrapMode.Clamp;
+                    tex.name = baseName;
+                    Sprite runtimeSp = Sprite.Create(
+                        tex,
+                        new Rect(0f, 0f, tex.width, tex.height),
+                        new Vector2(0.5f, 0.5f),
+                        100f,
+                        0,
+                        SpriteMeshType.FullRect);
+                    runtimeSp.name = baseName;
+                    return runtimeSp;
+                }
+            }
+#endif
+
+            Sprite sp = Resources.Load<Sprite>(baseName);
+            if (sp != null) return sp;
+
+#if UNITY_EDITOR
+            sp = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/_MyProject/Sprites/{baseName}.png");
+            if (sp != null) return sp;
+            sp = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/_MyProject/Resources/{baseName}.png");
+            if (sp != null) return sp;
+#endif
+
+            return null;
+        }
+
+        public Sprite GetPlatformVariantSprite(int shapeChoice, int variantIndex)
+        {
+            EnsurePlatformVariantSpritesLoaded();
+            int v = Mathf.Clamp(variantIndex, 0, VARIANT_COUNT - 1);
+
+            if (shapeChoice == 0)
+            {
+                return squareVariants[v];
+            }
+            if (shapeChoice == 1)
+            {
+                return verticalVariants[v];
+            }
+            return horizontalVariants[v];
+        }
+
+        public void GetFragilePlatformSprites(int shapeChoice, out Sprite idleSprite, out Sprite breakSprite)
+        {
+            EnsurePlatformVariantSpritesLoaded();
+            if (shapeChoice == 1)
+            {
+                idleSprite = fragileVerticalSprite;
+                breakSprite = fragileVerticalBreakSprite;
+            }
+            else if (shapeChoice == 2)
+            {
+                idleSprite = fragileHorizontalSprite;
+                breakSprite = fragileHorizontalBreakSprite;
+            }
+            else
+            {
+                idleSprite = fragileSquareSprite;
+                breakSprite = fragileSquareBreakSprite;
+            }
+        }
+
+        /// <summary>
+        /// Refreshes the starting Floor visual sprite and biome tint.
+        /// </summary>
+        public void RefreshStartingFloorVisual()
+        {
+            Sprite latestGround = LoadPlatformSpriteByName("GroundSprite");
+            if (latestGround != null)
+            {
+                groundSprite = latestGround;
+            }
+
+            if (floorRenderer == null)
+            {
+                GameObject floorGo = GameObject.Find("Floor");
+                if (floorGo != null)
+                {
+                    floorRenderer = floorGo.GetComponent<SpriteRenderer>();
+                }
+            }
+
+            if (floorRenderer != null)
+            {
+                if (groundSprite != null)
+                {
+                    floorRenderer.sprite = groundSprite;
+                }
+                floorRenderer.color = BiomeManager.Instance != null ? BiomeManager.Instance.CurrentPlatformTint : Color.white;
+            }
+        }
+
+        /// <summary>
+        /// Refreshes all active pooled platforms with their assigned block variant sprite and current altitude tint.
+        /// </summary>
+        public void RefreshAllPlatformsForSkyTheme()
+        {
+            EnsurePlatformVariantSpritesLoaded();
+            RefreshStartingFloorVisual();
+            Color biomePlatTint = BiomeManager.Instance != null ? BiomeManager.Instance.CurrentPlatformTint : Color.white;
+
+            for (int i = 0; i < platformPool.Count; i++)
+            {
+                GameObject p = platformPool[i];
+                if (p == null) continue;
+
+                SpriteRenderer sr = p.GetComponent<SpriteRenderer>();
+                if (sr == null) continue;
+
+                if (!platformVisualAssignments.TryGetValue(p, out Vector2Int assign))
+                {
+                    // Infer shape from localScale if not yet recorded
+                    float sx = p.transform.localScale.x;
+                    int inferredShape = (sx < 0.65f) ? 1 : ((sx > 1.1f) ? 2 : 0);
+                    assign = new Vector2Int(inferredShape, i % VARIANT_COUNT);
+                    platformVisualAssignments[p] = assign;
+                }
+
+                Sprite nextSprite = GetPlatformVariantSprite(assign.x, assign.y);
+                FragilePlatform fragile = p.GetComponent<FragilePlatform>();
+
+                if (fragile != null && fragile.enabled)
+                {
+                    if (!fragile.IsTriggered)
+                    {
+                        GetFragilePlatformSprites(assign.x, out Sprite fIdle, out Sprite fBreak);
+                        fragile.ConfigureFragile(true, biomePlatTint, nextSprite, fIdle, fBreak);
+                    }
+                }
+                else
+                {
+                    if (nextSprite != null)
+                    {
+                        sr.sprite = nextSprite;
+                    }
+                    sr.color = biomePlatTint;
+                    if (fragile != null)
+                    {
+                        GetFragilePlatformSprites(assign.x, out Sprite fIdle, out Sprite fBreak);
+                        fragile.ConfigureFragile(false, biomePlatTint, nextSprite, fIdle, fBreak);
+                    }
+                }
+            }
         }
 
         private Vector3 GetPlatformScale(int shapeChoice)
@@ -214,17 +565,29 @@ namespace MyProject
             float worldWidth = scale.x * 1.28f;
             float worldHeight = scale.y * 1.28f;
 
-            float centerY = pos.y;
-            float expandY = 0f;
+            float minX = pos.x - worldWidth / 2f;
+            float maxX = pos.x + worldWidth / 2f;
+            float minY = pos.y - worldHeight / 2f;
+            float maxY = pos.y + worldHeight / 2f;
+
             MovingPlatform mp = platform.GetComponent<MovingPlatform>();
             if (mp != null && mp.IsMoving)
             {
-                centerY = mp.InitialY;
-                expandY = mp.MoveRange;
+                if (mp.Axis == MoveAxis.Vertical)
+                {
+                    float centerY = mp.InitialY;
+                    float totalHeight = worldHeight + mp.MoveRange * 2f;
+                    minY = centerY - totalHeight / 2f;
+                    maxY = centerY + totalHeight / 2f;
+                }
+                else if (mp.Axis == MoveAxis.Horizontal)
+                {
+                    minX = mp.HorizontalMinX - worldWidth / 2f;
+                    maxX = mp.HorizontalMaxX + worldWidth / 2f;
+                }
             }
 
-            float totalHeight = worldHeight + expandY * 2f;
-            return new Rect(pos.x - worldWidth / 2f, centerY - totalHeight / 2f, worldWidth, totalHeight);
+            return new Rect(minX, minY, maxX - minX, maxY - minY);
         }
 
         public bool IsPlatformSolidAndActive(GameObject p)
@@ -267,6 +630,242 @@ namespace MyProject
         private bool RectsOverlapOrNarrowGap(Rect r1, Rect r2)
         {
             return !WallLanes.ArePlatformRectsSeparatedEnough(r1, r2);
+        }
+
+        /// <summary>
+        /// Returns the highest top Y coordinate of any active wall-lane blocker (either a wall-intruding platform
+        /// or an active wall spike in WallManager) on the specified wall with bottom Y <= maxY.
+        /// Defaults to initialSpawnY (-3f) if no blocker exists yet on that wall.
+        /// </summary>
+        public float GetHighestWallBlockerY(bool leftWall, float maxY = float.PositiveInfinity, GameObject ignorePlatform = null)
+        {
+            float highest = initialSpawnY;
+
+            for (int i = 0; i < platformPool.Count; i++)
+            {
+                GameObject p = platformPool[i];
+                if (p == null || p == ignorePlatform || !IsPlatformSolidAndActive(p))
+                    continue;
+
+                Rect r = GetEffectivePlatformWorldRect(p);
+                if (r.yMin > maxY)
+                    continue;
+
+                bool intrudes = leftWall
+                    ? WallLanes.IntrudesLeftLane(r)
+                    : WallLanes.IntrudesRightLane(r);
+
+                if (intrudes && r.yMax > highest)
+                {
+                    highest = r.yMax;
+                }
+            }
+
+            WallManager wm = WallManager.Instance != null ? WallManager.Instance : GetComponent<WallManager>();
+            if (wm != null)
+            {
+                float spikeTopY = wm.GetHighestActiveSpikeTopY(leftWall, maxY);
+                if (spikeTopY > highest)
+                {
+                    highest = spikeTopY;
+                }
+            }
+
+            return highest;
+        }
+
+        private bool TryPlaceFlushOnWall(
+            GameObject platform,
+            ref int shapeChoice,
+            bool leftWall,
+            float startTargetY,
+            bool shouldSpawnEnemy,
+            out Vector3 chosenPos,
+            out Vector3 chosenEnemyLocalPos)
+        {
+            chosenPos = Vector3.zero;
+            chosenEnemyLocalPos = Vector3.zero;
+
+            // Try current shape first (unless it is a tall vertical pillar), then fallback to compact Square (0)
+            int[] shapesToTry = (shapeChoice == 0)
+                ? new int[] { 0 }
+                : (shapeChoice == 1 ? new int[] { 0, 2 } : new int[] { shapeChoice, 0 });
+
+            for (int s = 0; s < shapesToTry.Length; s++)
+            {
+                int candidateShape = shapesToTry[s];
+                if (candidateShape != shapeChoice)
+                {
+                    shapeChoice = candidateShape;
+                    ConfigurePlatformShape(platform, shapeChoice);
+                }
+
+                Vector3 platformScale = platform.transform.localScale;
+                float worldWidth = platformScale.x * 1.28f;
+                float maxX = Mathf.Max(0f, WallLanes.RightWallX - (worldWidth / 2f));
+                float wallFlushX = leftWall ? -maxX : maxX;
+
+                float candidateY = startTargetY;
+                for (int yStep = 0; yStep < 16; yStep++)
+                {
+                    Vector3 candidatePos = new Vector3(wallFlushX, candidateY, 0f);
+                    Vector3 candidateEnemyLocalPos = Vector3.zero;
+
+                    if (shouldSpawnEnemy)
+                    {
+                        float maxWorldOffsetX = Mathf.Max(0f, (worldWidth / 2f) - (enemyScale / 2f));
+                        float maxLocalX = maxWorldOffsetX / platformScale.x;
+                        float randomLocalX = Random.Range(-maxLocalX, maxLocalX);
+                        float localY = 0.64f + ((enemyScale / 2f) / platformScale.y);
+                        candidateEnemyLocalPos = new Vector3(randomLocalX, localY, 0f);
+                    }
+
+                    if (IsValidPlacement(platform, candidatePos, platformScale, shouldSpawnEnemy, candidateEnemyLocalPos))
+                    {
+                        chosenPos = candidatePos;
+                        chosenEnemyLocalPos = candidateEnemyLocalPos;
+                        return true;
+                    }
+
+                    candidateY += 0.2f;
+                }
+            }
+
+            return false;
+        }
+
+        public void SelectPlatformPlacement(
+            GameObject platform,
+            ref int shapeChoice,
+            float startTargetY,
+            bool shouldSpawnEnemy,
+            out Vector3 chosenPos,
+            out Vector3 chosenEnemyLocalPos)
+        {
+            chosenPos = Vector3.zero;
+            chosenEnemyLocalPos = Vector3.zero;
+            bool found = false;
+
+            float maxEmptySpan = DifficultyDirector.Instance != null
+                ? DifficultyDirector.Instance.GetMaxEmptyWallSpan(startTargetY)
+                : 7.5f;
+
+            // Measure uninterrupted empty vertical stretch on both walls (including any upcoming spike within +2.0u)
+            float leftBlockerY = GetHighestWallBlockerY(true, startTargetY + 2.0f, platform);
+            float rightBlockerY = GetHighestWallBlockerY(false, startTargetY + 2.0f, platform);
+            float leftEmptySpan = startTargetY - leftBlockerY;
+            float rightEmptySpan = startTargetY - rightBlockerY;
+
+            // 1. Hard Drought Cap: if either wall has been empty for >= maxEmptySpan, actively place a wall-flush platform
+            if (leftEmptySpan >= maxEmptySpan || rightEmptySpan >= maxEmptySpan)
+            {
+                bool firstLeft = leftEmptySpan >= rightEmptySpan;
+                float firstSpan = firstLeft ? leftEmptySpan : rightEmptySpan;
+                float secondSpan = firstLeft ? rightEmptySpan : leftEmptySpan;
+
+                if (firstSpan >= maxEmptySpan &&
+                    TryPlaceFlushOnWall(platform, ref shapeChoice, firstLeft, startTargetY, shouldSpawnEnemy, out chosenPos, out chosenEnemyLocalPos))
+                {
+                    return;
+                }
+
+                if (secondSpan >= maxEmptySpan &&
+                    TryPlaceFlushOnWall(platform, ref shapeChoice, !firstLeft, startTargetY, shouldSpawnEnemy, out chosenPos, out chosenEnemyLocalPos))
+                {
+                    return;
+                }
+            }
+
+            // 2. Soft Pity Ramp: boost wall-flush probability from 15% up to 48% as a wall's empty span approaches maxEmptySpan
+            float leftWallProb = 0.15f;
+            float rightWallProb = 0.15f;
+            float rampStart = maxEmptySpan * 0.60f;
+            if (leftEmptySpan > rampStart)
+            {
+                float t = Mathf.Clamp01((leftEmptySpan - rampStart) / Mathf.Max(0.5f, maxEmptySpan - rampStart));
+                leftWallProb = Mathf.Lerp(0.15f, 0.48f, t);
+            }
+            if (rightEmptySpan > rampStart)
+            {
+                float t = Mathf.Clamp01((rightEmptySpan - rampStart) / Mathf.Max(0.5f, maxEmptySpan - rampStart));
+                rightWallProb = Mathf.Lerp(0.15f, 0.48f, t);
+            }
+
+            Vector3 platformScale = platform.transform.localScale;
+            float worldWidth = platformScale.x * 1.28f;
+            float maxX = Mathf.Max(0f, WallLanes.RightWallX - (worldWidth / 2f));
+            float airMaxX = Mathf.Max(0f, (WallLanes.RightWallX - WallLanes.MinPassableGap) - (worldWidth / 2f));
+
+            float targetY = startTargetY;
+            for (int yStep = 0; yStep < 30 && !found; yStep++)
+            {
+                for (int xStep = 0; xStep < 20; xStep++)
+                {
+                    float candidateX;
+                    float randVal = Random.value;
+                    if (randVal < leftWallProb)
+                    {
+                        candidateX = -maxX; // Flush against left wall
+                    }
+                    else if (randVal < leftWallProb + rightWallProb)
+                    {
+                        candidateX = maxX; // Flush against right wall
+                    }
+                    else
+                    {
+                        candidateX = Random.Range(-airMaxX, airMaxX); // Middle air zone
+                    }
+
+                    Vector3 candidatePos = new Vector3(candidateX, targetY, 0f);
+
+                    Vector3 candidateEnemyLocalPos = Vector3.zero;
+                    if (shouldSpawnEnemy)
+                    {
+                        float maxWorldOffsetX = Mathf.Max(0f, (worldWidth / 2f) - (enemyScale / 2f));
+                        float maxLocalX = maxWorldOffsetX / platformScale.x;
+                        float randomLocalX = Random.Range(-maxLocalX, maxLocalX);
+                        float localY = 0.64f + ((enemyScale / 2f) / platformScale.y);
+                        candidateEnemyLocalPos = new Vector3(randomLocalX, localY, 0f);
+                    }
+
+                    if (IsValidPlacement(platform, candidatePos, platformScale, shouldSpawnEnemy, candidateEnemyLocalPos))
+                    {
+                        chosenPos = candidatePos;
+                        chosenEnemyLocalPos = candidateEnemyLocalPos;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    targetY += 0.2f;
+                }
+            }
+
+            // Safe centered fallback: x = 0f never touches either wall lane (leaves >= 1.65u to both walls)
+            if (!found)
+            {
+                if (shouldSpawnEnemy)
+                {
+                    float localY = 0.64f + ((enemyScale / 2f) / platformScale.y);
+                    chosenEnemyLocalPos = new Vector3(0f, localY, 0f);
+                }
+                for (int fallbackStep = 0; fallbackStep < 40; fallbackStep++)
+                {
+                    Vector3 fallbackCandidate = new Vector3(0f, targetY, 0f);
+                    if (IsValidPlacement(platform, fallbackCandidate, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos))
+                    {
+                        chosenPos = fallbackCandidate;
+                        found = true;
+                        break;
+                    }
+                    targetY += 0.25f;
+                }
+                if (!found)
+                {
+                    chosenPos = new Vector3(0f, targetY, 0f);
+                }
+            }
         }
 
         /// <summary>
@@ -419,13 +1018,31 @@ namespace MyProject
             return !HasSteppingStone(blockadeBottomY, leftInnerX, rightInnerX, ignore);
         }
 
-        private bool IsValidPlacement(GameObject currentPlatform, Vector3 candidatePos, Vector3 platformScale, bool hasEnemy, Vector3 enemyLocalPos, float verticalMoveExpand = 0f)
+        private bool IsValidPlacement(
+            GameObject currentPlatform,
+            Vector3 candidatePos,
+            Vector3 platformScale,
+            bool hasEnemy,
+            Vector3 enemyLocalPos,
+            float verticalMoveExpand = 0f,
+            float sweepMinX = float.NaN,
+            float sweepMaxX = float.NaN)
         {
             Rect baseRect = GetPlatformWorldRect(candidatePos, platformScale);
+            float xMin = baseRect.xMin;
+            float xMax = baseRect.xMax;
+
+            if (!float.IsNaN(sweepMinX) && !float.IsNaN(sweepMaxX))
+            {
+                float halfWidth = (platformScale.x * 1.28f) * 0.5f;
+                xMin = sweepMinX - halfWidth;
+                xMax = sweepMaxX + halfWidth;
+            }
+
             Rect candidatePlatformRect = new Rect(
-                baseRect.xMin,
+                xMin,
                 baseRect.yMin - verticalMoveExpand,
-                baseRect.width,
+                xMax - xMin,
                 baseRect.height + verticalMoveExpand * 2f);
 
             // 1. Check Platform vs Wall Gap (Left Wall & Right Wall: either completely flush or >= MinPassableGap)
@@ -459,7 +1076,22 @@ namespace MyProject
                 return false;
             }
 
-            Rect candidateEnemyRect = hasEnemy ? GetEnemyWorldRect(candidatePos, platformScale, enemyLocalPos) : new Rect();
+            Rect candidateEnemyRect = new Rect();
+            if (hasEnemy)
+            {
+                float enemyWorldY = candidatePos.y + enemyLocalPos.y * platformScale.y;
+                float enemyLocalWorldX = enemyLocalPos.x * platformScale.x;
+                float enemyMinX = candidatePos.x + enemyLocalWorldX - enemyScale / 2f;
+                float enemyMaxX = candidatePos.x + enemyLocalWorldX + enemyScale / 2f;
+
+                if (!float.IsNaN(sweepMinX) && !float.IsNaN(sweepMaxX))
+                {
+                    enemyMinX = sweepMinX + enemyLocalWorldX - enemyScale / 2f;
+                    enemyMaxX = sweepMaxX + enemyLocalWorldX + enemyScale / 2f;
+                }
+
+                candidateEnemyRect = new Rect(enemyMinX, enemyWorldY - enemyScale / 2f, enemyMaxX - enemyMinX, enemyScale);
+            }
 
             for (int i = 0; i < platformPool.Count; i++)
             {
@@ -507,6 +1139,77 @@ namespace MyProject
             return true;
         }
 
+        public bool TryGetHorizontalSweep(float spawnX, float halfW, out float minX, out float maxX)
+        {
+            float airLimit = (WallLanes.RightWallX - WallLanes.LaneWidth) - halfW;
+            if (airLimit <= 0.1f)
+            {
+                minX = 0f;
+                maxX = 0f;
+                return false;
+            }
+
+            // Must be spawned inside the air zone (wall-flush platforms cannot move horizontally)
+            if (Mathf.Abs(spawnX) > airLimit + 0.001f)
+            {
+                minX = 0f;
+                maxX = 0f;
+                return false;
+            }
+
+            minX = Mathf.Max(-airLimit, spawnX - horizontalMoveRange);
+            maxX = Mathf.Min(airLimit, spawnX + horizontalMoveRange);
+
+            if ((maxX - minX) < minHorizontalSweep)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        private void ConfigureMover(GameObject platform, int shapeChoice, Vector3 pos, Vector3 scale, bool hasEnemy, Vector3 enemyLocalPos)
+        {
+            MovingPlatform mp = platform.GetComponent<MovingPlatform>();
+            if (mp == null) return;
+
+            float moveChance = DifficultyDirector.Instance != null
+                ? DifficultyDirector.Instance.GetMovingPlatformChance(pos.y)
+                : ((pos.y >= movingPlatformScoreThreshold) ? movingPlatformChance : 0f);
+            float speedMult = DifficultyDirector.Instance != null
+                ? DifficultyDirector.Instance.GetMovingSpeedMultiplier(pos.y)
+                : 1f;
+
+            MoveAxis chosenAxis = MoveAxis.None;
+            float sweepMinX = 0f;
+            float sweepMaxX = 0f;
+
+            // Only Square (0) or Horizontally Long (2) platforms can move (shapeChoice 1 is vertical pillar)
+            if (shapeChoice != 1 && Random.value <= moveChance)
+            {
+                float halfW = (scale.x * 1.28f) * 0.5f;
+                bool hOk = TryGetHorizontalSweep(pos.x, halfW, out sweepMinX, out sweepMaxX)
+                    && IsValidPlacement(platform, pos, scale, hasEnemy, enemyLocalPos, 0f, sweepMinX, sweepMaxX);
+                bool vOk = IsValidPlacement(platform, pos, scale, hasEnemy, enemyLocalPos, mp.MoveRange);
+
+                float horizontalShare = DifficultyDirector.Instance != null
+                    ? DifficultyDirector.Instance.GetHorizontalMoveShare(pos.y)
+                    : 0.5f;
+
+                bool preferHorizontal = Random.value < horizontalShare;
+                if (preferHorizontal)
+                {
+                    chosenAxis = hOk ? MoveAxis.Horizontal : (vOk ? MoveAxis.Vertical : MoveAxis.None);
+                }
+                else
+                {
+                    chosenAxis = vOk ? MoveAxis.Vertical : (hOk ? MoveAxis.Horizontal : MoveAxis.None);
+                }
+            }
+
+            mp.ConfigureMovement(shapeChoice, chosenAxis, speedMult, sweepMinX, sweepMaxX);
+        }
+
         private void InitializePool()
         {
             GameObject template = platformPrefab;
@@ -530,139 +1233,76 @@ namespace MyProject
                 int shapeChoice = Random.Range(0, 3);
                 ConfigurePlatformShape(platformInstance, shapeChoice);
 
-                Vector3 platformScale = platformInstance.transform.localScale;
-                float worldWidth = platformScale.x * 1.28f;
-                float maxX = Mathf.Max(0f, WallLanes.RightWallX - (worldWidth / 2f));
-                float airMaxX = Mathf.Max(0f, (WallLanes.RightWallX - WallLanes.MinPassableGap) - (worldWidth / 2f));
-
                 float enemyChance = DifficultyDirector.Instance != null
                     ? DifficultyDirector.Instance.GetEnemyChance(currentSpawnY)
                     : 0.1f;
                 bool shouldSpawnEnemy = Random.value <= enemyChance;
 
-                Vector3 chosenPos = Vector3.zero;
-                Vector3 chosenEnemyLocalPos = Vector3.zero;
-                bool found = false;
+                SelectPlatformPlacement(
+                    platformInstance,
+                    ref shapeChoice,
+                    currentSpawnY,
+                    shouldSpawnEnemy,
+                    out Vector3 chosenPos,
+                    out Vector3 chosenEnemyLocalPos);
 
-                float targetY = currentSpawnY;
-                for (int yStep = 0; yStep < 30 && !found; yStep++)
-                {
-                    for (int xStep = 0; xStep < 20; xStep++)
-                    {
-                        float candidateX;
-                        float randVal = Random.value;
-                        if (randVal < 0.15f)
-                        {
-                            candidateX = -maxX; // Flush against left wall (15%)
-                        }
-                        else if (randVal < 0.30f)
-                        {
-                            candidateX = maxX; // Flush against right wall (15%)
-                        }
-                        else
-                        {
-                            candidateX = Random.Range(-airMaxX, airMaxX); // Spawning freely in middle/air with >= MinPassableGap to walls (70%)
-                        }
-
-                        Vector3 candidatePos = new Vector3(candidateX, targetY, 0f);
-
-                        Vector3 candidateEnemyLocalPos = Vector3.zero;
-                        if (shouldSpawnEnemy)
-                        {
-                            float maxWorldOffsetX = Mathf.Max(0f, (worldWidth / 2f) - (enemyScale / 2f));
-                            float maxLocalX = maxWorldOffsetX / platformScale.x;
-                            float randomLocalX = Random.Range(-maxLocalX, maxLocalX);
-                            float localY = 0.64f + ((enemyScale / 2f) / platformScale.y);
-                            candidateEnemyLocalPos = new Vector3(randomLocalX, localY, 0f);
-                        }
-
-                        if (IsValidPlacement(platformInstance, candidatePos, platformScale, shouldSpawnEnemy, candidateEnemyLocalPos))
-                        {
-                            chosenPos = candidatePos;
-                            chosenEnemyLocalPos = candidateEnemyLocalPos;
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found)
-                    {
-                        targetY += 0.2f;
-                    }
-                }
-
-                // Safe centered fallback: x = 0f never touches either wall lane (leaves >= 1.65u to both walls)
-                if (!found)
-                {
-                    if (shouldSpawnEnemy)
-                    {
-                        float localY = 0.64f + ((enemyScale / 2f) / platformScale.y);
-                        chosenEnemyLocalPos = new Vector3(0f, localY, 0f);
-                    }
-                    for (int fallbackStep = 0; fallbackStep < 40; fallbackStep++)
-                    {
-                        Vector3 fallbackCandidate = new Vector3(0f, targetY, 0f);
-                        if (IsValidPlacement(platformInstance, fallbackCandidate, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos))
-                        {
-                            chosenPos = fallbackCandidate;
-                            found = true;
-                            break;
-                        }
-                        targetY += 0.25f;
-                    }
-                    if (!found)
-                    {
-                        chosenPos = new Vector3(0f, targetY, 0f);
-                    }
-                }
-
+                Vector3 platformScale = platformInstance.transform.localScale;
                 platformInstance.transform.position = chosenPos;
                 platformInstance.SetActive(true);
 
-                // Configure MovingPlatform with final chosenPos.y (only allow moving if full travel range remains valid)
-                MovingPlatform movingComp = platformInstance.GetComponent<MovingPlatform>();
-                if (movingComp != null)
-                {
-                    float moveChance = DifficultyDirector.Instance != null
-                        ? DifficultyDirector.Instance.GetMovingPlatformChance(chosenPos.y)
-                        : ((chosenPos.y >= movingPlatformScoreThreshold) ? movingPlatformChance : 0f);
-                    float speedMult = DifficultyDirector.Instance != null
-                        ? DifficultyDirector.Instance.GetMovingSpeedMultiplier(chosenPos.y)
-                        : 1f;
-                    bool shouldMove = (shapeChoice == 0 || shapeChoice == 2) && (Random.value <= moveChance);
-                    if (shouldMove && !IsValidPlacement(platformInstance, chosenPos, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos, movingComp.MoveRange))
-                    {
-                        shouldMove = false;
-                    }
-                    movingComp.ConfigureMovement(shapeChoice, shouldMove, speedMult);
-                }
+                // Configure MovingPlatform (randomly selecting between horizontal and vertical if eligible)
+                ConfigureMover(platformInstance, shapeChoice, chosenPos, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos);
 
                 // Attach FragilePlatform component
                 FragilePlatform fragileComp = platformInstance.AddComponent<FragilePlatform>();
 
-                // Determine mutually exclusive item spawns
-                bool shouldSpawnMagnet = !shouldSpawnEnemy && (Random.value <= magnetSpawnChance);
-                bool shouldSpawnFishTreat = !shouldSpawnEnemy && !shouldSpawnMagnet && (Random.value <= fishTreatSpawnChance);
-
-                // Ensure items never spawn on or dangerously near active wall spikes (accounting for moving platform travel range)
-                if (WallManager.Instance != null && (shouldSpawnMagnet || shouldSpawnFishTreat))
+                // Configure Fragile Platform (all 3 shapes have dedicated wooden fragile skins when no enemy is present)
+                if (!platformVisualAssignments.TryGetValue(platformInstance, out Vector2Int initAssign))
                 {
-                    float itemWorldY = chosenPos.y + 0.64f * platformScale.y + (fishTreatScale * 0.5f + 0.25f);
-                    float moveExpand = (movingComp != null && movingComp.IsMoving) ? movingComp.MoveRange : 0f;
-                    if (WallManager.Instance.IsSpikeNear(chosenPos.x, itemWorldY, 1.35f + moveExpand))
-                    {
-                        shouldSpawnMagnet = false;
-                        shouldSpawnFishTreat = false;
-                    }
+                    initAssign = new Vector2Int(shapeChoice, 0);
                 }
-
-                // Configure Fragile Platform (only on non-vertical platforms, when no enemy)
+                int finalInitShape = initAssign.x;
+                Sprite initNormalSp = GetPlatformVariantSprite(finalInitShape, initAssign.y);
                 float effFragileChance = DifficultyDirector.Instance != null
                     ? DifficultyDirector.Instance.GetFragileChance(chosenPos.y)
                     : fragilePlatformChance;
-                bool isFragile = (shapeChoice != 1) && !shouldSpawnEnemy && (Random.value <= effFragileChance);
+                bool isFragile = !shouldSpawnEnemy && (Random.value <= effFragileChance);
                 SpriteRenderer sr = platformInstance.GetComponent<SpriteRenderer>();
-                Color baseCol = (sr != null) ? sr.color : Color.white;
-                fragileComp.ConfigureFragile(isFragile, baseCol);
+                Color baseCol = (BiomeManager.Instance != null) ? BiomeManager.Instance.CurrentPlatformTint : ((sr != null) ? sr.color : Color.white);
+                GetFragilePlatformSprites(finalInitShape, out Sprite fIdle, out Sprite fBreak);
+                fragileComp.ConfigureFragile(isFragile, baseCol, initNormalSp != null ? initNormalSp : (sr != null ? sr.sprite : null), fIdle, fBreak);
+
+                // Determine mutually exclusive item spawns (enforcing minimum altitude and vertical spacing gap)
+                CanSpawnPowerupAt(chosenPos.y, platformInstance, out bool allowMagnet, out bool allowShield);
+                bool shouldSpawnMagnet = !shouldSpawnEnemy && allowMagnet && (Random.value <= magnetSpawnChance);
+                bool shouldSpawnShield = !shouldSpawnEnemy && !shouldSpawnMagnet && allowShield && (Random.value <= shieldSpawnChance);
+                bool allowSpringPad = !isFragile && !shouldSpawnEnemy && !shouldSpawnMagnet && !shouldSpawnShield && CanSpawnSpringPadAt(chosenPos.y, platformInstance);
+                bool shouldSpawnSpringPad = allowSpringPad && (Random.value <= springPadSpawnChance);
+                bool shouldSpawnFishTreat = !shouldSpawnEnemy && !shouldSpawnMagnet && !shouldSpawnShield && !shouldSpawnSpringPad && (Random.value <= fishTreatSpawnChance);
+
+                // Ensure items never spawn on or dangerously near active wall spikes (accounting for moving platform travel range)
+                if (WallManager.Instance != null && (shouldSpawnMagnet || shouldSpawnShield || shouldSpawnFishTreat || shouldSpawnSpringPad))
+                {
+                    float itemWorldY = chosenPos.y + 0.64f * platformScale.y + (fishTreatScale * 0.5f + 0.25f);
+                    MovingPlatform movingComp = platformInstance.GetComponent<MovingPlatform>();
+                    float moveExpand = (movingComp != null && movingComp.IsMoving) ? movingComp.VerticalTravel : 0f;
+                    if (WallManager.Instance.IsSpikeNear(chosenPos.x, itemWorldY, 1.35f + moveExpand))
+                    {
+                        shouldSpawnMagnet = false;
+                        shouldSpawnShield = false;
+                        shouldSpawnFishTreat = false;
+                        shouldSpawnSpringPad = false;
+                    }
+                }
+
+                if (shouldSpawnMagnet || shouldSpawnShield)
+                {
+                    lastPowerupSpawnY = chosenPos.y;
+                }
+                if (shouldSpawnSpringPad)
+                {
+                    lastSpringPadSpawnY = chosenPos.y;
+                }
 
                 // Create and attach the pooled Enemy child GameObject
                 CreateEnemyChild(platformInstance, shouldSpawnEnemy, chosenEnemyLocalPos);
@@ -676,6 +1316,15 @@ namespace MyProject
                 }
                 CreateMagnetChild(platformInstance, shouldSpawnMagnet, chosenMagnetLocalPos);
 
+                // Create and attach the pooled ShieldItem child GameObject
+                Vector3 chosenShieldLocalPos = Vector3.zero;
+                if (shouldSpawnShield)
+                {
+                    float shieldLocalY = 0.64f + ((shieldItemScale / 2f + 0.3f) / platformScale.y);
+                    chosenShieldLocalPos = new Vector3(0f, shieldLocalY, 0f);
+                }
+                CreateShieldChild(platformInstance, shouldSpawnShield, chosenShieldLocalPos);
+
                 // Create and attach the pooled FishTreat child GameObject
                 Vector3 chosenFishTreatLocalPos = Vector3.zero;
                 if (shouldSpawnFishTreat)
@@ -684,6 +1333,26 @@ namespace MyProject
                     chosenFishTreatLocalPos = new Vector3(0f, localY, 0f);
                 }
                 CreateFishTreatChild(platformInstance, shouldSpawnFishTreat, chosenFishTreatLocalPos);
+                if (shouldSpawnFishTreat)
+                {
+                    MovingPlatform movingComp = platformInstance.GetComponent<MovingPlatform>();
+                    bool isRisky = isFragile || (movingComp != null && movingComp.IsMoving);
+                    bool isGolden = isRisky && (Random.value <= goldenFishSpawnChance);
+                    FishTreat ft = platformInstance.GetComponentInChildren<FishTreat>(true);
+                    if (ft != null)
+                    {
+                        ft.SetGolden(isGolden, fishTreatSprite, fishTreatGoldSprite);
+                    }
+                }
+
+                // Create and attach the pooled SpringPad child GameObject
+                Vector3 chosenSpringPadLocalPos = Vector3.zero;
+                if (shouldSpawnSpringPad)
+                {
+                    float localY = 0.50f + ((springPadScale * 0.45f) / platformScale.y);
+                    chosenSpringPadLocalPos = new Vector3(0f, localY, 0f);
+                }
+                CreateSpringPadChild(platformInstance, shouldSpawnSpringPad, chosenSpringPadLocalPos);
 
                 highestPlatformY = Mathf.Max(highestPlatformY, chosenPos.y);
                 float minSp = minVerticalSpacing;
@@ -739,53 +1408,52 @@ namespace MyProject
             }
 
             Vector3 scale = GetPlatformScale(shapeChoice);
-            Sprite spriteToUse = wallSquareSprite;
-            Color colorToUse = new Color(0.3f, 0.75f, 0.65f, 1f); // Premium soft teal for blocks
+            int variantIndex = Random.Range(0, VARIANT_COUNT);
+            platformVisualAssignments[platform] = new Vector2Int(shapeChoice, variantIndex);
 
-            if (shapeChoice == 0)
+            Sprite variantSprite = GetPlatformVariantSprite(shapeChoice, variantIndex);
+
+            Sprite spriteToUse = wallSquareSprite;
+            Color colorToUse = new Color(0.3f, 0.75f, 0.65f, 1f); // Premium soft teal fallback for blocks
+
+            if (variantSprite != null)
             {
-                // Square
-                if (groundSquareSprite != null)
-                {
-                    spriteToUse = groundSquareSprite;
-                    colorToUse = Color.white;
-                }
+                spriteToUse = variantSprite;
+                colorToUse = Color.white;
             }
-            else if (shapeChoice == 1)
+            else if (shapeChoice == 0 && groundSquareSprite != null)
             {
-                // Vertically Long Rectangle
-                if (groundVerticalSprite != null)
-                {
-                    spriteToUse = groundVerticalSprite;
-                    colorToUse = Color.white;
-                }
+                spriteToUse = groundSquareSprite;
+                colorToUse = Color.white;
             }
-            else
+            else if (shapeChoice == 1 && groundVerticalSprite != null)
             {
-                // Horizontally Long Rectangle - use dedicated GroundHorizontal sprite so pixels are crisp and unstretched at (1.5, 0.3) scale
-                if (groundHorizontalSprite != null)
-                {
-                    spriteToUse = groundHorizontalSprite;
-                    colorToUse = Color.white;
-                }
-                else if (groundSquareSprite != null)
-                {
-                    spriteToUse = groundSquareSprite;
-                    colorToUse = Color.white;
-                }
-                else if (groundSprite != null)
-                {
-                    spriteToUse = groundSprite;
-                    colorToUse = Color.white; // Render full grass/dirt colors
-                }
+                spriteToUse = groundVerticalSprite;
+                colorToUse = Color.white;
+            }
+            else if (groundHorizontalSprite != null)
+            {
+                spriteToUse = groundHorizontalSprite;
+                colorToUse = Color.white;
+            }
+            else if (groundSquareSprite != null)
+            {
+                spriteToUse = groundSquareSprite;
+                colorToUse = Color.white;
+            }
+            else if (groundSprite != null)
+            {
+                spriteToUse = groundSprite;
+                colorToUse = Color.white;
             }
 
             platform.transform.localScale = scale;
 
+            Color biomePlatTint = (BiomeManager.Instance != null) ? BiomeManager.Instance.CurrentPlatformTint : Color.white;
             if (spriteRenderer != null)
             {
                 spriteRenderer.sprite = spriteToUse;
-                spriteRenderer.color = colorToUse;
+                spriteRenderer.color = colorToUse * biomePlatTint;
             }
 
             // Set BoxCollider2D size to exact sprite boundaries
@@ -844,7 +1512,8 @@ namespace MyProject
             }
 
             // Attach the Enemy component to handle TakeDamage calls
-            enemyGo.AddComponent<Enemy>();
+            Enemy enemyComp = enemyGo.AddComponent<Enemy>();
+            enemyComp.SetBaseTransform(enemyGo.transform.localPosition, enemyGo.transform.localScale);
 
             enemyGo.SetActive(shouldSpawnEnemy);
         }
@@ -909,6 +1578,64 @@ namespace MyProject
             magnetGo.SetActive(shouldSpawnMagnet);
         }
 
+        private void CreateShieldChild(GameObject platform, bool shouldSpawnShield, Vector3 shieldLocalPos)
+        {
+            GameObject shieldGo = new GameObject("ShieldItem");
+            shieldGo.transform.SetParent(platform.transform);
+
+            Vector3 platformScale = platform.transform.localScale;
+            float px = platformScale.x;
+            float py = platformScale.y;
+
+            shieldGo.transform.localPosition = shieldLocalPos;
+            shieldGo.transform.localScale = new Vector3(shieldItemScale / px, shieldItemScale / py, 1f);
+
+            SpriteRenderer shieldRenderer = shieldGo.AddComponent<SpriteRenderer>();
+            shieldRenderer.sprite = shieldItemSprite != null ? shieldItemSprite : ShieldItem.GetOrCreateFallbackSprite();
+            shieldRenderer.color = Color.white;
+            shieldRenderer.sortingOrder = 6;
+
+            CircleCollider2D circleCol = shieldGo.AddComponent<CircleCollider2D>();
+            circleCol.radius = 0.45f;
+            circleCol.isTrigger = true;
+
+            ShieldItem shieldComp = shieldGo.AddComponent<ShieldItem>();
+            shieldComp.SetBasePosition(shieldLocalPos);
+
+            shieldGo.SetActive(shouldSpawnShield);
+        }
+
+        private void CreateSpringPadChild(GameObject platform, bool shouldSpawnSpringPad, Vector3 padLocalPos)
+        {
+            GameObject padGo = new GameObject("SpringPad");
+            padGo.transform.SetParent(platform.transform);
+
+            Vector3 platformScale = platform.transform.localScale;
+            float px = platformScale.x;
+            float py = platformScale.y;
+
+            padGo.transform.localPosition = padLocalPos;
+            padGo.transform.localScale = new Vector3(springPadScale / px, springPadScale / py, 1f);
+
+            SpriteRenderer padRenderer = padGo.AddComponent<SpriteRenderer>();
+            if (springPadSprite != null)
+            {
+                padRenderer.sprite = springPadSprite;
+            }
+            padRenderer.color = Color.white;
+            padRenderer.sortingOrder = 6;
+
+            BoxCollider2D boxCol = padGo.AddComponent<BoxCollider2D>();
+            boxCol.size = new Vector2(0.9f, 0.45f);
+            boxCol.offset = new Vector2(0f, 0.05f);
+            boxCol.isTrigger = true;
+
+            SpringPad springPad = padGo.AddComponent<SpringPad>();
+            springPad.SetBaseScale(padGo.transform.localScale);
+
+            padGo.SetActive(shouldSpawnSpringPad);
+        }
+
         public float GetHighestPlatformY(GameObject excludePlatform = null)
         {
             float maxY = float.MinValue;
@@ -955,11 +1682,6 @@ namespace MyProject
             int shapeChoice = Random.Range(0, 3);
             ConfigurePlatformShape(platform, shapeChoice);
 
-            Vector3 platformScale = platform.transform.localScale;
-            float worldWidth = platformScale.x * 1.28f;
-            float maxX = Mathf.Max(0f, WallLanes.RightWallX - (worldWidth / 2f));
-            float airMaxX = Mathf.Max(0f, (WallLanes.RightWallX - WallLanes.MinPassableGap) - (worldWidth / 2f));
-
             // Dynamically anchor to the current highest active platform in the scene
             float baseTopY = GetHighestPlatformY(platform);
             if (cameraTransform != null)
@@ -984,147 +1706,98 @@ namespace MyProject
                 : 0.1f;
             bool shouldSpawnEnemy = Random.value <= enemyChance;
 
-            Vector3 chosenPos = Vector3.zero;
-            Vector3 chosenEnemyLocalPos = Vector3.zero;
-            bool found = false;
+            SelectPlatformPlacement(
+                platform,
+                ref shapeChoice,
+                targetY,
+                shouldSpawnEnemy,
+                out Vector3 chosenPos,
+                out Vector3 chosenEnemyLocalPos);
 
-            for (int yStep = 0; yStep < 30 && !found; yStep++)
-            {
-                for (int xStep = 0; xStep < 20; xStep++)
-                {
-                    float candidateX;
-                    float randVal = Random.value;
-                    if (randVal < 0.15f)
-                    {
-                        candidateX = -maxX; // Flush against left wall (15%)
-                    }
-                    else if (randVal < 0.30f)
-                    {
-                        candidateX = maxX; // Flush against right wall (15%)
-                    }
-                    else
-                    {
-                        candidateX = Random.Range(-airMaxX, airMaxX); // Spawning freely in middle/air with >= MinPassableGap to walls (70%)
-                    }
-
-                    Vector3 candidatePos = new Vector3(candidateX, targetY, 0f);
-
-                    Vector3 candidateEnemyLocalPos = Vector3.zero;
-                    if (shouldSpawnEnemy)
-                    {
-                        float maxWorldOffsetX = Mathf.Max(0f, (worldWidth / 2f) - (enemyScale / 2f));
-                        float maxLocalX = maxWorldOffsetX / platformScale.x;
-                        float randomLocalX = Random.Range(-maxLocalX, maxLocalX);
-                        float localY = 0.64f + ((enemyScale / 2f) / platformScale.y);
-                        candidateEnemyLocalPos = new Vector3(randomLocalX, localY, 0f);
-                    }
-
-                    if (IsValidPlacement(platform, candidatePos, platformScale, shouldSpawnEnemy, candidateEnemyLocalPos))
-                    {
-                        chosenPos = candidatePos;
-                        chosenEnemyLocalPos = candidateEnemyLocalPos;
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found)
-                {
-                    targetY += 0.2f;
-                }
-            }
-
-            // Safe centered fallback: x = 0f never touches either wall lane (leaves >= 1.65u to both walls)
-            if (!found)
-            {
-                if (shouldSpawnEnemy)
-                {
-                    float localY = 0.64f + ((enemyScale / 2f) / platformScale.y);
-                    chosenEnemyLocalPos = new Vector3(0f, localY, 0f);
-                }
-                for (int fallbackStep = 0; fallbackStep < 40; fallbackStep++)
-                {
-                    Vector3 fallbackCandidate = new Vector3(0f, targetY, 0f);
-                    if (IsValidPlacement(platform, fallbackCandidate, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos))
-                    {
-                        chosenPos = fallbackCandidate;
-                        found = true;
-                        break;
-                    }
-                    targetY += 0.25f;
-                }
-                if (!found)
-                {
-                    chosenPos = new Vector3(0f, targetY, 0f);
-                }
-            }
-
+            Vector3 platformScale = platform.transform.localScale;
             platform.transform.position = chosenPos;
             highestPlatformY = Mathf.Max(baseTopY, chosenPos.y);
 
-            // Re-anchor MovingPlatform initial Y position after recycling (only allow moving if full travel range remains valid)
-            MovingPlatform movingComp = platform.GetComponent<MovingPlatform>();
-            if (movingComp != null)
-            {
-                float moveChance = DifficultyDirector.Instance != null
-                    ? DifficultyDirector.Instance.GetMovingPlatformChance(chosenPos.y)
-                    : ((chosenPos.y >= movingPlatformScoreThreshold) ? movingPlatformChance : 0f);
-                float speedMult = DifficultyDirector.Instance != null
-                    ? DifficultyDirector.Instance.GetMovingSpeedMultiplier(chosenPos.y)
-                    : 1f;
-                bool shouldMove = (movingComp.ShapeChoice == 0 || movingComp.ShapeChoice == 2) && (Random.value <= moveChance);
-                if (shouldMove && !IsValidPlacement(platform, chosenPos, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos, movingComp.MoveRange))
-                {
-                    shouldMove = false;
-                }
-                movingComp.ConfigureMovement(movingComp.ShapeChoice, shouldMove, speedMult);
-            }
+            // Configure MovingPlatform after recycling (randomly selecting between horizontal and vertical if eligible)
+            ConfigureMover(platform, shapeChoice, chosenPos, platformScale, shouldSpawnEnemy, chosenEnemyLocalPos);
 
             // Handle enemy recycling
             Transform enemyTransform = platform.transform.Find("Enemy");
             if (enemyTransform != null)
             {
-                enemyTransform.gameObject.SetActive(shouldSpawnEnemy);
                 if (shouldSpawnEnemy)
                 {
                     float px = platformScale.x;
                     float py = platformScale.y;
 
-                    // Re-calculate scale compensation
-                    enemyTransform.localScale = new Vector3(enemyScale / px, enemyScale / py, 1f);
-
-                    // Set position flush on top surface
-                    enemyTransform.localPosition = chosenEnemyLocalPos;
+                    // Re-calculate scale compensation and sync Enemy base transform before enabling
+                    Vector3 newEnemyScale = new Vector3(enemyScale / px, enemyScale / py, 1f);
+                    Enemy enemyComp = enemyTransform.GetComponent<Enemy>();
+                    if (enemyComp != null)
+                    {
+                        enemyComp.SetBaseTransform(chosenEnemyLocalPos, newEnemyScale);
+                    }
+                    else
+                    {
+                        enemyTransform.localScale = newEnemyScale;
+                        enemyTransform.localPosition = chosenEnemyLocalPos;
+                    }
                 }
+                enemyTransform.gameObject.SetActive(shouldSpawnEnemy);
             }
 
-            // Determine mutually exclusive item spawns
-            bool shouldSpawnMagnet = !shouldSpawnEnemy && (Random.value <= magnetSpawnChance);
-            bool shouldSpawnFishTreat = !shouldSpawnEnemy && !shouldSpawnMagnet && (Random.value <= fishTreatSpawnChance);
-
-            // Ensure items never spawn on or dangerously near active wall spikes (accounting for moving platform travel range)
-            if (WallManager.Instance != null && (shouldSpawnMagnet || shouldSpawnFishTreat))
-            {
-                float itemWorldY = chosenPos.y + 0.64f * platformScale.y + (fishTreatScale * 0.5f + 0.25f);
-                float moveExpand = (movingComp != null && movingComp.IsMoving) ? movingComp.MoveRange : 0f;
-                if (WallManager.Instance.IsSpikeNear(chosenPos.x, itemWorldY, 1.35f + moveExpand))
-                {
-                    shouldSpawnMagnet = false;
-                    shouldSpawnFishTreat = false;
-                }
-            }
-
-            // Configure Fragile Platform (only on non-vertical platforms, when no enemy)
+            // Configure Fragile Platform (all 3 shapes have dedicated wooden fragile skins when no enemy is present)
             FragilePlatform fragileComp = platform.GetComponent<FragilePlatform>();
+            bool isFragile = false;
             if (fragileComp != null)
             {
                 fragileComp.ResetFragile();
+                if (!platformVisualAssignments.TryGetValue(platform, out Vector2Int recycleAssign))
+                {
+                    recycleAssign = new Vector2Int(shapeChoice, 0);
+                }
+                int finalRecycleShape = recycleAssign.x;
+                Sprite recycleNormalSp = GetPlatformVariantSprite(finalRecycleShape, recycleAssign.y);
                 float effFragileChance = DifficultyDirector.Instance != null
                     ? DifficultyDirector.Instance.GetFragileChance(chosenPos.y)
                     : fragilePlatformChance;
-                bool isFragile = (shapeChoice != 1) && !shouldSpawnEnemy && (Random.value <= effFragileChance);
+                isFragile = !shouldSpawnEnemy && (Random.value <= effFragileChance);
                 SpriteRenderer sr = platform.GetComponent<SpriteRenderer>();
-                Color baseCol = (sr != null) ? sr.color : Color.white;
-                fragileComp.ConfigureFragile(isFragile, baseCol);
+                Color baseCol = (BiomeManager.Instance != null) ? BiomeManager.Instance.CurrentPlatformTint : ((sr != null) ? sr.color : Color.white);
+                GetFragilePlatformSprites(finalRecycleShape, out Sprite fIdle, out Sprite fBreak);
+                fragileComp.ConfigureFragile(isFragile, baseCol, recycleNormalSp != null ? recycleNormalSp : (sr != null ? sr.sprite : null), fIdle, fBreak);
+            }
+
+            // Determine mutually exclusive item spawns (enforcing minimum altitude and vertical spacing gap)
+            CanSpawnPowerupAt(chosenPos.y, platform, out bool allowMagnet, out bool allowShield);
+            bool shouldSpawnMagnet = !shouldSpawnEnemy && allowMagnet && (Random.value <= magnetSpawnChance);
+            bool shouldSpawnShield = !shouldSpawnEnemy && !shouldSpawnMagnet && allowShield && (Random.value <= shieldSpawnChance);
+            bool allowSpringPad = !isFragile && !shouldSpawnEnemy && !shouldSpawnMagnet && !shouldSpawnShield && CanSpawnSpringPadAt(chosenPos.y, platform);
+            bool shouldSpawnSpringPad = allowSpringPad && (Random.value <= springPadSpawnChance);
+            bool shouldSpawnFishTreat = !shouldSpawnEnemy && !shouldSpawnMagnet && !shouldSpawnShield && !shouldSpawnSpringPad && (Random.value <= fishTreatSpawnChance);
+
+            // Ensure items never spawn on or dangerously near active wall spikes (accounting for moving platform travel range)
+            if (WallManager.Instance != null && (shouldSpawnMagnet || shouldSpawnShield || shouldSpawnFishTreat || shouldSpawnSpringPad))
+            {
+                float itemWorldY = chosenPos.y + 0.64f * platformScale.y + (fishTreatScale * 0.5f + 0.25f);
+                MovingPlatform movingComp = platform.GetComponent<MovingPlatform>();
+                float moveExpand = (movingComp != null && movingComp.IsMoving) ? movingComp.VerticalTravel : 0f;
+                if (WallManager.Instance.IsSpikeNear(chosenPos.x, itemWorldY, 1.35f + moveExpand))
+                {
+                    shouldSpawnMagnet = false;
+                    shouldSpawnShield = false;
+                    shouldSpawnFishTreat = false;
+                    shouldSpawnSpringPad = false;
+                }
+            }
+
+            if (shouldSpawnMagnet || shouldSpawnShield)
+            {
+                lastPowerupSpawnY = chosenPos.y;
+            }
+            if (shouldSpawnSpringPad)
+            {
+                lastSpringPadSpawnY = chosenPos.y;
             }
 
             // Handle magnet power-up recycling
@@ -1153,6 +1826,37 @@ namespace MyProject
                 }
             }
 
+            // Handle shield power-up recycling
+            Transform shieldTransform = platform.transform.Find("ShieldItem");
+            if (shieldTransform == null)
+            {
+                CreateShieldChild(platform, false, Vector3.zero);
+                shieldTransform = platform.transform.Find("ShieldItem");
+            }
+            if (shieldTransform != null)
+            {
+                shieldTransform.gameObject.SetActive(shouldSpawnShield);
+                if (shouldSpawnShield)
+                {
+                    float px = platformScale.x;
+                    float py = platformScale.y;
+
+                    float localY = 0.64f + ((shieldItemScale / 2f + 0.3f) / py);
+                    Vector3 chosenShieldLocalPos = new Vector3(0f, localY, 0f);
+
+                    shieldTransform.localScale = new Vector3(shieldItemScale / px, shieldItemScale / py, 1f);
+                    ShieldItem shield = shieldTransform.GetComponent<ShieldItem>();
+                    if (shield != null)
+                    {
+                        shield.SetBasePosition(chosenShieldLocalPos);
+                    }
+                    else
+                    {
+                        shieldTransform.localPosition = chosenShieldLocalPos;
+                    }
+                }
+            }
+
             // Handle fish treat recycling
             Transform treatTransform = platform.transform.Find("FishTreat");
             if (treatTransform != null)
@@ -1170,11 +1874,48 @@ namespace MyProject
                     FishTreat fishTreat = treatTransform.GetComponent<FishTreat>();
                     if (fishTreat != null)
                     {
+                        MovingPlatform movingComp = platform.GetComponent<MovingPlatform>();
+                        bool isRisky = isFragile || (movingComp != null && movingComp.IsMoving);
+                        bool isGolden = isRisky && (Random.value <= goldenFishSpawnChance);
+                        fishTreat.SetGolden(isGolden, fishTreatSprite, fishTreatGoldSprite);
                         fishTreat.SetBasePosition(chosenFishTreatLocalPos);
                     }
                     else
                     {
                         treatTransform.localPosition = chosenFishTreatLocalPos;
+                    }
+                }
+            }
+
+            // Handle spring pad recycling
+            Transform springTransform = platform.transform.Find("SpringPad");
+            if (springTransform == null)
+            {
+                CreateSpringPadChild(platform, false, Vector3.zero);
+                springTransform = platform.transform.Find("SpringPad");
+            }
+            if (springTransform != null)
+            {
+                springTransform.gameObject.SetActive(shouldSpawnSpringPad);
+                if (shouldSpawnSpringPad)
+                {
+                    float px = platformScale.x;
+                    float py = platformScale.y;
+
+                    float localY = 0.50f + ((springPadScale * 0.45f) / py);
+                    Vector3 chosenSpringPadLocalPos = new Vector3(0f, localY, 0f);
+                    Vector3 padScale = new Vector3(springPadScale / px, springPadScale / py, 1f);
+
+                    springTransform.localPosition = chosenSpringPadLocalPos;
+                    SpringPad pad = springTransform.GetComponent<SpringPad>();
+                    if (pad != null)
+                    {
+                        pad.SetBaseScale(padScale);
+                        pad.ResetPad();
+                    }
+                    else
+                    {
+                        springTransform.localScale = padScale;
                     }
                 }
             }
@@ -1300,6 +2041,10 @@ namespace MyProject
                 // Avoid fragile crumbling platforms for respawn
                 FragilePlatform fragile = p.GetComponent<FragilePlatform>();
                 if (fragile != null && fragile.enabled) continue;
+
+                // Avoid moving platforms for respawn
+                MovingPlatform mp = p.GetComponent<MovingPlatform>();
+                if (mp != null && mp.IsMoving) continue;
 
                 // Avoid platforms with an active enemy mouse
                 Transform enemy = p.transform.Find("Enemy");
