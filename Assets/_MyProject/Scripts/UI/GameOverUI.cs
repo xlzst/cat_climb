@@ -106,7 +106,7 @@ namespace MyProject.UI
                     int diff = Mathf.Max(1, bestMeters - finalMeters);
                     celebrationBannerText.gameObject.SetActive(true);
                     celebrationBannerText.text = $"Only {diff}m from your best!";
-                    celebrationBannerText.color = UIStyleKit.TextSecondary;
+                    celebrationBannerText.color = UIStyleKit.CreamCardBg;
                 }
             }
 
@@ -321,7 +321,13 @@ namespace MyProject.UI
                 gameOverPanel.AddComponent<SafeAreaFitter>();
             }
 
-            // 0. Central Framed Summary Card behind score & stats
+            Image overlayImg = gameOverPanel.GetComponent<Image>();
+            if (overlayImg != null)
+            {
+                overlayImg.color = UIStyleKit.DimOverlayWarm;
+            }
+
+            // 0. Central Gold-Framed Warm Cream Summary Card
             Transform summaryCardTr = gameOverPanel.transform.Find("SummaryCard");
             if (summaryCardTr == null)
             {
@@ -337,7 +343,7 @@ namespace MyProject.UI
             cardRt.pivot = new Vector2(0.5f, 0.5f);
             cardRt.anchoredPosition = Vector2.zero;
             cardRt.sizeDelta = new Vector2(840f, 620f);
-            UIStyleKit.StylePanel(summaryCardTr.GetComponent<Image>(), UIStyleKit.PanelBgLight, highlighted: true);
+            UIStyleKit.StyleCreamCard(summaryCardTr.GetComponent<Image>(), goldHighlight: true);
 
             // 1. Celebration Banner (Top Feedback: New Best Record or Near-miss)
             if (celebrationBannerText == null && gameOverPanel != null)
@@ -362,10 +368,10 @@ namespace MyProject.UI
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(840f, 56f);
                 rt.anchoredPosition = Vector2.zero;
-                UIStyleKit.StyleText(celebrationBannerText, 26, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleHeaderText(celebrationBannerText, 28, UIStyleKit.AccentGold, TextAnchor.MiddleCenter, addShadow: true);
             }
 
-            // 2. Title ("GAME OVER") — ~2x larger (124pt)
+            // 2. Title ("GAME OVER")
             if (titleText == null && gameOverPanel != null)
             {
                 titleText = gameOverPanel.transform.Find("GameOverTitle")?.GetComponent<Text>();
@@ -378,7 +384,7 @@ namespace MyProject.UI
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(1020f, 180f);
                 rt.anchoredPosition = Vector2.zero;
-                UIStyleKit.StyleText(titleText, 124, new Color(1f, 0.42f, 0.44f, 1f), true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleHeaderText(titleText, 118, UIStyleKit.AccentCoral, TextAnchor.MiddleCenter, addShadow: true);
                 titleText.horizontalOverflow = HorizontalWrapMode.Overflow;
                 titleText.verticalOverflow = VerticalWrapMode.Overflow;
             }
@@ -400,10 +406,10 @@ namespace MyProject.UI
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(640f, 110f);
                 rt.anchoredPosition = new Vector2(0f, 195f);
-                UIStyleKit.StyleText(finalScoreText, 76, UIStyleKit.AccentCyan, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(finalScoreText, 76, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
             }
 
-            // 4. Fish Earned Text ("+N FISH") in a recessed pill inside SummaryCard
+            // 4. Fish Earned Text ("+N FISH") in a warm secondary pill inside SummaryCard
             Transform fishPillTr = summaryCardTr.Find("FishEarnedPillBg") ?? gameOverPanel.transform.Find("FishEarnedPillBg");
             if (fishPillTr == null)
             {
@@ -421,7 +427,7 @@ namespace MyProject.UI
             pillRt.pivot = new Vector2(0.5f, 0.5f);
             pillRt.anchoredPosition = new Vector2(0f, 76f);
             pillRt.sizeDelta = new Vector2(540f, 58f);
-            UIStyleKit.StyleInsetSlot(fishPillTr.GetComponent<Image>(), UIStyleKit.InsetBgDark);
+            UIStyleKit.StyleInsetSlot(fishPillTr.GetComponent<Image>(), UIStyleKit.CreamSecondaryBg);
 
             if (fishEarnedText == null && gameOverPanel != null)
             {
@@ -450,7 +456,7 @@ namespace MyProject.UI
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(520f, 48f);
                 rt.anchoredPosition = new Vector2(0f, 76f);
-                UIStyleKit.StyleText(fishEarnedText, 25, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(fishEarnedText, 24, UIStyleKit.AccentGoldDark, TextAnchor.MiddleCenter);
             }
 
             // 5. High Score Text ("BEST CLIMB: 210m") inside SummaryCard
@@ -470,7 +476,7 @@ namespace MyProject.UI
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(640f, 46f);
                 rt.anchoredPosition = new Vector2(0f, -6f);
-                UIStyleKit.StyleText(highScoreText, 27, new Color(1f, 0.92f, 0.45f, 1f), true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(highScoreText, 27, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
             }
 
             // 6. Run Stats Text ("MAX COMBO: 5x • WALL KICKS: 12 • MICE: 2") inside SummaryCard
@@ -500,13 +506,13 @@ namespace MyProject.UI
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(760f, 38f);
                 rt.anchoredPosition = new Vector2(0f, -72f);
-                UIStyleKit.StyleText(runStatsText, 19, UIStyleKit.TextSecondary, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(runStatsText, 19, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter);
             }
 
             // 6B. Per-Run Nickname Entry Row ("NICKNAME: [ Input ] [ SAVE NAME ]") inside SummaryCard
             EnsurePerRunNicknameRow(summaryCardTr);
 
-            // 7. Restart Button ("TRY AGAIN") - Prominent 3D beveled primary CTA
+            // 7. Restart Button ("TRY AGAIN") - Prominent Mint 3D beveled primary CTA
             if (restartButton == null && gameOverPanel != null)
             {
                 restartButton = gameOverPanel.transform.Find("RestartButton")?.GetComponent<Button>();
@@ -520,24 +526,24 @@ namespace MyProject.UI
                 rt.sizeDelta = new Vector2(500f, 106f);
                 rt.anchoredPosition = Vector2.zero;
 
-                UIStyleKit.StyleButton(restartButton, UIStyleKit.BtnGreen);
+                UIStyleKit.StyleButton(restartButton, UIStyleKit.AccentMint);
                 UIStyleKit.EnsureIconChild(
                     restartButton.transform,
                     "PlayIcon",
                     UIStyleKit.GetPlayIcon(),
                     new Vector2(0.18f, 0.54f),
                     new Vector2(38f, 38f),
-                    Color.white);
+                    UIStyleKit.TextOnDark);
 
                 Text txt = restartButton.GetComponentInChildren<Text>();
                 if (txt != null)
                 {
                     txt.text = "TRY AGAIN";
-                    UIStyleKit.StyleText(txt, 36, Color.white, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleButtonText(txt, 34, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
                 }
             }
 
-            // 8. Home / Main Menu Button ("MAIN MENU") - Clean secondary 3D beveled button
+            // 8. Home / Main Menu Button ("MAIN MENU") - Clean Wood 3D beveled button
             if (homeButton == null && gameOverPanel != null)
             {
                 Transform existingHome = gameOverPanel.transform.Find("HomeButton");
@@ -571,13 +577,13 @@ namespace MyProject.UI
                 rt.sizeDelta = new Vector2(380f, 82f);
                 rt.anchoredPosition = Vector2.zero;
 
-                UIStyleKit.StyleButton(homeButton, UIStyleKit.BtnSlate);
+                UIStyleKit.StyleButton(homeButton, UIStyleKit.WoodFrameBase);
 
                 Text txt = homeButton.GetComponentInChildren<Text>();
                 if (txt != null)
                 {
                     txt.text = "MAIN MENU";
-                    UIStyleKit.StyleText(txt, 25, Color.white, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleButtonText(txt, 25, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                 }
             }
         }
@@ -603,7 +609,7 @@ namespace MyProject.UI
                 inRt.pivot = new Vector2(0.5f, 0.5f);
                 inRt.anchoredPosition = new Vector2(-115f, 0f);
                 inRt.sizeDelta = new Vector2(490f, 64f);
-                UIStyleKit.StyleInsetSlot(inputGo.GetComponent<Image>(), UIStyleKit.InsetBgDark);
+                UIStyleKit.StyleInsetSlot(inputGo.GetComponent<Image>(), UIStyleKit.CreamSecondaryBg);
 
                 GameObject txtChild = new GameObject("Text", typeof(RectTransform), typeof(Text));
                 txtChild.transform.SetParent(inputGo.transform, false);
@@ -614,7 +620,7 @@ namespace MyProject.UI
                 tcRt.offsetMax = new Vector2(-16f, -4f);
                 Text inTxt = txtChild.GetComponent<Text>();
                 inTxt.supportRichText = false;
-                UIStyleKit.StyleText(inTxt, 24, Color.white, true, TextAnchor.MiddleLeft);
+                UIStyleKit.StyleBodyText(inTxt, 24, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
 
                 GameObject phChild = new GameObject("Placeholder", typeof(RectTransform), typeof(Text));
                 phChild.transform.SetParent(inputGo.transform, false);
@@ -625,7 +631,7 @@ namespace MyProject.UI
                 phRt.offsetMax = new Vector2(-16f, -4f);
                 Text phTxt = phChild.GetComponent<Text>();
                 phTxt.text = "Enter nickname for this record...";
-                UIStyleKit.StyleText(phTxt, 20, new Color(0.55f, 0.62f, 0.74f, 0.75f), false, TextAnchor.MiddleLeft);
+                UIStyleKit.StyleBodyText(phTxt, 20, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Normal);
 
                 recordNameInput = inputGo.GetComponent<InputField>();
                 recordNameInput.textComponent = inTxt;
@@ -643,7 +649,7 @@ namespace MyProject.UI
                 btnRt.sizeDelta = new Vector2(210f, 64f);
 
                 saveNameButton = btnGo.GetComponent<Button>();
-                UIStyleKit.StyleButton(saveNameButton, UIStyleKit.BtnBlue);
+                UIStyleKit.StyleButton(saveNameButton, UIStyleKit.AccentGold);
 
                 GameObject lblGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
                 lblGo.transform.SetParent(btnGo.transform, false);
@@ -654,7 +660,7 @@ namespace MyProject.UI
                 lblRt.offsetMax = Vector2.zero;
                 saveNameStatusText = lblGo.GetComponent<Text>();
                 saveNameStatusText.text = "SAVE NAME";
-                UIStyleKit.StyleText(saveNameStatusText, 21, Color.white, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleButtonText(saveNameStatusText, 21, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
             }
             else
             {

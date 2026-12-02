@@ -98,13 +98,9 @@ namespace MyProject.UI
         private readonly List<Text> skinStatusTexts = new List<Text>();
         private readonly List<CardView> cardViews = new List<CardView>();
 
-        private const int ITEMS_PER_PAGE = 9;
-        private int currentPageIndex = 0;
-
         private CosmeticCategory activeCategory = CosmeticCategory.Skins;
         private int selectedSlotIndex = 0;
 
-        // Preview overrides when user taps a locked item to try it on
         private string previewOverrideSkinId;
         private string previewOverrideHatId;
         private string previewOverrideTrailId;
@@ -112,17 +108,16 @@ namespace MyProject.UI
 
         private Transform wardrobeCabinetTr;
         private Transform cabinetInnerTrayTr;
+        private ScrollRect wardrobeScrollRect;
+        private RectTransform gridContentRt;
+        private GridLayoutGroup gridLayoutGroup;
+        private ResponsiveGridSizer gridSizer;
+
         private Button tabSkinsBtn;
         private Button tabHatsBtn;
         private Button tabTrailsBtn;
         private Button tabSkyBtn;
 
-        // Pagination UI elements
-        private Button prevPageBtn;
-        private Button nextPageBtn;
-        private Text pageIndicatorText;
-
-        // Header & Live Preview Stage UI elements
         private Text headerCoinPillText;
         private RectTransform stageCatRoot;
         private Image stageSkyBackdropImg;
@@ -136,7 +131,6 @@ namespace MyProject.UI
         private Text stageItemDescText;
         private Text loadoutSummaryText;
 
-        // Bottom context-sensitive primary action button
         private Button primaryActionButton;
         private Text primaryActionText;
         private Coroutine stageBounceCoroutine;
@@ -173,6 +167,10 @@ namespace MyProject.UI
             EnsureCosmeticTabsAndCards();
             SyncSelectedSlotToEquipped();
             RefreshUI();
+            if (wardrobeScrollRect != null)
+            {
+                wardrobeScrollRect.verticalNormalizedPosition = 1f;
+            }
         }
 
         public void Hide()
@@ -234,43 +232,31 @@ namespace MyProject.UI
             string equippedId = GetSelectedId(activeCategory);
             int idx = items.FindIndex(it => it.id == equippedId);
             selectedSlotIndex = idx >= 0 ? idx : 0;
-            currentPageIndex = selectedSlotIndex / ITEMS_PER_PAGE;
         }
 
         private void EnsureCosmeticTabsAndCards()
         {
             if (shopPanel == null) return;
 
-            if (shopPanel.GetComponent<SafeAreaFitter>() == null)
-            {
-                shopPanel.AddComponent<SafeAreaFitter>();
-            }
+            // 0. Cozy Warm Wood Plank Cabin Backdrop & SafeArea Bleed
+            UIStyleKit.ApplyWoodScreenBackdrop(shopPanel);
 
-            Image panelBg = shopPanel.GetComponent<Image>();
-            if (panelBg != null)
-            {
-                panelBg.color = new Color(0.06f, 0.08f, 0.14f, 0.97f);
-            }
-
-            // 1. Top Header Bar (Top-left Back < button, Center Title, Top-right Fish Coin Pill)
+            // 1. Top Header Bar (Coral Back Button, Wooden Signboard Title, Golden Wood Fish Pill)
             EnsureHeaderBar();
 
-            // 2. Live Cat Preview Stage at top of Wardrobe
+            // 2. Live Cat Preview Stage at top of Wardrobe (Cream card + Wooden Viewport)
             EnsurePreviewStage();
 
-            // 3. Central Wardrobe Cabinet Box & Inner Tray
+            // 3. Central Wood-Framed Wardrobe Cabinet Box, Recessed Tray & ScrollRect
             EnsureWardrobeCabinet();
 
-            // 4. Folder Tabs attached to top rim of WardrobeCabinet
+            // 4. Pastel Folder Tabs attached to top rim of WardrobeCabinet
             EnsureCategoryTabsBar();
 
-            // 5. 3-Column x 2-Row Wardrobe Item Grid inside Cabinet Box
+            // 5. Responsive 3-Column Scrollable Grid Cards inside GridContent
             EnsureWardrobeGridCards();
 
-            // 6. Pagination Bar inside bottom of Cabinet Box
-            EnsurePaginationBar();
-
-            // 7. Bottom Context-Sensitive Primary Action Button
+            // 6. Bottom Chunky Mint/Gold Primary Action Button
             EnsurePrimaryActionButton();
         }
 
@@ -292,14 +278,21 @@ namespace MyProject.UI
             cabRt.anchorMin = new Vector2(0.04f, 0f);
             cabRt.anchorMax = new Vector2(0.96f, 1f);
             cabRt.pivot = new Vector2(0.5f, 0.5f);
-            cabRt.offsetMin = new Vector2(0f, 168f);
-            cabRt.offsetMax = new Vector2(0f, -504f);
+            cabRt.offsetMin = new Vector2(0f, 166f);
+            cabRt.offsetMax = new Vector2(0f, -492f);
 
             Image cabImg = wardrobeCabinetTr.GetComponent<Image>();
-            UIStyleKit.StylePanel(cabImg, UIStyleKit.PanelBgDark, highlighted: true);
+            UIStyleKit.StyleWoodFrame(cabImg);
             cabImg.raycastTarget = false;
 
-            // Recessed Inner Tray behind grid cards (stretches to fill cabinet between tabs & page bar)
+            // Remove/hide any legacy pagination bar from earlier layouts
+            Transform legacyPageBar = wardrobeCabinetTr.Find("CabinetPageBar");
+            if (legacyPageBar != null)
+            {
+                legacyPageBar.gameObject.SetActive(false);
+            }
+
+            // Recessed Inner Wood Tray filling the entire cabinet (no pagination footer needed!)
             Transform trayTr = wardrobeCabinetTr.Find("CabinetInnerTray");
             if (trayTr == null)
             {
@@ -313,17 +306,103 @@ namespace MyProject.UI
             trayRt.anchorMin = Vector2.zero;
             trayRt.anchorMax = Vector2.one;
             trayRt.pivot = new Vector2(0.5f, 0.5f);
-            trayRt.offsetMin = new Vector2(16f, 74f);
-            trayRt.offsetMax = new Vector2(-16f, -16f);
+            trayRt.offsetMin = new Vector2(14f, 14f);
+            trayRt.offsetMax = new Vector2(-14f, -14f);
 
             Image trayImg = trayTr.GetComponent<Image>();
-            UIStyleKit.StyleInsetSlot(trayImg, UIStyleKit.InsetBgDark);
+            UIStyleKit.StyleWoodTray(trayImg);
             trayImg.raycastTarget = false;
+
+            EnsureWardrobeScrollView();
+        }
+
+        private void EnsureWardrobeScrollView()
+        {
+            if (cabinetInnerTrayTr == null) return;
+
+            Transform scrollTr = cabinetInnerTrayTr.Find("WardrobeScrollView");
+            if (scrollTr == null)
+            {
+                GameObject scrollGo = new GameObject("WardrobeScrollView", typeof(RectTransform), typeof(ScrollRect));
+                scrollGo.transform.SetParent(cabinetInnerTrayTr, false);
+                scrollTr = scrollGo.transform;
+            }
+
+            RectTransform scrollRt = scrollTr.GetComponent<RectTransform>();
+            scrollRt.anchorMin = Vector2.zero;
+            scrollRt.anchorMax = Vector2.one;
+            scrollRt.offsetMin = new Vector2(6f, 6f);
+            scrollRt.offsetMax = new Vector2(-6f, -6f);
+
+            wardrobeScrollRect = scrollTr.GetComponent<ScrollRect>();
+            wardrobeScrollRect.horizontal = false;
+            wardrobeScrollRect.vertical = true;
+            wardrobeScrollRect.movementType = ScrollRect.MovementType.Elastic;
+            wardrobeScrollRect.elasticity = 0.1f;
+            wardrobeScrollRect.inertia = true;
+            wardrobeScrollRect.decelerationRate = 0.135f;
+            wardrobeScrollRect.scrollSensitivity = 35f;
+
+            Transform viewportTr = scrollTr.Find("Viewport");
+            if (viewportTr == null)
+            {
+                GameObject vpGo = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+                vpGo.transform.SetParent(scrollTr, false);
+                viewportTr = vpGo.transform;
+            }
+            RectTransform vpRt = viewportTr.GetComponent<RectTransform>();
+            vpRt.anchorMin = Vector2.zero;
+            vpRt.anchorMax = Vector2.one;
+            vpRt.offsetMin = Vector2.zero;
+            vpRt.offsetMax = Vector2.zero;
+
+            Image vpImg = viewportTr.GetComponent<Image>();
+            vpImg.sprite = null;
+            vpImg.color = Color.clear;
+            vpImg.raycastTarget = true;
+
+            if (viewportTr.GetComponent<RectMask2D>() == null)
+            {
+                viewportTr.gameObject.AddComponent<RectMask2D>();
+            }
+
+            Transform contentTr = viewportTr.Find("GridContent");
+            if (contentTr == null)
+            {
+                GameObject contentGo = new GameObject("GridContent", typeof(RectTransform), typeof(GridLayoutGroup), typeof(ContentSizeFitter), typeof(ResponsiveGridSizer));
+                contentGo.transform.SetParent(viewportTr, false);
+                contentTr = contentGo.transform;
+            }
+
+            gridContentRt = contentTr.GetComponent<RectTransform>();
+            gridContentRt.anchorMin = new Vector2(0f, 1f);
+            gridContentRt.anchorMax = new Vector2(1f, 1f);
+            gridContentRt.pivot = new Vector2(0.5f, 1f);
+            gridContentRt.anchoredPosition = Vector2.zero;
+            gridContentRt.sizeDelta = Vector2.zero;
+
+            gridLayoutGroup = contentTr.GetComponent<GridLayoutGroup>() ?? contentTr.gameObject.AddComponent<GridLayoutGroup>();
+            gridLayoutGroup.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            gridLayoutGroup.constraintCount = 3;
+            gridLayoutGroup.padding = new RectOffset(10, 10, 10, 14);
+            gridLayoutGroup.spacing = new Vector2(14f, 14f);
+            gridLayoutGroup.startCorner = GridLayoutGroup.Corner.UpperLeft;
+            gridLayoutGroup.startAxis = GridLayoutGroup.Axis.Horizontal;
+            gridLayoutGroup.childAlignment = TextAnchor.UpperCenter;
+
+            ContentSizeFitter fitter = contentTr.GetComponent<ContentSizeFitter>() ?? contentTr.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            gridSizer = contentTr.GetComponent<ResponsiveGridSizer>() ?? contentTr.gameObject.AddComponent<ResponsiveGridSizer>();
+            gridSizer.Configure(vpRt, gridLayoutGroup, 3, 1.18f);
+
+            wardrobeScrollRect.viewport = vpRt;
+            wardrobeScrollRect.content = gridContentRt;
         }
 
         private void EnsureHeaderBar()
         {
-            // Keep highScoreText updated in background, hide standalone floating duplicate text
             if (highScoreText != null)
             {
                 highScoreText.gameObject.SetActive(false);
@@ -333,7 +412,6 @@ namespace MyProject.UI
                 coinsText.gameObject.SetActive(false);
             }
 
-            // Top-right Fish Coin Pill
             Transform coinPillTr = shopPanel.transform.Find("ShopCoinPill")
                 ?? shopPanel.transform.Find("SubscreenHeaderBar/ShopCoinPill");
             if (coinPillTr == null)
@@ -341,21 +419,6 @@ namespace MyProject.UI
                 GameObject pillGo = new GameObject("ShopCoinPill", typeof(RectTransform), typeof(Image));
                 pillGo.transform.SetParent(shopPanel.transform, false);
                 coinPillTr = pillGo.transform;
-
-                RectTransform rt = pillGo.GetComponent<RectTransform>();
-                rt.sizeDelta = new Vector2(236f, 68f);
-
-                Image img = pillGo.GetComponent<Image>();
-                UIStyleKit.StylePanel(img, UIStyleKit.PanelBgDark);
-                img.raycastTarget = false;
-
-                UIStyleKit.EnsureIconChild(
-                    coinPillTr,
-                    "FishIcon",
-                    UIStyleKit.GetFishIcon(),
-                    new Vector2(0.19f, 0.52f),
-                    new Vector2(36f, 36f),
-                    Color.white);
 
                 GameObject txtGo = new GameObject("CoinValue", typeof(RectTransform), typeof(Text));
                 txtGo.transform.SetParent(coinPillTr, false);
@@ -366,11 +429,27 @@ namespace MyProject.UI
                 txtRt.offsetMax = Vector2.zero;
 
                 headerCoinPillText = txtGo.GetComponent<Text>();
-                UIStyleKit.StyleText(headerCoinPillText, 26, UIStyleKit.AccentGold, true, TextAnchor.MiddleLeft);
             }
             else if (headerCoinPillText == null)
             {
                 headerCoinPillText = coinPillTr.Find("CoinValue")?.GetComponent<Text>();
+            }
+
+            Image pillImg = coinPillTr.GetComponent<Image>();
+            UIStyleKit.StyleWoodCoinPill(pillImg);
+            pillImg.raycastTarget = false;
+
+            UIStyleKit.EnsureIconChild(
+                coinPillTr,
+                "FishIcon",
+                UIStyleKit.GetFishIcon(),
+                new Vector2(0.20f, 0.54f),
+                new Vector2(36f, 36f),
+                Color.white);
+
+            if (headerCoinPillText != null)
+            {
+                UIStyleKit.StyleNumberText(headerCoinPillText, 28, UIStyleKit.TextOnDark, TextAnchor.MiddleLeft, onDarkBg: true);
             }
 
             RectTransform pillRt = coinPillTr.GetComponent<RectTransform>();
@@ -393,10 +472,10 @@ namespace MyProject.UI
             stageRt.anchorMax = new Vector2(0.96f, 1f);
             stageRt.pivot = new Vector2(0.5f, 1f);
             stageRt.anchoredPosition = new Vector2(0f, -130f);
-            stageRt.sizeDelta = new Vector2(0f, 290f);
+            stageRt.sizeDelta = new Vector2(0f, 282f);
 
             Image stageImg = stageTr.GetComponent<Image>();
-            UIStyleKit.StylePanel(stageImg, UIStyleKit.PanelBgLight, highlighted: true);
+            UIStyleKit.StyleCreamCard(stageImg, goldHighlight: false);
             stageImg.raycastTarget = false;
 
             if (stageCatBreedImg != null && stageLockedOverlayGo != null)
@@ -404,7 +483,7 @@ namespace MyProject.UI
                 return;
             }
 
-            // Left Recessed Stage Viewport (shows Sky + Trail + Breed + Hat live when unlocked, or Empty Locked state)
+            // Left Wooden Picture Frame Viewport
             Transform viewportTr = stageTr.Find("StageViewport");
             if (viewportTr == null)
             {
@@ -413,16 +492,16 @@ namespace MyProject.UI
                 viewportTr = vpGo.transform;
             }
             RectTransform vpRt = viewportTr.GetComponent<RectTransform>();
-            vpRt.anchorMin = new Vector2(0.025f, 0.08f);
-            vpRt.anchorMax = new Vector2(0.375f, 0.92f);
+            vpRt.anchorMin = new Vector2(0.025f, 0.07f);
+            vpRt.anchorMax = new Vector2(0.375f, 0.93f);
             vpRt.pivot = new Vector2(0.5f, 0.5f);
             vpRt.offsetMin = Vector2.zero;
             vpRt.offsetMax = Vector2.zero;
 
             Image vpImg = viewportTr.GetComponent<Image>();
-            UIStyleKit.StyleInsetSlot(vpImg, new Color(0.08f, 0.11f, 0.20f, 1f));
+            UIStyleKit.StyleWoodCubby(vpImg);
 
-            // Sky Backdrop stretched cleanly inside StageViewport
+            // Sky Backdrop framed inside the wooden viewport border
             stageSkyBackdropImg = UIStyleKit.EnsureIconChild(
                 viewportTr,
                 "SkyBackdrop",
@@ -431,8 +510,8 @@ namespace MyProject.UI
                 Vector2.zero,
                 Color.white);
             RectTransform skyRt = stageSkyBackdropImg.rectTransform;
-            skyRt.anchorMin = new Vector2(0.04f, 0.04f);
-            skyRt.anchorMax = new Vector2(0.96f, 0.96f);
+            skyRt.anchorMin = new Vector2(0.055f, 0.055f);
+            skyRt.anchorMax = new Vector2(0.945f, 0.945f);
             skyRt.offsetMin = Vector2.zero;
             skyRt.offsetMax = Vector2.zero;
             stageSkyBackdropImg.preserveAspect = false;
@@ -484,7 +563,7 @@ namespace MyProject.UI
                 new Vector2(initHatSize, initHatSize),
                 Color.white);
 
-            // Empty Locked Overlay inside StageViewport (shown whenever selected item is NOT yet unlocked)
+            // Empty Locked Overlay inside StageViewport
             Transform lockOverlayTr = viewportTr.Find("StageLockedOverlay");
             if (lockOverlayTr == null)
             {
@@ -493,13 +572,13 @@ namespace MyProject.UI
                 lockOverlayTr = lockGo.transform;
 
                 RectTransform lRt = lockGo.GetComponent<RectTransform>();
-                lRt.anchorMin = new Vector2(0.04f, 0.04f);
-                lRt.anchorMax = new Vector2(0.96f, 0.96f);
+                lRt.anchorMin = new Vector2(0.055f, 0.055f);
+                lRt.anchorMax = new Vector2(0.945f, 0.945f);
                 lRt.offsetMin = Vector2.zero;
                 lRt.offsetMax = Vector2.zero;
 
                 Image lBg = lockGo.GetComponent<Image>();
-                UIStyleKit.StyleInsetSlot(lBg, new Color(0.05f, 0.07f, 0.13f, 0.98f));
+                UIStyleKit.StyleInsetSlot(lBg, new Color(0.28f, 0.17f, 0.10f, 0.96f));
                 lBg.raycastTarget = false;
 
                 UIStyleKit.EnsureIconChild(
@@ -508,7 +587,7 @@ namespace MyProject.UI
                     UIStyleKit.GetLockIcon(),
                     new Vector2(0.5f, 0.65f),
                     new Vector2(68f, 68f),
-                    UIStyleKit.AccentGold);
+                    Color.white);
 
                 GameObject lockTitleGo = new GameObject("LockedTitle", typeof(RectTransform), typeof(Text));
                 lockTitleGo.transform.SetParent(lockOverlayTr, false);
@@ -519,7 +598,7 @@ namespace MyProject.UI
                 ltRt.offsetMax = Vector2.zero;
                 Text ltTxt = lockTitleGo.GetComponent<Text>();
                 ltTxt.text = "LOCKED";
-                UIStyleKit.StyleText(ltTxt, 26, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleHeaderText(ltTxt, 24, UIStyleKit.AccentGold, TextAnchor.MiddleCenter, addShadow: false);
 
                 GameObject lockReqGo = new GameObject("LockedReqText", typeof(RectTransform), typeof(Text));
                 lockReqGo.transform.SetParent(lockOverlayTr, false);
@@ -529,7 +608,7 @@ namespace MyProject.UI
                 lrRt.offsetMin = Vector2.zero;
                 lrRt.offsetMax = Vector2.zero;
                 stageLockedReqText = lockReqGo.GetComponent<Text>();
-                UIStyleKit.StyleText(stageLockedReqText, 17, UIStyleKit.TextSecondary, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(stageLockedReqText, 17, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: false);
             }
             else
             {
@@ -538,16 +617,24 @@ namespace MyProject.UI
             stageLockedOverlayGo = lockOverlayTr.gameObject;
             stageLockedOverlayGo.SetActive(false);
 
-            // Right Info Column inside PreviewStage (normalized X anchors for any screen width)
-            stageCategoryTagText = EnsureStageText(stageTr, "CategoryTag", new Vector2(0.405f, 0.78f), new Vector2(0.975f, 0.92f), 19, UIStyleKit.AccentCyan, TextAnchor.MiddleLeft);
-            stageItemTitleText = EnsureStageText(stageTr, "ItemTitle", new Vector2(0.405f, 0.56f), new Vector2(0.975f, 0.76f), 32, UIStyleKit.TextPrimary, TextAnchor.MiddleLeft);
-            stageItemDescText = EnsureStageText(stageTr, "ItemDesc", new Vector2(0.405f, 0.27f), new Vector2(0.975f, 0.54f), 20, UIStyleKit.TextSecondary, TextAnchor.MiddleLeft);
-            stageItemDescText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            // Right Info Column inside Cream PreviewStage (crisp dark brown readable text, zero harsh outlines!)
+            stageCategoryTagText = EnsureStageText(stageTr, "CategoryTag", new Vector2(0.405f, 0.78f), new Vector2(0.975f, 0.92f), 18, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+            stageItemTitleText = EnsureStageText(stageTr, "ItemTitle", new Vector2(0.405f, 0.56f), new Vector2(0.975f, 0.76f), 32, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+            stageItemTitleText.resizeTextForBestFit = true;
+            stageItemTitleText.resizeTextMinSize = 22;
+            stageItemTitleText.resizeTextMaxSize = 34;
 
-            loadoutSummaryText = EnsureStageText(stageTr, "LoadoutSummaryText", new Vector2(0.405f, 0.07f), new Vector2(0.975f, 0.23f), 17, UIStyleKit.AccentGold, TextAnchor.MiddleLeft);
+            stageItemDescText = EnsureStageText(stageTr, "ItemDesc", new Vector2(0.405f, 0.26f), new Vector2(0.975f, 0.55f), 20, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Normal);
+            stageItemDescText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            stageItemDescText.verticalOverflow = VerticalWrapMode.Truncate;
+
+            loadoutSummaryText = EnsureStageText(stageTr, "LoadoutSummaryText", new Vector2(0.405f, 0.06f), new Vector2(0.975f, 0.24f), 17, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+            loadoutSummaryText.resizeTextForBestFit = true;
+            loadoutSummaryText.resizeTextMinSize = 13;
+            loadoutSummaryText.resizeTextMaxSize = 17;
         }
 
-        private Text EnsureStageText(Transform parent, string name, Vector2 minAnchor, Vector2 maxAnchor, int fontSize, Color color, TextAnchor align)
+        private Text EnsureStageText(Transform parent, string name, Vector2 minAnchor, Vector2 maxAnchor, int fontSize, Color color, TextAnchor align, FontStyle style)
         {
             Transform tr = parent.Find(name);
             if (tr == null)
@@ -564,7 +651,7 @@ namespace MyProject.UI
             rt.offsetMax = Vector2.zero;
 
             Text txt = tr.GetComponent<Text>();
-            UIStyleKit.StyleText(txt, fontSize, color, true, align);
+            UIStyleKit.StyleBodyText(txt, fontSize, color, align, style);
             return txt;
         }
 
@@ -595,11 +682,11 @@ namespace MyProject.UI
 
             if (tabSkinsBtn == null)
             {
-                Font font = UIStyleKit.GetFont();
-                tabSkinsBtn = CreateTabButton(existingTabs, font, "TabSkins", "BREEDS", UIStyleKit.GetWardrobeIcon(), 0);
-                tabHatsBtn = CreateTabButton(existingTabs, font, "TabHats", "HATS", UIStyleKit.GetHatIcon(), 1);
-                tabTrailsBtn = CreateTabButton(existingTabs, font, "TabTrails", "TRAILS", UIStyleKit.GetSparkleIcon(), 2);
-                tabSkyBtn = CreateTabButton(existingTabs, font, "TabSky", "SKY", BiomeManager.GetOrCreateSkyPreviewSprite("day"), 3);
+                Font font = UIStyleKit.GetReadableFont();
+                tabSkinsBtn = CreateTabButton(existingTabs, font, "TabSkins", "BREEDS", UIStyleKit.GetWardrobeIcon(), 0, UIStyleKit.TabSkyBlue);
+                tabHatsBtn = CreateTabButton(existingTabs, font, "TabHats", "HATS", UIStyleKit.GetHatIcon(), 1, UIStyleKit.TabHoneyGold);
+                tabTrailsBtn = CreateTabButton(existingTabs, font, "TabTrails", "TRAILS", UIStyleKit.GetSparkleIcon(), 2, UIStyleKit.TabPeriwinkle);
+                tabSkyBtn = CreateTabButton(existingTabs, font, "TabSky", "SKY", BiomeManager.GetOrCreateSkyPreviewSprite("day"), 3, UIStyleKit.TabCerulean);
 
                 tabSkinsBtn.onClick.AddListener(() => SwitchCategory(CosmeticCategory.Skins));
                 tabHatsBtn.onClick.AddListener(() => SwitchCategory(CosmeticCategory.Hats));
@@ -608,7 +695,7 @@ namespace MyProject.UI
             }
         }
 
-        private Button CreateTabButton(Transform parent, Font font, string name, string label, Sprite iconSprite, int tabIndex)
+        private Button CreateTabButton(Transform parent, Font font, string name, string label, Sprite iconSprite, int tabIndex, Color tabColor)
         {
             Transform existing = parent.Find(name);
             GameObject go = existing != null
@@ -650,16 +737,19 @@ namespace MyProject.UI
             Text txt = txtGo.GetComponent<Text>();
             txt.font = font;
             txt.text = label;
-            UIStyleKit.StyleText(txt, 22, Color.white, true, TextAnchor.MiddleLeft);
+            UIStyleKit.StyleButtonText(txt, 21, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
+            txt.alignment = TextAnchor.MiddleLeft;
 
-            UIStyleKit.StyleTabButton(btn, false);
+            UIStyleKit.StyleTabButton(btn, false, tabColor);
             return btn;
         }
 
         private void EnsureWardrobeGridCards()
         {
             if (wardrobeCabinetTr == null) return;
-            Transform cardContainer = cabinetInnerTrayTr != null ? cabinetInnerTrayTr : wardrobeCabinetTr;
+            Transform cardContainer = gridContentRt != null
+                ? (Transform)gridContentRt
+                : (cabinetInnerTrayTr != null ? cabinetInnerTrayTr : wardrobeCabinetTr);
 
             if (cardViews.Count == 0)
             {
@@ -667,11 +757,13 @@ namespace MyProject.UI
                 for (int i = 0; i < AvailableSkins.Count; i++)
                 {
                     Transform cardTr = cardContainer.Find($"SkinCard_{AvailableSkins[i].id}")
+                        ?? (cabinetInnerTrayTr != null ? cabinetInnerTrayTr.Find($"SkinCard_{AvailableSkins[i].id}") : null)
                         ?? wardrobeCabinetTr.Find($"SkinCard_{AvailableSkins[i].id}")
                         ?? shopPanel.transform.Find($"SkinCard_{AvailableSkins[i].id}");
                     if (cardTr == null && i < LegacySkinCardIds.Length)
                     {
                         cardTr = cardContainer.Find($"SkinCard_{LegacySkinCardIds[i]}")
+                            ?? (cabinetInnerTrayTr != null ? cabinetInnerTrayTr.Find($"SkinCard_{LegacySkinCardIds[i]}") : null)
                             ?? wardrobeCabinetTr.Find($"SkinCard_{LegacySkinCardIds[i]}")
                             ?? shopPanel.transform.Find($"SkinCard_{LegacySkinCardIds[i]}");
                     }
@@ -687,29 +779,64 @@ namespace MyProject.UI
                     cardViews.Add(cv);
                 }
 
-                while (cardViews.Count < ITEMS_PER_PAGE && cardViews.Count > 0)
+                if (cardViews.Count == 0)
                 {
-                    GameObject clonedGo = Instantiate(cardViews[0].root, cardContainer);
-                    clonedGo.name = $"SkinCard_Slot_{cardViews.Count}";
-                    CardView clonedCv = BuildOrUpgradeGridCard(clonedGo.transform, cardViews.Count);
-                    cardViews.Add(clonedCv);
+                    GameObject fallbackCard = CreateFallbackCardObject(cardContainer, 0);
+                    cardViews.Add(BuildOrUpgradeGridCard(fallbackCard.transform, 0));
                 }
             }
-            else
+
+            EnsureWardrobeCardPoolCount(AvailableSkins.Count);
+        }
+
+        private void EnsureWardrobeCardPoolCount(int neededCount)
+        {
+            if (cardViews.Count == 0) return;
+            Transform cardContainer = gridContentRt != null
+                ? (Transform)gridContentRt
+                : (cabinetInnerTrayTr != null ? cabinetInnerTrayTr : wardrobeCabinetTr);
+
+            while (cardViews.Count < neededCount)
             {
-                for (int i = 0; i < cardViews.Count; i++)
-                {
-                    if (cardViews[i]?.root != null)
-                    {
-                        PositionGridCard(cardViews[i], i);
-                    }
-                }
+                GameObject clonedGo = Instantiate(cardViews[0].root, cardContainer);
+                clonedGo.name = $"SkinCard_Slot_{cardViews.Count}";
+                CardView clonedCv = BuildOrUpgradeGridCard(clonedGo.transform, cardViews.Count);
+                cardViews.Add(clonedCv);
             }
         }
 
-        private CardView BuildOrUpgradeGridCard(Transform cardTr, int slotIndex)
+        private static GameObject CreateFallbackCardObject(Transform parent, int index)
         {
-            Transform cardContainer = cabinetInnerTrayTr != null ? cabinetInnerTrayTr : wardrobeCabinetTr;
+            GameObject cardGo = new GameObject($"SkinCard_Slot_{index}", typeof(RectTransform), typeof(Image));
+            cardGo.transform.SetParent(parent, false);
+
+            GameObject colorGo = new GameObject("ColorPreview", typeof(RectTransform), typeof(Image));
+            colorGo.transform.SetParent(cardGo.transform, false);
+
+            GameObject nameGo = new GameObject("SkinName", typeof(RectTransform), typeof(Text));
+            nameGo.transform.SetParent(cardGo.transform, false);
+
+            GameObject descGo = new GameObject("SkinDesc", typeof(RectTransform), typeof(Text));
+            descGo.transform.SetParent(cardGo.transform, false);
+
+            GameObject eqBtnGo = new GameObject("EquipButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            eqBtnGo.transform.SetParent(cardGo.transform, false);
+            GameObject eqTxtGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            eqTxtGo.transform.SetParent(eqBtnGo.transform, false);
+            RectTransform eqTxtRt = eqTxtGo.GetComponent<RectTransform>();
+            eqTxtRt.anchorMin = Vector2.zero;
+            eqTxtRt.anchorMax = Vector2.one;
+            eqTxtRt.offsetMin = Vector2.zero;
+            eqTxtRt.offsetMax = Vector2.zero;
+
+            return cardGo;
+        }
+
+        private CardView BuildOrUpgradeGridCard(Transform cardTr, int itemIndex)
+        {
+            Transform cardContainer = gridContentRt != null
+                ? (Transform)gridContentRt
+                : (cabinetInnerTrayTr != null ? cabinetInnerTrayTr : wardrobeCabinetTr);
             if (cardContainer != null && cardTr.parent != cardContainer)
             {
                 cardTr.SetParent(cardContainer, false);
@@ -723,7 +850,7 @@ namespace MyProject.UI
                 nameText = cardTr.Find("SkinName")?.GetComponent<Text>(),
                 descText = cardTr.Find("SkinDesc")?.GetComponent<Text>(),
                 equipButton = cardTr.Find("EquipButton")?.GetComponent<Button>(),
-                statusText = cardTr.Find("EquipButton")?.GetComponentInChildren<Text>()
+                statusText = cardTr.Find("EquipButton")?.GetComponentInChildren<Text>(true)
             };
 
             Button rootBtn = cardTr.GetComponent<Button>();
@@ -737,8 +864,8 @@ namespace MyProject.UI
                 cardTr.gameObject.AddComponent<ButtonPressFeedback>();
             }
             rootBtn.onClick.RemoveAllListeners();
-            int capturedSlot = slotIndex;
-            rootBtn.onClick.AddListener(() => OnCardTileSelected(capturedSlot));
+            int capturedIndex = itemIndex;
+            rootBtn.onClick.AddListener(() => OnCardTileSelected(capturedIndex));
 
             Transform slotTr = cardTr.Find("IconSlot");
             if (slotTr == null)
@@ -752,14 +879,15 @@ namespace MyProject.UI
                 }
             }
             cv.iconSlotBg = slotTr.GetComponent<Image>();
-            UIStyleKit.StyleInsetSlot(cv.iconSlotBg, UIStyleKit.InsetBgDark);
+            UIStyleKit.StyleWoodCubby(cv.iconSlotBg);
+            cv.iconSlotBg.raycastTarget = false;
 
             cv.cornerBadge = UIStyleKit.EnsureIconChild(
                 cardTr,
                 "CornerBadge",
                 UIStyleKit.GetCheckIcon(),
-                new Vector2(0.88f, 0.86f),
-                new Vector2(30f, 30f),
+                new Vector2(0.87f, 0.86f),
+                new Vector2(32f, 32f),
                 Color.white);
 
             if (cv.equipButton != null)
@@ -772,32 +900,25 @@ namespace MyProject.UI
                 if (btnBg != null) btnBg.enabled = false;
             }
 
-            PositionGridCard(cv, slotIndex);
+            ConfigureGridCardChildren(cv);
             return cv;
         }
 
-        private void PositionGridCard(CardView cv, int slotIndex)
+        private void ConfigureGridCardChildren(CardView cv)
         {
             if (cv == null || cv.root == null) return;
-            Transform cardContainer = cabinetInnerTrayTr != null ? cabinetInnerTrayTr : wardrobeCabinetTr;
+            Transform cardContainer = gridContentRt != null
+                ? (Transform)gridContentRt
+                : (cabinetInnerTrayTr != null ? cabinetInnerTrayTr : wardrobeCabinetTr);
             if (cardContainer != null && cv.root.transform.parent != cardContainer)
             {
                 cv.root.transform.SetParent(cardContainer, false);
             }
 
-            // Responsive 3x3 normalized grid inside CabinetInnerTray (zero wasted gaps across aspect ratios)
-            int row = slotIndex / 3;
-            int col = slotIndex % 3;
-
             RectTransform rt = cv.root.GetComponent<RectTransform>();
             if (rt != null)
             {
                 rt.localScale = Vector3.one;
-                rt.anchorMin = new Vector2(col / 3f, (2 - row) / 3f);
-                rt.anchorMax = new Vector2((col + 1) / 3f, (3 - row) / 3f);
-                rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.offsetMin = new Vector2(7f, 7f);
-                rt.offsetMax = new Vector2(-7f, -7f);
             }
 
             if (cv.nameText != null)
@@ -805,16 +926,16 @@ namespace MyProject.UI
                 RectTransform nameRt = cv.nameText.GetComponent<RectTransform>();
                 if (nameRt != null)
                 {
-                    nameRt.anchorMin = new Vector2(0.06f, 0.76f);
-                    nameRt.anchorMax = new Vector2(0.84f, 0.95f);
+                    nameRt.anchorMin = new Vector2(0.06f, 0.77f);
+                    nameRt.anchorMax = new Vector2(0.82f, 0.95f);
                     nameRt.pivot = new Vector2(0.5f, 0.5f);
                     nameRt.offsetMin = Vector2.zero;
                     nameRt.offsetMax = Vector2.zero;
                 }
-                UIStyleKit.StyleText(cv.nameText, 20, UIStyleKit.TextPrimary, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleBodyText(cv.nameText, 20, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
                 cv.nameText.resizeTextForBestFit = true;
-                cv.nameText.resizeTextMinSize = 14;
-                cv.nameText.resizeTextMaxSize = 22;
+                cv.nameText.resizeTextMinSize = 13;
+                cv.nameText.resizeTextMaxSize = 20;
             }
 
             if (cv.descText != null)
@@ -825,8 +946,8 @@ namespace MyProject.UI
             if (cv.iconSlotBg != null)
             {
                 RectTransform slotRt = cv.iconSlotBg.GetComponent<RectTransform>();
-                slotRt.anchorMin = new Vector2(0.14f, 0.24f);
-                slotRt.anchorMax = new Vector2(0.86f, 0.74f);
+                slotRt.anchorMin = new Vector2(0.13f, 0.21f);
+                slotRt.anchorMax = new Vector2(0.87f, 0.75f);
                 slotRt.pivot = new Vector2(0.5f, 0.5f);
                 slotRt.offsetMin = Vector2.zero;
                 slotRt.offsetMax = Vector2.zero;
@@ -837,8 +958,8 @@ namespace MyProject.UI
                 RectTransform iconRt = cv.previewIcon.GetComponent<RectTransform>();
                 if (iconRt != null)
                 {
-                    iconRt.anchorMin = new Vector2(0.18f, 0.27f);
-                    iconRt.anchorMax = new Vector2(0.82f, 0.71f);
+                    iconRt.anchorMin = new Vector2(0.19f, 0.25f);
+                    iconRt.anchorMax = new Vector2(0.81f, 0.71f);
                     iconRt.pivot = new Vector2(0.5f, 0.5f);
                     iconRt.offsetMin = Vector2.zero;
                     iconRt.offsetMax = Vector2.zero;
@@ -852,8 +973,8 @@ namespace MyProject.UI
                 RectTransform btnRt = cv.equipButton.GetComponent<RectTransform>();
                 if (btnRt != null)
                 {
-                    btnRt.anchorMin = new Vector2(0.05f, 0.05f);
-                    btnRt.anchorMax = new Vector2(0.95f, 0.23f);
+                    btnRt.anchorMin = new Vector2(0.05f, 0.04f);
+                    btnRt.anchorMax = new Vector2(0.95f, 0.19f);
                     btnRt.pivot = new Vector2(0.5f, 0.5f);
                     btnRt.offsetMin = Vector2.zero;
                     btnRt.offsetMax = Vector2.zero;
@@ -865,111 +986,19 @@ namespace MyProject.UI
 
             if (cv.statusText != null)
             {
-                UIStyleKit.StyleText(cv.statusText, 17, Color.white, true, TextAnchor.MiddleCenter);
+                RectTransform stRt = cv.statusText.GetComponent<RectTransform>();
+                if (stRt != null)
+                {
+                    stRt.anchorMin = Vector2.zero;
+                    stRt.anchorMax = Vector2.one;
+                    stRt.offsetMin = Vector2.zero;
+                    stRt.offsetMax = Vector2.zero;
+                }
+                UIStyleKit.StyleNumberText(cv.statusText, 16, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                cv.statusText.horizontalOverflow = HorizontalWrapMode.Wrap;
                 cv.statusText.resizeTextForBestFit = true;
-                cv.statusText.resizeTextMinSize = 13;
-                cv.statusText.resizeTextMaxSize = 18;
-            }
-        }
-
-        private void EnsurePaginationBar()
-        {
-            if (wardrobeCabinetTr == null) return;
-
-            Transform pageBarTr = wardrobeCabinetTr.Find("CabinetPageBar");
-            if (pageBarTr == null)
-            {
-                GameObject barGo = new GameObject("CabinetPageBar", typeof(RectTransform));
-                barGo.transform.SetParent(wardrobeCabinetTr, false);
-                pageBarTr = barGo.transform;
-
-                prevPageBtn = CreatePaginationButton(pageBarTr, "PrevPageBtn", "<", new Vector2(-220f, 0f));
-                prevPageBtn.onClick.AddListener(OnPrevPageClicked);
-
-                GameObject indGo = new GameObject("PageIndicator", typeof(RectTransform), typeof(Text));
-                indGo.transform.SetParent(pageBarTr, false);
-                RectTransform indRt = indGo.GetComponent<RectTransform>();
-                indRt.anchorMin = new Vector2(0.5f, 0.5f);
-                indRt.anchorMax = new Vector2(0.5f, 0.5f);
-                indRt.pivot = new Vector2(0.5f, 0.5f);
-                indRt.anchoredPosition = Vector2.zero;
-                indRt.sizeDelta = new Vector2(320f, 44f);
-
-                pageIndicatorText = indGo.GetComponent<Text>();
-                UIStyleKit.StyleText(pageIndicatorText, 21, UIStyleKit.AccentCyan, true, TextAnchor.MiddleCenter);
-
-                nextPageBtn = CreatePaginationButton(pageBarTr, "NextPageBtn", ">", new Vector2(220f, 0f));
-                nextPageBtn.onClick.AddListener(OnNextPageClicked);
-            }
-            else
-            {
-                if (prevPageBtn == null) prevPageBtn = pageBarTr.Find("PrevPageBtn")?.GetComponent<Button>();
-                if (nextPageBtn == null) nextPageBtn = pageBarTr.Find("NextPageBtn")?.GetComponent<Button>();
-                if (pageIndicatorText == null) pageIndicatorText = pageBarTr.Find("PageIndicator")?.GetComponent<Text>();
-            }
-
-            RectTransform barRt = pageBarTr.GetComponent<RectTransform>();
-            barRt.anchorMin = new Vector2(0.03f, 0f);
-            barRt.anchorMax = new Vector2(0.97f, 0f);
-            barRt.pivot = new Vector2(0.5f, 0f);
-            barRt.anchoredPosition = new Vector2(0f, 12f);
-            barRt.sizeDelta = new Vector2(0f, 52f);
-        }
-
-        private Button CreatePaginationButton(Transform parent, string name, string arrowLabel, Vector2 pos)
-        {
-            GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(ButtonPressFeedback));
-            go.transform.SetParent(parent, false);
-
-            RectTransform rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = new Vector2(84f, 46f);
-
-            Button btn = go.GetComponent<Button>();
-            UIStyleKit.StyleButton(btn, UIStyleKit.BtnSlate);
-
-            GameObject txtGo = new GameObject("Text", typeof(RectTransform), typeof(Text));
-            txtGo.transform.SetParent(go.transform, false);
-            RectTransform txtRt = txtGo.GetComponent<RectTransform>();
-            txtRt.anchorMin = Vector2.zero;
-            txtRt.anchorMax = Vector2.one;
-            txtRt.sizeDelta = Vector2.zero;
-
-            Text txt = txtGo.GetComponent<Text>();
-            UIStyleKit.StyleText(txt, 22, Color.white, true, TextAnchor.MiddleCenter);
-            txt.text = arrowLabel;
-
-            return btn;
-        }
-
-        private void OnPrevPageClicked()
-        {
-            List<CatSkinItem> items = GetActiveItemList();
-            int totalPages = Mathf.Max(1, Mathf.CeilToInt(items.Count / (float)ITEMS_PER_PAGE));
-            if (currentPageIndex > 0)
-            {
-                currentPageIndex--;
-                selectedSlotIndex = currentPageIndex * ITEMS_PER_PAGE;
-                AudioManager.Instance?.PlayClick();
-                Haptics.Light();
-                RefreshUI();
-            }
-        }
-
-        private void OnNextPageClicked()
-        {
-            List<CatSkinItem> items = GetActiveItemList();
-            int totalPages = Mathf.Max(1, Mathf.CeilToInt(items.Count / (float)ITEMS_PER_PAGE));
-            if (currentPageIndex < totalPages - 1)
-            {
-                currentPageIndex++;
-                selectedSlotIndex = currentPageIndex * ITEMS_PER_PAGE;
-                AudioManager.Instance?.PlayClick();
-                Haptics.Light();
-                RefreshUI();
+                cv.statusText.resizeTextMinSize = 11;
+                cv.statusText.resizeTextMaxSize = 17;
             }
         }
 
@@ -994,14 +1023,17 @@ namespace MyProject.UI
             rt.anchorMin = new Vector2(0.04f, 0f);
             rt.anchorMax = new Vector2(0.96f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = new Vector2(0f, 64f);
-            rt.sizeDelta = new Vector2(0f, 88f);
+            rt.anchoredPosition = new Vector2(0f, 56f);
+            rt.sizeDelta = new Vector2(0f, 92f);
 
             primaryActionButton = actionTr.GetComponent<Button>();
-            primaryActionText = actionTr.GetComponentInChildren<Text>();
+            primaryActionText = actionTr.GetComponentInChildren<Text>(true);
             if (primaryActionText != null)
             {
-                UIStyleKit.StyleText(primaryActionText, 28, Color.white, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleButtonText(primaryActionText, 30, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
+                primaryActionText.resizeTextForBestFit = true;
+                primaryActionText.resizeTextMinSize = 18;
+                primaryActionText.resizeTextMaxSize = 34;
             }
 
             primaryActionButton.onClick.RemoveAllListeners();
@@ -1015,6 +1047,10 @@ namespace MyProject.UI
             AudioManager.Instance?.PlayClick();
             Haptics.Light();
             RefreshUI();
+            if (wardrobeScrollRect != null)
+            {
+                wardrobeScrollRect.verticalNormalizedPosition = 1f;
+            }
             if (stageCatBreedImg != null && stageCatBreedImg.gameObject.activeSelf)
             {
                 TriggerStageCatBounce();
@@ -1115,67 +1151,41 @@ namespace MyProject.UI
                 headerCoinPillText.text = $"{totalCoins}";
             }
 
-            UpdateTabHighlight(tabSkinsBtn, activeCategory == CosmeticCategory.Skins);
-            UpdateTabHighlight(tabHatsBtn, activeCategory == CosmeticCategory.Hats);
-            UpdateTabHighlight(tabTrailsBtn, activeCategory == CosmeticCategory.Trails);
-            UpdateTabHighlight(tabSkyBtn, activeCategory == CosmeticCategory.Sky);
+            UpdateTabHighlight(tabSkinsBtn, activeCategory == CosmeticCategory.Skins, UIStyleKit.TabSkyBlue);
+            UpdateTabHighlight(tabHatsBtn, activeCategory == CosmeticCategory.Hats, UIStyleKit.TabHoneyGold);
+            UpdateTabHighlight(tabTrailsBtn, activeCategory == CosmeticCategory.Trails, UIStyleKit.TabPeriwinkle);
+            UpdateTabHighlight(tabSkyBtn, activeCategory == CosmeticCategory.Sky, UIStyleKit.TabCerulean);
 
             List<CatSkinItem> items = GetActiveItemList();
-            int totalPages = Mathf.Max(1, Mathf.CeilToInt(items.Count / (float)ITEMS_PER_PAGE));
-            currentPageIndex = Mathf.Clamp(currentPageIndex, 0, totalPages - 1);
+            EnsureWardrobeCardPoolCount(items.Count);
 
             if (selectedSlotIndex < 0 || selectedSlotIndex >= items.Count)
             {
                 selectedSlotIndex = 0;
             }
 
-            // Ensure current page contains the selected item
-            if (selectedSlotIndex / ITEMS_PER_PAGE != currentPageIndex)
-            {
-                currentPageIndex = selectedSlotIndex / ITEMS_PER_PAGE;
-            }
-
-            // Update Pagination Bar UI (clean ASCII page label supported by PixelifySans)
-            if (pageIndicatorText != null)
-            {
-                pageIndicatorText.text = $"PAGE {currentPageIndex + 1} / {totalPages}";
-            }
-
-            if (prevPageBtn != null)
-            {
-                prevPageBtn.interactable = (currentPageIndex > 0);
-                UIStyleKit.StyleButton(prevPageBtn, currentPageIndex > 0 ? UIStyleKit.BtnBlue : UIStyleKit.BtnSlate);
-            }
-            if (nextPageBtn != null)
-            {
-                nextPageBtn.interactable = (currentPageIndex < totalPages - 1);
-                UIStyleKit.StyleButton(nextPageBtn, currentPageIndex < totalPages - 1 ? UIStyleKit.BtnBlue : UIStyleKit.BtnSlate);
-            }
-
             string equippedId = GetSelectedId(activeCategory);
-            int pageStartIndex = currentPageIndex * ITEMS_PER_PAGE;
 
             for (int i = 0; i < cardViews.Count; i++)
             {
                 CardView cv = cardViews[i];
                 if (cv == null || cv.root == null) continue;
 
-                int itemIndex = pageStartIndex + i;
-                if (itemIndex >= items.Count)
+                if (i >= items.Count)
                 {
                     cv.root.SetActive(false);
                     continue;
                 }
 
                 cv.root.SetActive(true);
-                CatSkinItem item = items[itemIndex];
+                CatSkinItem item = items[i];
 
                 if (cv.nameText != null) cv.nameText.text = item.skinName;
                 if (cv.descText != null) cv.descText.text = item.description;
 
                 bool isUnlocked = IsItemUnlocked(activeCategory, item, currentHighScore);
                 bool isEquipped = equippedId == item.id;
-                bool isHighlighted = (itemIndex == selectedSlotIndex) || isEquipped;
+                bool isSelected = i == selectedSlotIndex;
 
                 if (cv.previewIcon != null)
                 {
@@ -1188,7 +1198,7 @@ namespace MyProject.UI
                         cv.previewIcon.sprite = skinSp;
                         cv.previewIcon.color = isUnlocked
                             ? (skinSp != null ? Color.white : item.tintColor)
-                            : new Color(0.42f, 0.46f, 0.56f, 0.88f);
+                            : new Color(0.56f, 0.50f, 0.44f, 0.86f);
                     }
                     else if (activeCategory == CosmeticCategory.Hats)
                     {
@@ -1198,12 +1208,12 @@ namespace MyProject.UI
                             cv.previewIcon.sprite = hatSp;
                             cv.previewIcon.color = isUnlocked
                                 ? (hatSp != null ? Color.white : item.tintColor)
-                                : new Color(0.42f, 0.46f, 0.56f, 0.88f);
+                                : new Color(0.56f, 0.50f, 0.44f, 0.86f);
                         }
                         else
                         {
                             cv.previewIcon.sprite = UIStyleKit.GetHatIcon();
-                            cv.previewIcon.color = new Color(0.45f, 0.52f, 0.68f, 0.65f);
+                            cv.previewIcon.color = new Color(0.70f, 0.62f, 0.54f, 0.72f);
                         }
                     }
                     else if (activeCategory == CosmeticCategory.Sky)
@@ -1212,25 +1222,33 @@ namespace MyProject.UI
                         cv.previewIcon.sprite = skySp;
                         cv.previewIcon.color = isUnlocked
                             ? (skySp != null ? Color.white : item.tintColor)
-                            : new Color(0.42f, 0.46f, 0.56f, 0.88f);
+                            : new Color(0.56f, 0.50f, 0.44f, 0.86f);
                     }
                     else
                     {
                         cv.previewIcon.sprite = UIStyleKit.GetTrailPreviewIcon(item.id);
                         cv.previewIcon.color = isUnlocked
                             ? Color.white
-                            : new Color(0.42f, 0.46f, 0.56f, 0.88f);
+                            : new Color(0.56f, 0.50f, 0.44f, 0.86f);
                     }
                 }
 
                 if (cv.cardBg != null)
                 {
-                    Color cardTint = isEquipped
-                        ? new Color(0.18f, 0.28f, 0.36f, 0.98f)
-                        : (itemIndex == selectedSlotIndex
-                            ? new Color(0.22f, 0.27f, 0.42f, 0.98f)
-                            : UIStyleKit.PanelBgLight);
-                    UIStyleKit.StylePanel(cv.cardBg, cardTint, highlighted: isHighlighted);
+                    if (isEquipped)
+                    {
+                        cv.cardBg.sprite = UIStyleKit.GetGoldCreamCardSprite();
+                    }
+                    else if (isSelected)
+                    {
+                        cv.cardBg.sprite = UIStyleKit.GetSelectedCreamCardSprite();
+                    }
+                    else
+                    {
+                        cv.cardBg.sprite = UIStyleKit.GetCreamCardSprite();
+                    }
+                    cv.cardBg.type = Image.Type.Sliced;
+                    cv.cardBg.color = Color.white;
                 }
 
                 if (cv.cornerBadge != null)
@@ -1239,11 +1257,13 @@ namespace MyProject.UI
                     {
                         cv.cornerBadge.gameObject.SetActive(true);
                         cv.cornerBadge.sprite = UIStyleKit.GetCheckIcon();
+                        cv.cornerBadge.color = Color.white;
                     }
                     else if (!isUnlocked)
                     {
                         cv.cornerBadge.gameObject.SetActive(true);
                         cv.cornerBadge.sprite = UIStyleKit.GetLockIcon();
+                        cv.cornerBadge.color = Color.white;
                     }
                     else
                     {
@@ -1256,22 +1276,22 @@ namespace MyProject.UI
                     if (isEquipped)
                     {
                         cv.statusText.text = "EQUIPPED";
-                        cv.statusText.color = UIStyleKit.BtnGreen;
+                        cv.statusText.color = UIStyleKit.AccentMintDark;
                     }
                     else if (isUnlocked)
                     {
                         cv.statusText.text = "OWNED";
-                        cv.statusText.color = UIStyleKit.AccentCyan;
+                        cv.statusText.color = UIStyleKit.TextDarkBrown;
                     }
                     else if (totalCoins >= item.coinPrice)
                     {
-                        cv.statusText.text = $"{item.coinPrice} FISH - {item.unlockScore}m";
-                        cv.statusText.color = UIStyleKit.AccentGold;
+                        cv.statusText.text = $"{item.coinPrice} FISH • {item.unlockScore}m";
+                        cv.statusText.color = UIStyleKit.AccentGoldDark;
                     }
                     else
                     {
-                        cv.statusText.text = $"{item.coinPrice} FISH - {item.unlockScore}m";
-                        cv.statusText.color = UIStyleKit.TextSecondary;
+                        cv.statusText.text = $"{item.coinPrice} FISH • {item.unlockScore}m";
+                        cv.statusText.color = UIStyleKit.TextMutedBrown;
                     }
                 }
 
@@ -1281,6 +1301,12 @@ namespace MyProject.UI
                     Image btnImg = cv.equipButton.GetComponent<Image>();
                     if (btnImg != null) btnImg.enabled = false;
                 }
+            }
+
+            gridSizer?.RefreshCellSize();
+            if (gridContentRt != null)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(gridContentRt);
             }
 
             UpdatePreviewStageAndPrimaryAction(items, currentHighScore, totalCoins);
@@ -1294,7 +1320,6 @@ namespace MyProject.UI
             bool isUnlocked = IsItemUnlocked(activeCategory, focusedItem, currentHighScore);
             bool isEquipped = GetSelectedId(activeCategory) == focusedItem.id;
 
-            // Keep preview stage empty/locked when the selected item is NOT yet unlocked (user requirement)
             if (!isUnlocked)
             {
                 if (stageSkyBackdropImg != null) stageSkyBackdropImg.gameObject.SetActive(false);
@@ -1417,40 +1442,46 @@ namespace MyProject.UI
             {
                 if (isEquipped)
                 {
-                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.BtnGreen);
-                    primaryActionText.text = $"{focusedItem.skinName.ToUpperInvariant()} EQUIPPED";
+                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.AccentMint);
+                    ColorBlock cb = primaryActionButton.colors;
+                    cb.disabledColor = Color.white;
+                    primaryActionButton.colors = cb;
+                    primaryActionText.text = "EQUIPPED";
+                    UIStyleKit.StyleButtonText(primaryActionText, 34, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
                     primaryActionButton.interactable = false;
                 }
                 else if (isUnlocked)
                 {
-                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.BtnBlue);
-                    primaryActionText.text = $"EQUIP {focusedItem.skinName.ToUpperInvariant()}";
+                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.AccentMint);
+                    primaryActionText.text = "EQUIP";
+                    UIStyleKit.StyleButtonText(primaryActionText, 34, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
                     primaryActionButton.interactable = true;
                 }
                 else if (totalCoins >= focusedItem.coinPrice)
                 {
-                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.BtnGold);
-                    primaryActionText.text = $"BUY & EQUIP — {focusedItem.coinPrice} FISH";
+                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.AccentGold);
+                    primaryActionText.text = $"BUY & EQUIP  •  {focusedItem.coinPrice} FISH";
+                    UIStyleKit.StyleButtonText(primaryActionText, 28, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
                     primaryActionButton.interactable = true;
                 }
                 else
                 {
-                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.BtnSlate);
+                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.BtnDisabled);
                     primaryActionText.text = $"UNLOCK AT {focusedItem.unlockScore}m OR {focusedItem.coinPrice} FISH";
+                    UIStyleKit.StyleButtonText(primaryActionText, 22, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                     primaryActionButton.interactable = false;
                 }
             }
         }
 
-        private void UpdateTabHighlight(Button tabBtn, bool isActive)
+        private void UpdateTabHighlight(Button tabBtn, bool isActive, Color activeColor)
         {
             if (tabBtn == null) return;
-            UIStyleKit.StyleTabButton(tabBtn, isActive);
+            UIStyleKit.StyleTabButton(tabBtn, isActive, activeColor);
 
             RectTransform rt = tabBtn.GetComponent<RectTransform>();
             if (rt != null)
             {
-                // Preserve stretched horizontal anchors/offsets and only change vertical tab height
                 rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, isActive ? 74f : 64f);
             }
         }
@@ -1466,14 +1497,13 @@ namespace MyProject.UI
             }
         }
 
-        private void OnCardTileSelected(int localSlotIndex)
+        private void OnCardTileSelected(int itemIndex)
         {
             List<CatSkinItem> items = GetActiveItemList();
-            int globalIndex = currentPageIndex * ITEMS_PER_PAGE + localSlotIndex;
-            if (globalIndex < 0 || globalIndex >= items.Count) return;
+            if (itemIndex < 0 || itemIndex >= items.Count) return;
 
-            selectedSlotIndex = globalIndex;
-            CatSkinItem item = items[globalIndex];
+            selectedSlotIndex = itemIndex;
+            CatSkinItem item = items[itemIndex];
             ApplyPreviewOverride(activeCategory, item.id);
 
             AudioManager.Instance?.PlayClick();
@@ -1492,14 +1522,13 @@ namespace MyProject.UI
             OnCosmeticItemClicked(items[selectedSlotIndex]);
         }
 
-        private void OnCardSlotClicked(int localSlotIndex)
+        private void OnCardSlotClicked(int itemIndex)
         {
             List<CatSkinItem> items = GetActiveItemList();
-            int globalIndex = currentPageIndex * ITEMS_PER_PAGE + localSlotIndex;
-            if (globalIndex < 0 || globalIndex >= items.Count) return;
+            if (itemIndex < 0 || itemIndex >= items.Count) return;
 
-            selectedSlotIndex = globalIndex;
-            CatSkinItem item = items[globalIndex];
+            selectedSlotIndex = itemIndex;
+            CatSkinItem item = items[itemIndex];
             ApplyPreviewOverride(activeCategory, item.id);
             OnCosmeticItemClicked(item);
         }
@@ -1543,7 +1572,6 @@ namespace MyProject.UI
             }
             else
             {
-                // Locked & unaffordable: update preview stage & play error nudge
                 AudioManager.Instance?.PlayError();
                 Haptics.Warning();
                 ApplyPreviewOverride(item.category, item.id);

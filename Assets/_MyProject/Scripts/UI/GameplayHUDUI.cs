@@ -130,17 +130,17 @@ namespace MyProject.UI
                     pauseRt.sizeDelta = new Vector2(88f, 88f);
                 }
 
-                UIStyleKit.StyleButton(pauseButton, UIStyleKit.BtnSlate);
+                UIStyleKit.StyleButton(pauseButton, UIStyleKit.WoodFrameBase);
                 UIStyleKit.EnsureIconChild(
                     pauseButton.transform,
                     "PauseGlyph",
                     UIStyleKit.GetPauseIcon(),
                     new Vector2(0.5f, 0.54f),
                     new Vector2(44f, 44f),
-                    Color.white);
+                    UIStyleKit.TextOnDark);
             }
 
-            // 2. Combined Top-Left Score Card (Larger Altitude & BEST font sizes, pixel-pinned from top-left)
+            // 2. Combined Top-Left Warm Cream Score Card
             Transform scoreCardTr = transform.Find("ScoreCard");
             if (scoreCardTr != null)
             {
@@ -157,7 +157,7 @@ namespace MyProject.UI
                 Image scImg = scoreCardTr.GetComponent<Image>();
                 if (scImg != null)
                 {
-                    UIStyleKit.StylePanel(scImg, UIStyleKit.PanelBgDark);
+                    UIStyleKit.StyleCreamCard(scImg, goldHighlight: false);
                     scImg.raycastTarget = false;
                 }
 
@@ -172,7 +172,7 @@ namespace MyProject.UI
                         stRt.anchoredPosition = Vector2.zero;
                         stRt.sizeDelta = new Vector2(298f, 62f);
                     }
-                    UIStyleKit.StyleText(scoreText, 44, UIStyleKit.AccentCyan, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleNumberText(scoreText, 44, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
                 }
 
                 if (highScoreText != null)
@@ -190,7 +190,7 @@ namespace MyProject.UI
                         hsRt.anchoredPosition = Vector2.zero;
                         hsRt.sizeDelta = new Vector2(298f, 40f);
                     }
-                    UIStyleKit.StyleText(highScoreText, 28, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleNumberText(highScoreText, 26, UIStyleKit.AccentGoldDark, TextAnchor.MiddleCenter);
                 }
             }
         }
@@ -236,7 +236,7 @@ namespace MyProject.UI
                 Image img = coinCardTr.GetComponent<Image>();
                 if (img != null)
                 {
-                    UIStyleKit.StylePanel(img, UIStyleKit.PanelBgDark);
+                    UIStyleKit.StyleCreamPill(img);
                     img.raycastTarget = false;
                 }
 
@@ -245,7 +245,7 @@ namespace MyProject.UI
                     "FishIcon",
                     UIStyleKit.GetFishIcon(),
                     new Vector2(0.16f, 0.52f),
-                    new Vector2(44f, 44f),
+                    new Vector2(42f, 42f),
                     Color.white);
             }
 
@@ -260,7 +260,7 @@ namespace MyProject.UI
                     textRect.anchoredPosition = Vector2.zero;
                     textRect.sizeDelta = new Vector2(202f, 54f);
                 }
-                UIStyleKit.StyleText(coinText, 31, UIStyleKit.AccentGold, true, TextAnchor.MiddleLeft);
+                UIStyleKit.StyleNumberText(coinText, 30, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft);
             }
         }
 
@@ -278,7 +278,6 @@ namespace MyProject.UI
 
             if (magnetBadge == null)
             {
-                // Create MagnetBadge dynamic container on HUD (pixel-pinned below CoinCard)
                 GameObject badgeGo = new GameObject("MagnetBadge", typeof(RectTransform), typeof(Image));
                 badgeGo.transform.SetParent(transform, false);
                 RectTransform badgeRect = badgeGo.GetComponent<RectTransform>();
@@ -289,7 +288,9 @@ namespace MyProject.UI
                 badgeRect.sizeDelta = new Vector2(286f, 54f);
 
                 Image img = badgeGo.GetComponent<Image>();
-                UIStyleKit.StylePanel(img, new Color(0.78f, 0.16f, 0.22f, 0.92f));
+                img.sprite = UIStyleKit.GetColoredButtonSprite(UIStyleKit.AccentCoral);
+                img.type = Image.Type.Sliced;
+                img.color = Color.white;
                 img.raycastTarget = false;
 
                 GameObject textGo = new GameObject("MagnetText", typeof(RectTransform), typeof(Text));
@@ -301,7 +302,7 @@ namespace MyProject.UI
 
                 magnetBadgeText = textGo.GetComponent<Text>();
                 magnetBadgeText.text = "MAGNET: 8.0s";
-                UIStyleKit.StyleText(magnetBadgeText, 21, new Color(1f, 0.95f, 0.6f, 1f), true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(magnetBadgeText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
                 magnetBadgeText.raycastTarget = false;
 
                 magnetBadge = badgeGo;
@@ -319,8 +320,13 @@ namespace MyProject.UI
                     badgeRect.sizeDelta = new Vector2(286f, 54f);
                 }
                 Image img = magnetBadge.GetComponent<Image>();
-                if (img != null) UIStyleKit.StylePanel(img, new Color(0.78f, 0.16f, 0.22f, 0.92f));
-                if (magnetBadgeText != null) UIStyleKit.StyleText(magnetBadgeText, 21, new Color(1f, 0.95f, 0.6f, 1f), true, TextAnchor.MiddleCenter);
+                if (img != null)
+                {
+                    img.sprite = UIStyleKit.GetColoredButtonSprite(UIStyleKit.AccentCoral);
+                    img.type = Image.Type.Sliced;
+                    img.color = Color.white;
+                }
+                if (magnetBadgeText != null) UIStyleKit.StyleNumberText(magnetBadgeText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
             }
         }
 
@@ -348,7 +354,9 @@ namespace MyProject.UI
                 badgeRect.sizeDelta = new Vector2(286f, 54f);
 
                 Image img = badgeGo.GetComponent<Image>();
-                UIStyleKit.StylePanel(img, new Color(0.12f, 0.68f, 0.78f, 0.92f));
+                img.sprite = UIStyleKit.GetColoredButtonSprite(UIStyleKit.AccentMint);
+                img.type = Image.Type.Sliced;
+                img.color = Color.white;
                 img.raycastTarget = false;
 
                 GameObject textGo = new GameObject("ShieldText", typeof(RectTransform), typeof(Text));
@@ -360,7 +368,7 @@ namespace MyProject.UI
 
                 shieldBadgeText = textGo.GetComponent<Text>();
                 shieldBadgeText.text = "SHIELD: 8.0s";
-                UIStyleKit.StyleText(shieldBadgeText, 21, new Color(0.90f, 1.0f, 1.0f, 1f), true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(shieldBadgeText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
                 shieldBadgeText.raycastTarget = false;
 
                 shieldBadge = badgeGo;
@@ -378,8 +386,13 @@ namespace MyProject.UI
                     badgeRect.sizeDelta = new Vector2(286f, 54f);
                 }
                 Image img = shieldBadge.GetComponent<Image>();
-                if (img != null) UIStyleKit.StylePanel(img, new Color(0.12f, 0.68f, 0.78f, 0.92f));
-                if (shieldBadgeText != null) UIStyleKit.StyleText(shieldBadgeText, 21, new Color(0.90f, 1.0f, 1.0f, 1f), true, TextAnchor.MiddleCenter);
+                if (img != null)
+                {
+                    img.sprite = UIStyleKit.GetColoredButtonSprite(UIStyleKit.AccentMint);
+                    img.type = Image.Type.Sliced;
+                    img.color = Color.white;
+                }
+                if (shieldBadgeText != null) UIStyleKit.StyleNumberText(shieldBadgeText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
             }
         }
 
@@ -445,7 +458,9 @@ namespace MyProject.UI
             Image img = toastBannerGo.GetComponent<Image>();
             if (img != null)
             {
-                UIStyleKit.StylePanel(img, UIStyleKit.PanelBgDark, highlighted: true);
+                img.sprite = UIStyleKit.GetWoodSignBannerSprite();
+                img.type = Image.Type.Sliced;
+                img.color = Color.white;
                 img.raycastTarget = false;
             }
 
@@ -456,11 +471,11 @@ namespace MyProject.UI
                 {
                     textRect.anchorMin = Vector2.zero;
                     textRect.anchorMax = Vector2.one;
-                    textRect.offsetMin = new Vector2(16f, 6f);
-                    textRect.offsetMax = new Vector2(-16f, -6f);
+                    textRect.offsetMin = new Vector2(18f, 6f);
+                    textRect.offsetMax = new Vector2(-18f, -6f);
                 }
 
-                UIStyleKit.StyleText(toastBannerText, 24, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleHeaderText(toastBannerText, 24, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, addShadow: false);
                 toastBannerText.horizontalOverflow = HorizontalWrapMode.Wrap;
                 toastBannerText.resizeTextForBestFit = true;
                 toastBannerText.resizeTextMinSize = 14;
@@ -496,7 +511,7 @@ namespace MyProject.UI
             }
 
             toastCoroutineHost = runner;
-            toastCoroutine = runner.StartCoroutine(ToastRoutine(message, textColor ?? new Color(1f, 0.88f, 0.25f, 1f)));
+            toastCoroutine = runner.StartCoroutine(ToastRoutine(message, textColor ?? UIStyleKit.TextOnDark));
         }
 
         private System.Collections.IEnumerator ToastRoutine(string message, Color col)
@@ -585,13 +600,13 @@ namespace MyProject.UI
                     if (magnetBadgeText != null)
                     {
                         float a = Mathf.Lerp(0.45f, 1f, Mathf.PingPong(Time.unscaledTime * 8f, 1f));
-                        magnetBadgeText.color = new Color(1f, 0.95f, 0.6f, a);
+                        magnetBadgeText.color = new Color(UIStyleKit.TextOnDark.r, UIStyleKit.TextOnDark.g, UIStyleKit.TextOnDark.b, a);
                     }
                 }
                 else
                 {
                     if (magnetBadge != null && magnetBadge.transform.localScale != Vector3.one) magnetBadge.transform.localScale = Vector3.one;
-                    if (magnetBadgeText != null) magnetBadgeText.color = new Color(1f, 0.95f, 0.6f, 1f);
+                    if (magnetBadgeText != null) magnetBadgeText.color = UIStyleKit.TextOnDark;
                 }
             }
             else
@@ -631,13 +646,13 @@ namespace MyProject.UI
                     if (shieldBadgeText != null)
                     {
                         float a = Mathf.Lerp(0.45f, 1f, Mathf.PingPong(Time.unscaledTime * 8f, 1f));
-                        shieldBadgeText.color = new Color(0.90f, 1.0f, 1.0f, a);
+                        shieldBadgeText.color = new Color(UIStyleKit.TextOnDark.r, UIStyleKit.TextOnDark.g, UIStyleKit.TextOnDark.b, a);
                     }
                 }
                 else
                 {
                     if (shieldBadge != null && shieldBadge.transform.localScale != Vector3.one) shieldBadge.transform.localScale = Vector3.one;
-                    if (shieldBadgeText != null) shieldBadgeText.color = new Color(0.90f, 1.0f, 1.0f, 1f);
+                    if (shieldBadgeText != null) shieldBadgeText.color = UIStyleKit.TextOnDark;
                 }
             }
             else
@@ -772,7 +787,9 @@ namespace MyProject.UI
                 rect.sizeDelta = new Vector2(286f, 54f);
 
                 Image img = comboBadgeGo.GetComponent<Image>();
-                UIStyleKit.StylePanel(img, new Color(0.14f, 0.18f, 0.30f, 0.94f));
+                img.sprite = UIStyleKit.GetColoredButtonSprite(UIStyleKit.AccentGold);
+                img.type = Image.Type.Sliced;
+                img.color = Color.white;
                 img.raycastTarget = false;
 
                 GameObject textGo = new GameObject("ComboText", typeof(RectTransform), typeof(Text));
@@ -784,7 +801,7 @@ namespace MyProject.UI
 
                 comboBadgeText = textGo.GetComponent<Text>();
                 comboBadgeText.text = "2x COMBO";
-                UIStyleKit.StyleText(comboBadgeText, 22, new Color(0.4f, 0.95f, 0.5f, 1f), true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(comboBadgeText, 22, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
                 comboBadgeText.raycastTarget = false;
 
                 comboBadgeGo.SetActive(false);
@@ -801,8 +818,13 @@ namespace MyProject.UI
                     rect.sizeDelta = new Vector2(286f, 54f);
                 }
                 Image img = comboBadgeGo.GetComponent<Image>();
-                if (img != null) UIStyleKit.StylePanel(img, new Color(0.14f, 0.18f, 0.30f, 0.94f));
-                if (comboBadgeText != null) UIStyleKit.StyleText(comboBadgeText, 22, new Color(0.4f, 0.95f, 0.5f, 1f), true, TextAnchor.MiddleCenter);
+                if (img != null)
+                {
+                    img.sprite = UIStyleKit.GetColoredButtonSprite(UIStyleKit.AccentGold);
+                    img.type = Image.Type.Sliced;
+                    img.color = Color.white;
+                }
+                if (comboBadgeText != null) UIStyleKit.StyleNumberText(comboBadgeText, 22, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
             }
         }
 
@@ -819,13 +841,22 @@ namespace MyProject.UI
 
             comboBadgeGo.SetActive(true);
 
-            Color col = combo switch
+            Color badgeBgCol = combo switch
             {
-                <= 3 => new Color(0.4f, 0.95f, 0.5f, 1f),
-                <= 7 => new Color(0.3f, 0.85f, 1f, 1f),
-                <= 11 => new Color(1f, 0.6f, 0.2f, 1f),
-                _ => new Color(1f, 0.3f, 0.85f, 1f)
+                <= 3 => UIStyleKit.AccentMint,
+                <= 7 => UIStyleKit.TabSkyBlue,
+                <= 11 => UIStyleKit.AccentGold,
+                _ => UIStyleKit.AccentCoral
             };
+            bool darkText = combo > 7 && combo <= 11;
+
+            Image bgImg = comboBadgeGo.GetComponent<Image>();
+            if (bgImg != null)
+            {
+                bgImg.sprite = UIStyleKit.GetColoredButtonSprite(badgeBgCol);
+                bgImg.type = Image.Type.Sliced;
+                bgImg.color = Color.white;
+            }
 
             string label = combo switch
             {
@@ -838,7 +869,12 @@ namespace MyProject.UI
             if (comboBadgeText != null)
             {
                 comboBadgeText.text = label;
-                comboBadgeText.color = col;
+                UIStyleKit.StyleNumberText(
+                    comboBadgeText,
+                    22,
+                    darkText ? UIStyleKit.TextDarkBrown : UIStyleKit.TextOnDark,
+                    TextAnchor.MiddleCenter,
+                    onDarkBg: !darkText);
             }
 
             if (comboPulseCoroutine != null)

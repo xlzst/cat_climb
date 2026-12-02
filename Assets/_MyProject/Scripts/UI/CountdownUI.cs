@@ -50,7 +50,7 @@ namespace MyProject.UI
                     panelRt.sizeDelta = Vector2.zero;
 
                     Image bgImg = countdownPanel.GetComponent<Image>();
-                    bgImg.color = new Color(0.02f, 0.03f, 0.06f, 0.40f);
+                    bgImg.color = new Color(0.14f, 0.08f, 0.04f, 0.36f);
                 }
             }
 
@@ -72,12 +72,7 @@ namespace MyProject.UI
                     txtRt.sizeDelta = new Vector2(600f, 240f);
 
                     countdownText = txtGo.GetComponent<Text>();
-                    UIStyleKit.StyleText(countdownText, 120, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
-
-                    // Add high-contrast outline for legibility
-                    Outline outline = txtGo.AddComponent<Outline>();
-                    outline.effectColor = new Color(0.05f, 0.05f, 0.08f, 0.95f);
-                    outline.effectDistance = new Vector2(4f, -4f);
+                    UIStyleKit.StyleHeaderText(countdownText, 120, UIStyleKit.AccentGold, TextAnchor.MiddleCenter, addShadow: true);
                 }
             }
 
@@ -126,9 +121,9 @@ namespace MyProject.UI
             Color[] colors = new Color[]
             {
                 UIStyleKit.AccentGold,
-                new Color(1f, 0.65f, 0.18f, 1f),
-                new Color(0.35f, 1f, 0.50f, 1f),
-                new Color(0.20f, 1f, 0.40f, 1f)
+                new Color(1f, 0.72f, 0.28f, 1f),
+                UIStyleKit.AccentMint,
+                UIStyleKit.AccentMint
             };
 
             for (int i = 0; i < beats.Length; i++)

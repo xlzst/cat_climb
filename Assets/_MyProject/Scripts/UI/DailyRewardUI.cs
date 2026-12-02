@@ -176,29 +176,29 @@ namespace MyProject.UI
                 if (i < currentRewardDayIndex || (!canClaimToday && i == currentRewardDayIndex))
                 {
                     // Already claimed
-                    UIStyleKit.StyleInsetSlot(dayCardBgs[i], new Color(0.14f, 0.30f, 0.22f, 0.96f));
+                    UIStyleKit.StyleInsetSlot(dayCardBgs[i], new Color(0.88f, 0.96f, 0.90f, 1f));
                     dayStatusTexts[i].text = "CLAIMED";
-                    dayStatusTexts[i].color = new Color(0.55f, 0.95f, 0.65f, 1f);
+                    dayStatusTexts[i].color = UIStyleKit.AccentMintDark;
                 }
                 else if (i == currentRewardDayIndex && canClaimToday)
                 {
                     // Today's active reward
-                    UIStyleKit.StylePanel(dayCardBgs[i], new Color(0.24f, 0.28f, 0.46f, 0.98f), highlighted: true);
+                    UIStyleKit.StyleCreamCard(dayCardBgs[i], goldHighlight: true);
                     dayStatusTexts[i].text = "TODAY!";
-                    dayStatusTexts[i].color = UIStyleKit.AccentGold;
+                    dayStatusTexts[i].color = UIStyleKit.AccentCoral;
                 }
                 else
                 {
                     // Future day
-                    UIStyleKit.StyleInsetSlot(dayCardBgs[i], UIStyleKit.InsetBgDark);
+                    UIStyleKit.StyleInsetSlot(dayCardBgs[i], UIStyleKit.CreamSecondaryBg);
                     dayStatusTexts[i].text = i == 6 ? "MEGA BONUS" : "LOCKED";
-                    dayStatusTexts[i].color = new Color(0.65f, 0.72f, 0.82f, 0.9f);
+                    dayStatusTexts[i].color = UIStyleKit.TextMutedBrown;
                 }
             }
 
             if (claimButton != null)
             {
-                UIStyleKit.StyleButton(claimButton, canClaimToday ? UIStyleKit.BtnGreen : UIStyleKit.BtnBlue);
+                UIStyleKit.StyleButton(claimButton, canClaimToday ? UIStyleKit.AccentMint : UIStyleKit.AccentGold);
                 claimButton.interactable = true;
             }
             if (claimButtonText != null)
@@ -206,6 +206,12 @@ namespace MyProject.UI
                 claimButtonText.text = canClaimToday
                     ? $"CLAIM +{rewardAmount} FISH!"
                     : "AWESOME!";
+                UIStyleKit.StyleButtonText(
+                    claimButtonText,
+                    32,
+                    canClaimToday ? UIStyleKit.TextOnDark : UIStyleKit.TextDarkBrown,
+                    useDisplayFont: true,
+                    addOutline: canClaimToday);
             }
         }
 
@@ -263,14 +269,14 @@ namespace MyProject.UI
             fullRect.offsetMax = Vector2.zero;
 
             Image dimBg = panelGo.GetComponent<Image>();
-            dimBg.color = new Color(0.04f, 0.05f, 0.09f, 0.90f);
+            dimBg.color = UIStyleKit.DimOverlayWarm;
 
             if (panelGo.GetComponent<SafeAreaFitter>() == null)
             {
                 panelGo.AddComponent<SafeAreaFitter>();
             }
 
-            // Center Modal Card
+            // Center Gold-Framed Warm Cream Modal Card
             GameObject cardGo = new GameObject("RewardModalCard", typeof(RectTransform), typeof(Image));
             cardGo.transform.SetParent(panelGo.transform, false);
             modalCardRect = cardGo.GetComponent<RectTransform>();
@@ -281,17 +287,18 @@ namespace MyProject.UI
             cardRect.sizeDelta = new Vector2(880f, 1180f);
 
             Image cardImg = cardGo.GetComponent<Image>();
-            UIStyleKit.StylePanel(cardImg, UIStyleKit.PanelBgLight, highlighted: true);
+            UIStyleKit.StyleCreamCard(cardImg, goldHighlight: true);
 
             // Title
-            Text titleTxt = CreateText(cardGo.transform, "Title", "DAILY LOGIN BONUS", 50, FontStyle.Bold, UIStyleKit.AccentGold);
+            Text titleTxt = CreateText(cardGo.transform, "Title", "DAILY LOGIN BONUS", 48, FontStyle.Bold, UIStyleKit.TextDarkBrown);
+            UIStyleKit.StyleHeaderText(titleTxt, 48, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
             RectTransform titleRt = titleTxt.GetComponent<RectTransform>();
             titleRt.anchorMin = new Vector2(0.5f, 0.91f);
             titleRt.anchorMax = new Vector2(0.5f, 0.91f);
             titleRt.sizeDelta = new Vector2(800f, 70f);
 
             // Subtitle
-            subtitleText = CreateText(cardGo.transform, "Subtitle", "DAY 1 STREAK BONUS READY!", 24, FontStyle.Bold, UIStyleKit.AccentCyan);
+            subtitleText = CreateText(cardGo.transform, "Subtitle", "DAY 1 STREAK BONUS READY!", 23, FontStyle.Bold, UIStyleKit.TextMutedBrown);
             RectTransform subRt = subtitleText.GetComponent<RectTransform>();
             subRt.anchorMin = new Vector2(0.5f, 0.84f);
             subRt.anchorMax = new Vector2(0.5f, 0.84f);
@@ -311,9 +318,9 @@ namespace MyProject.UI
                 rowRt.sizeDelta = new Vector2(760f, 82f);
 
                 dayCardBgs[i] = rowGo.GetComponent<Image>();
-                UIStyleKit.StyleInsetSlot(dayCardBgs[i], UIStyleKit.InsetBgDark);
+                UIStyleKit.StyleInsetSlot(dayCardBgs[i], UIStyleKit.CreamSecondaryBg);
 
-                Text dayLabel = CreateText(rowGo.transform, "DayLabel", $"DAY {i + 1}", 26, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft);
+                Text dayLabel = CreateText(rowGo.transform, "DayLabel", $"DAY {i + 1}", 24, FontStyle.Bold, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft);
                 RectTransform dlRt = dayLabel.GetComponent<RectTransform>();
                 dlRt.anchorMin = new Vector2(0.06f, 0.5f);
                 dlRt.anchorMax = new Vector2(0.06f, 0.5f);
@@ -328,14 +335,14 @@ namespace MyProject.UI
                     new Vector2(32f, 32f),
                     Color.white);
 
-                Text rewardLabel = CreateText(rowGo.transform, "RewardLabel", $"+{DayRewards[i]} FISH", 28, FontStyle.Bold, UIStyleKit.AccentGold, TextAnchor.MiddleLeft);
+                Text rewardLabel = CreateText(rowGo.transform, "RewardLabel", $"+{DayRewards[i]} FISH", 26, FontStyle.Bold, UIStyleKit.AccentGoldDark, TextAnchor.MiddleLeft);
                 RectTransform rlRt = rewardLabel.GetComponent<RectTransform>();
                 rlRt.anchorMin = new Vector2(0.42f, 0.5f);
                 rlRt.anchorMax = new Vector2(0.42f, 0.5f);
                 rlRt.pivot = new Vector2(0f, 0.5f);
                 rlRt.sizeDelta = new Vector2(240f, 50f);
 
-                dayStatusTexts[i] = CreateText(rowGo.transform, "StatusLabel", "LOCKED", 22, FontStyle.Bold, new Color(0.7f, 0.75f, 0.85f, 1f), TextAnchor.MiddleRight);
+                dayStatusTexts[i] = CreateText(rowGo.transform, "StatusLabel", "LOCKED", 21, FontStyle.Bold, UIStyleKit.TextMutedBrown, TextAnchor.MiddleRight);
                 RectTransform stRt = dayStatusTexts[i].GetComponent<RectTransform>();
                 stRt.anchorMin = new Vector2(0.94f, 0.5f);
                 stRt.anchorMax = new Vector2(0.94f, 0.5f);
@@ -353,10 +360,11 @@ namespace MyProject.UI
             btnRt.sizeDelta = new Vector2(540f, 102f);
 
             claimButton = btnGo.GetComponent<Button>();
-            UIStyleKit.StyleButton(claimButton, UIStyleKit.BtnGreen);
+            UIStyleKit.StyleButton(claimButton, UIStyleKit.AccentMint);
             claimButton.onClick.AddListener(OnClaimClicked);
 
-            claimButtonText = CreateText(btnGo.transform, "ClaimBtnText", "CLAIM +25 FISH!", 34, FontStyle.Bold, Color.white);
+            claimButtonText = CreateText(btnGo.transform, "ClaimBtnText", "CLAIM +25 FISH!", 32, FontStyle.Bold, UIStyleKit.TextOnDark);
+            UIStyleKit.StyleButtonText(claimButtonText, 32, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
             RectTransform cbtRt = claimButtonText.GetComponent<RectTransform>();
             cbtRt.anchorMin = Vector2.zero;
             cbtRt.anchorMax = Vector2.one;
@@ -372,7 +380,7 @@ namespace MyProject.UI
             go.transform.SetParent(parent, false);
             Text txt = go.GetComponent<Text>();
             txt.text = content;
-            UIStyleKit.StyleText(txt, fontSize, color, true, anchor);
+            UIStyleKit.StyleBodyText(txt, fontSize, color, anchor, style);
             return txt;
         }
     }

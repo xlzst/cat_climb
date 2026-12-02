@@ -132,6 +132,7 @@ namespace MyProject
 
         private Transform cameraTransform;
         private float spikeSuppressionY = float.NegativeInfinity;
+        private bool isHiddenForTitle = false;
 
         [Header("Outlined Wall Sprites")]
         public Sprite leftWallTileSprite;
@@ -213,6 +214,10 @@ namespace MyProject
 
         private void OnDestroy()
         {
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;
+            }
             if (Instance == this)
             {
                 Instance = null;
@@ -235,6 +240,30 @@ namespace MyProject
         private void Start()
         {
             EnsureInitialized();
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;
+                GameManager.Instance.OnGameStateChanged += HandleGameStateChanged;
+            }
+            SetTitleSpikeVisibility(GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.MainMenu);
+        }
+
+        private void HandleGameStateChanged(GameState newState)
+        {
+            SetTitleSpikeVisibility(newState == GameState.MainMenu);
+        }
+
+        public void SetTitleSpikeVisibility(bool hideForTitle)
+        {
+            isHiddenForTitle = hideForTitle;
+            bool visible = !isHiddenForTitle;
+            for (int i = 0; i < cachedSpikeRenderers.Count; i++)
+            {
+                if (cachedSpikeRenderers[i] != null)
+                {
+                    cachedSpikeRenderers[i].enabled = visible;
+                }
+            }
         }
 
         public void EnsureWallTileSpritesLoaded()

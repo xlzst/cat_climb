@@ -35,6 +35,12 @@ namespace MyProject.UI
                 pausePanel.AddComponent<SafeAreaFitter>();
             }
 
+            Image overlayImg = pausePanel.GetComponent<Image>();
+            if (overlayImg != null)
+            {
+                overlayImg.color = UIStyleKit.DimOverlayWarm;
+            }
+
             Transform card = pausePanel.transform.Find("PauseCard");
             Transform parentTransform = card != null ? card : pausePanel.transform;
 
@@ -48,7 +54,7 @@ namespace MyProject.UI
                 Image cardImg = card.GetComponent<Image>();
                 if (cardImg != null)
                 {
-                    UIStyleKit.StylePanel(cardImg, UIStyleKit.PanelBgLight, highlighted: true);
+                    UIStyleKit.StyleCreamCard(cardImg, goldHighlight: true);
                 }
             }
 
@@ -60,7 +66,7 @@ namespace MyProject.UI
                     titleRt.anchorMin = new Vector2(0.5f, 0.84f);
                     titleRt.anchorMax = new Vector2(0.5f, 0.84f);
                 }
-                UIStyleKit.StyleText(titleText, 54, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleHeaderText(titleText, 52, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
             }
 
             Transform pauseSubTr = parentTransform.Find("PauseSub");
@@ -75,7 +81,7 @@ namespace MyProject.UI
                 Text subTxt = pauseSubTr.GetComponent<Text>();
                 if (subTxt != null)
                 {
-                    UIStyleKit.StyleText(subTxt, 24, UIStyleKit.TextSecondary, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleBodyText(subTxt, 24, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
                 }
             }
 
@@ -88,12 +94,12 @@ namespace MyProject.UI
                     contRt.anchorMax = new Vector2(0.5f, 0.54f);
                     contRt.sizeDelta = new Vector2(480f, 96f);
                 }
-                UIStyleKit.StyleButton(continueButton, UIStyleKit.BtnGreen);
+                UIStyleKit.StyleButton(continueButton, UIStyleKit.AccentMint);
                 Text contTxt = continueButton.GetComponentInChildren<Text>();
                 if (contTxt != null)
                 {
                     contTxt.text = "CONTINUE";
-                    UIStyleKit.StyleText(contTxt, 32, Color.white, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleButtonText(contTxt, 32, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
                 }
                 UIStyleKit.EnsureIconChild(
                     continueButton.transform,
@@ -101,7 +107,7 @@ namespace MyProject.UI
                     UIStyleKit.GetPlayIcon(),
                     new Vector2(0.18f, 0.54f),
                     new Vector2(36f, 36f),
-                    Color.white);
+                    UIStyleKit.TextOnDark);
             }
 
             if (homeButton != null)
@@ -113,12 +119,12 @@ namespace MyProject.UI
                     homeRt.anchorMax = new Vector2(0.5f, 0.16f);
                     homeRt.sizeDelta = new Vector2(420f, 82f);
                 }
-                UIStyleKit.StyleButton(homeButton, UIStyleKit.BtnSlate);
+                UIStyleKit.StyleButton(homeButton, UIStyleKit.WoodFrameBase);
                 Text homeTxt = homeButton.GetComponentInChildren<Text>();
                 if (homeTxt != null)
                 {
                     homeTxt.text = "MAIN MENU";
-                    UIStyleKit.StyleText(homeTxt, 26, Color.white, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleButtonText(homeTxt, 26, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                 }
             }
 
@@ -152,13 +158,17 @@ namespace MyProject.UI
 
                     Text txt = lblGo.GetComponent<Text>();
                     txt.text = "SETTINGS";
-                    UIStyleKit.StyleText(txt, 28, Color.white, true, TextAnchor.MiddleCenter);
                 }
             }
 
             if (settingsButton != null)
             {
-                UIStyleKit.StyleButton(settingsButton, UIStyleKit.BtnBlue);
+                UIStyleKit.StyleButton(settingsButton, UIStyleKit.AccentGold);
+                Text setTxt = settingsButton.GetComponentInChildren<Text>();
+                if (setTxt != null)
+                {
+                    UIStyleKit.StyleButtonText(setTxt, 28, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
+                }
                 UIStyleKit.EnsureIconChild(
                     settingsButton.transform,
                     "GearIcon",

@@ -223,10 +223,10 @@ namespace MyProject.UI
             float outerR = 30.5f;
             float rimInner = 27.5f;
             Color clear = new Color(0f, 0f, 0f, 0f);
-            Color outline = new Color(0.05f, 0.08f, 0.16f, 0.92f);
-            Color rim = new Color(0.36f, 0.94f, 0.96f, 0.88f);
-            Color fill = new Color(0.08f, 0.11f, 0.20f, 0.55f);
-            Color tick = new Color(0.82f, 0.96f, 1.0f, 0.65f);
+            Color outline = new Color(UIStyleKit.PixelOutline.r, UIStyleKit.PixelOutline.g, UIStyleKit.PixelOutline.b, 0.92f);
+            Color rim = new Color(UIStyleKit.AccentGold.r, UIStyleKit.AccentGold.g, UIStyleKit.AccentGold.b, 0.90f);
+            Color fill = new Color(0.24f, 0.14f, 0.08f, 0.48f);
+            Color tick = new Color(UIStyleKit.CreamCardBg.r, UIStyleKit.CreamCardBg.g, UIStyleKit.CreamCardBg.b, 0.72f);
 
             for (int y = 0; y < size; y++)
             {
@@ -278,10 +278,10 @@ namespace MyProject.UI
             float center = (size - 1) * 0.5f;
             float outerR = 14.5f;
             Color clear = new Color(0f, 0f, 0f, 0f);
-            Color outline = new Color(0.06f, 0.08f, 0.16f, 1f);
-            Color hi = new Color(0.88f, 1.0f, 1.0f, 1f);
-            Color mid = new Color(0.28f, 0.90f, 0.96f, 1f);
-            Color dark = new Color(0.14f, 0.58f, 0.74f, 1f);
+            Color outline = UIStyleKit.PixelOutline;
+            Color hi = UIStyleKit.CreamCardBg;
+            Color mid = UIStyleKit.AccentGold;
+            Color dark = UIStyleKit.WoodHighlight;
 
             for (int y = 0; y < size; y++)
             {

@@ -175,7 +175,7 @@ namespace MyProject.UI
                         stepTitleText.text = "DRAG TO STEER";
                         stepDescText.text = "Hold and drag horizontally to guide your cat";
                     }
-                    stepTitleText.color = new Color(0.35f, 0.95f, 0.6f, 1f);
+                    stepTitleText.color = UIStyleKit.AccentMintDark;
                     break;
                 case 2:
                     if (scheme == ControlScheme.VirtualJoystick)
@@ -188,7 +188,7 @@ namespace MyProject.UI
                         stepTitleText.text = "TOUCH WALL TO CLIMB";
                         stepDescText.text = "Hold against either wall to scamper upward";
                     }
-                    stepTitleText.color = UIStyleKit.AccentCyan;
+                    stepTitleText.color = UIStyleKit.TextDarkBrown;
                     break;
                 case 3:
                     if (scheme == ControlScheme.VirtualJoystick)
@@ -201,12 +201,12 @@ namespace MyProject.UI
                         stepTitleText.text = "TAP TO WALL-KICK!";
                         stepDescText.text = "Tap or release on a wall to leap across!";
                     }
-                    stepTitleText.color = UIStyleKit.AccentGold;
+                    stepTitleText.color = UIStyleKit.AccentGoldDark;
                     break;
                 case 4:
                     stepTitleText.text = "CLIMB HIGH & AVOID SPIKES!";
                     stepDescText.text = "You're all set! Reach for the stars!";
-                    stepTitleText.color = new Color(1f, 0.5f, 0.85f, 1f);
+                    stepTitleText.color = UIStyleKit.AccentCoral;
                     Haptics.DoublePulse();
                     AudioManager.Instance?.PlayStreak();
                     break;
@@ -262,7 +262,7 @@ namespace MyProject.UI
             canvasGroup = tutorialPanel.AddComponent<CanvasGroup>();
 
             Image bg = tutorialPanel.AddComponent<Image>();
-            UIStyleKit.StylePanel(bg, UIStyleKit.PanelBgDark, highlighted: true);
+            UIStyleKit.StyleCreamCard(bg, goldHighlight: true);
             bg.raycastTarget = false;
 
             // Title
@@ -275,7 +275,7 @@ namespace MyProject.UI
             titleRt.offsetMax = new Vector2(-20f, -10f);
 
             stepTitleText = titleGo.AddComponent<Text>();
-            UIStyleKit.StyleText(stepTitleText, 28, Color.white, true, TextAnchor.MiddleCenter);
+            UIStyleKit.StyleHeaderText(stepTitleText, 27, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
 
             // Description
             GameObject descGo = new GameObject("TutorialDesc");
@@ -287,7 +287,7 @@ namespace MyProject.UI
             descRt.offsetMax = new Vector2(-20f, 0f);
 
             stepDescText = descGo.AddComponent<Text>();
-            UIStyleKit.StyleText(stepDescText, 19, UIStyleKit.TextSecondary, true, TextAnchor.MiddleCenter);
+            UIStyleKit.StyleBodyText(stepDescText, 19, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
 
             tutorialPanel.SetActive(false);
         }

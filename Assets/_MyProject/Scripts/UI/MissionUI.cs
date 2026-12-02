@@ -78,7 +78,13 @@ namespace MyProject.UI
         private readonly List<Image> cardBgImages = new List<Image>();
         private readonly List<RectTransform> progressFillRects = new List<RectTransform>();
         private readonly List<Image> progressFillImages = new List<Image>();
+        private readonly List<CanvasGroup> cardCanvasGroups = new List<CanvasGroup>();
+        private readonly List<GameObject> claimedBadges = new List<GameObject>();
+
         private Text headerCoinPillText;
+        private Transform missionCabinetTr;
+        private Transform cabinetInnerTrayTr;
+        private ScrollRect missionScrollRect;
         private Transform missionListContainerTr;
 
         private float timerRefreshAccumulator = 0f;
@@ -95,7 +101,6 @@ namespace MyProject.UI
             cachedDayKey = today;
             activeDailyMissions.Clear();
 
-            // Deterministic hash from yyyyMMdd
             int seed = 17;
             for (int i = 0; i < today.Length; i++)
             {
@@ -103,11 +108,9 @@ namespace MyProject.UI
             }
             System.Random rng = new System.Random(seed);
 
-            // Pick DAILY_MISSION_COUNT (6) varied missions from MissionPool
             List<int> indices = new List<int>(MissionPool.Count);
             for (int i = 0; i < MissionPool.Count; i++) indices.Add(i);
 
-            // Fisher-Yates shuffle with deterministic seed
             for (int i = indices.Count - 1; i > 0; i--)
             {
                 int swapIdx = rng.Next(i + 1);
@@ -116,7 +119,6 @@ namespace MyProject.UI
                 indices[swapIdx] = temp;
             }
 
-            // First pass: prefer distinct MissionTypes so the daily slots feel varied
             HashSet<MissionType> usedTypes = new HashSet<MissionType>();
             for (int i = 0; i < indices.Count && activeDailyMissions.Count < DAILY_MISSION_COUNT; i++)
             {
@@ -128,7 +130,6 @@ namespace MyProject.UI
                 }
             }
 
-            // Fallback fill up to DAILY_MISSION_COUNT
             for (int i = 0; i < indices.Count && activeDailyMissions.Count < DAILY_MISSION_COUNT; i++)
             {
                 MissionItem candidate = MissionPool[indices[i]];
@@ -210,18 +211,9 @@ namespace MyProject.UI
         {
             if (missionPanel == null) return;
 
-            if (missionPanel.GetComponent<SafeAreaFitter>() == null)
-            {
-                missionPanel.AddComponent<SafeAreaFitter>();
-            }
+            UIStyleKit.ApplyWoodScreenBackdrop(missionPanel);
 
-            Image panelBg = missionPanel.GetComponent<Image>();
-            if (panelBg != null)
-            {
-                panelBg.color = new Color(0.06f, 0.08f, 0.14f, 0.97f);
-            }
-
-            // 1. Unified 104px Subscreen Header Bar + Top-Right Coin Pill
+            // 1. Unified 104px Cozy Subscreen Header Bar + Golden Wood Coin Pill
             Transform coinPillTr = missionPanel.transform.Find("MissionCoinPill")
                 ?? missionPanel.transform.Find("SubscreenHeaderBar/MissionCoinPill");
             if (coinPillTr == null)
@@ -229,21 +221,6 @@ namespace MyProject.UI
                 GameObject pillGo = new GameObject("MissionCoinPill", typeof(RectTransform), typeof(Image));
                 pillGo.transform.SetParent(missionPanel.transform, false);
                 coinPillTr = pillGo.transform;
-
-                RectTransform rt = pillGo.GetComponent<RectTransform>();
-                rt.sizeDelta = new Vector2(236f, 68f);
-
-                Image img = pillGo.GetComponent<Image>();
-                UIStyleKit.StylePanel(img, UIStyleKit.PanelBgDark);
-                img.raycastTarget = false;
-
-                UIStyleKit.EnsureIconChild(
-                    coinPillTr,
-                    "FishIcon",
-                    UIStyleKit.GetFishIcon(),
-                    new Vector2(0.19f, 0.52f),
-                    new Vector2(36f, 36f),
-                    Color.white);
 
                 GameObject txtGo = new GameObject("CoinValue", typeof(RectTransform), typeof(Text));
                 txtGo.transform.SetParent(coinPillTr, false);
@@ -254,18 +231,34 @@ namespace MyProject.UI
                 txtRt.offsetMax = Vector2.zero;
 
                 headerCoinPillText = txtGo.GetComponent<Text>();
-                UIStyleKit.StyleText(headerCoinPillText, 26, UIStyleKit.AccentGold, true, TextAnchor.MiddleLeft);
             }
             else if (headerCoinPillText == null)
             {
                 headerCoinPillText = coinPillTr.Find("CoinValue")?.GetComponent<Text>();
             }
 
+            Image pillImg = coinPillTr.GetComponent<Image>();
+            UIStyleKit.StyleWoodCoinPill(pillImg);
+            pillImg.raycastTarget = false;
+
+            UIStyleKit.EnsureIconChild(
+                coinPillTr,
+                "FishIcon",
+                UIStyleKit.GetFishIcon(),
+                new Vector2(0.20f, 0.54f),
+                new Vector2(36f, 36f),
+                Color.white);
+
+            if (headerCoinPillText != null)
+            {
+                UIStyleKit.StyleNumberText(headerCoinPillText, 28, UIStyleKit.TextOnDark, TextAnchor.MiddleLeft, onDarkBg: true);
+            }
+
             RectTransform pillRt = coinPillTr.GetComponent<RectTransform>();
             pillRt.sizeDelta = new Vector2(236f, 68f);
             UIStyleKit.ConfigureSubscreenHeader(missionPanel.transform, backButton, titleText, "DAILY MISSIONS", pillRt);
 
-            // 2. Top-Stretched Summary Banner Pill directly beneath header
+            // 2. Warm Cream Summary Banner Pill directly beneath header
             if (summaryText != null)
             {
                 Transform summaryBannerTr = missionPanel.transform.Find("SummaryBannerCard");
@@ -279,9 +272,9 @@ namespace MyProject.UI
                 bannerRt.anchorMin = new Vector2(0.04f, 1f);
                 bannerRt.anchorMax = new Vector2(0.96f, 1f);
                 bannerRt.pivot = new Vector2(0.5f, 1f);
-                bannerRt.anchoredPosition = new Vector2(0f, -130f);
-                bannerRt.sizeDelta = new Vector2(0f, 68f);
-                UIStyleKit.StylePanel(summaryBannerTr.GetComponent<Image>(), UIStyleKit.PanelBgDark);
+                bannerRt.anchoredPosition = new Vector2(0f, -128f);
+                bannerRt.sizeDelta = new Vector2(0f, 66f);
+                UIStyleKit.StyleCreamPill(summaryBannerTr.GetComponent<Image>());
 
                 if (summaryText.transform.parent != summaryBannerTr)
                 {
@@ -296,32 +289,14 @@ namespace MyProject.UI
                     sumRt.offsetMin = Vector2.zero;
                     sumRt.offsetMax = Vector2.zero;
                 }
-                UIStyleKit.StyleText(summaryText, 23, UIStyleKit.AccentCyan, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(summaryText, 22, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                summaryText.resizeTextForBestFit = true;
+                summaryText.resizeTextMinSize = 15;
+                summaryText.resizeTextMaxSize = 22;
             }
 
-            // 3. Responsive Stretch Vertical Container filling the remaining portrait space
-            missionListContainerTr = missionPanel.transform.Find("MissionListContainer");
-            if (missionListContainerTr == null)
-            {
-                GameObject listGo = new GameObject("MissionListContainer", typeof(RectTransform), typeof(VerticalLayoutGroup));
-                listGo.transform.SetParent(missionPanel.transform, false);
-                missionListContainerTr = listGo.transform;
-            }
-            RectTransform listRt = missionListContainerTr.GetComponent<RectTransform>();
-            listRt.anchorMin = new Vector2(0.04f, 0f);
-            listRt.anchorMax = new Vector2(0.96f, 1f);
-            listRt.offsetMin = new Vector2(0f, 64f);
-            listRt.offsetMax = new Vector2(0f, -214f);
-
-            VerticalLayoutGroup vlg = missionListContainerTr.GetComponent<VerticalLayoutGroup>();
-            if (vlg == null) vlg = missionListContainerTr.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 12f;
-            vlg.padding = new RectOffset(0, 0, 0, 0);
-            vlg.childAlignment = TextAnchor.UpperCenter;
-            vlg.childControlWidth = true;
-            vlg.childControlHeight = true;
-            vlg.childForceExpandWidth = true;
-            vlg.childForceExpandHeight = true;
+            // 3. Wood-Framed Mission Cabinet + Recessed Tray + Vertical ScrollRect
+            EnsureMissionScrollCabinet();
 
             if (claimButtons.Count == 0)
             {
@@ -332,11 +307,20 @@ namespace MyProject.UI
                     if (foundBtns[i].name == "ClaimButton")
                     {
                         Transform card = foundBtns[i].transform.parent;
-                        Text btnTxt = foundBtns[i].GetComponentInChildren<Text>();
+                        Text btnTxt = foundBtns[i].GetComponentInChildren<Text>(true);
                         Text progTxt = card != null ? card.Find("ProgressText")?.GetComponent<Text>() : null;
                         RegisterMissionCard(foundBtns[i], btnTxt, progTxt, "");
                     }
                 }
+            }
+
+            if (claimButtons.Count == 0)
+            {
+                GameObject fallbackCard = CreateFallbackMissionCard(missionListContainerTr, 0);
+                Button fbBtn = fallbackCard.transform.Find("ClaimButton")?.GetComponent<Button>();
+                Text fbBtnTxt = fbBtn != null ? fbBtn.GetComponentInChildren<Text>(true) : null;
+                Text fbProgTxt = fallbackCard.transform.Find("ProgressText")?.GetComponent<Text>();
+                RegisterMissionCard(fbBtn, fbBtnTxt, fbProgTxt, "");
             }
 
             while (claimButtons.Count < DAILY_MISSION_COUNT && claimButtons.Count > 0)
@@ -346,36 +330,177 @@ namespace MyProject.UI
                 GameObject clonedCardGo = Instantiate(templateCard.gameObject, missionListContainerTr != null ? missionListContainerTr : missionPanel.transform);
                 clonedCardGo.name = $"MissionCard_Slot_{claimButtons.Count}";
                 Button clonedBtn = clonedCardGo.transform.Find("ClaimButton")?.GetComponent<Button>();
-                Text clonedBtnTxt = clonedBtn != null ? clonedBtn.GetComponentInChildren<Text>() : null;
+                Text clonedBtnTxt = clonedBtn != null ? clonedBtn.GetComponentInChildren<Text>(true) : null;
                 Text clonedProgTxt = clonedCardGo.transform.Find("ProgressText")?.GetComponent<Text>();
                 RegisterMissionCard(clonedBtn, clonedBtnTxt, clonedProgTxt, "");
             }
 
-            if (cardTitleTexts.Count < claimButtons.Count)
+            for (int i = 0; i < claimButtons.Count; i++)
             {
-                cardTitleTexts.Clear();
-                cardDescTexts.Clear();
-                cardBgImages.Clear();
-                progressFillRects.Clear();
-                progressFillImages.Clear();
-
-                for (int i = 0; i < claimButtons.Count; i++)
+                if (claimButtons[i] != null && claimButtons[i].transform.parent != null)
                 {
-                    if (claimButtons[i] != null && claimButtons[i].transform.parent != null)
-                    {
-                        Transform card = claimButtons[i].transform.parent;
-                        UpgradeMissionCardLayout(card, i, claimButtons[i], progressTexts[i]);
-                    }
-                    else
-                    {
-                        cardTitleTexts.Add(null);
-                        cardDescTexts.Add(null);
-                        cardBgImages.Add(null);
-                        progressFillRects.Add(null);
-                        progressFillImages.Add(null);
-                    }
+                    UpgradeMissionCardLayout(claimButtons[i].transform.parent, i, claimButtons[i], i < progressTexts.Count ? progressTexts[i] : null);
                 }
             }
+        }
+
+        private void EnsureMissionScrollCabinet()
+        {
+            if (missionPanel == null) return;
+
+            missionCabinetTr = missionPanel.transform.Find("MissionCabinet");
+            if (missionCabinetTr == null)
+            {
+                GameObject cabGo = new GameObject("MissionCabinet", typeof(RectTransform), typeof(Image));
+                cabGo.transform.SetParent(missionPanel.transform, false);
+                missionCabinetTr = cabGo.transform;
+            }
+            RectTransform cabRt = missionCabinetTr.GetComponent<RectTransform>();
+            cabRt.anchorMin = new Vector2(0.04f, 0f);
+            cabRt.anchorMax = new Vector2(0.96f, 1f);
+            cabRt.offsetMin = new Vector2(0f, 56f);
+            cabRt.offsetMax = new Vector2(0f, -208f);
+
+            Image cabImg = missionCabinetTr.GetComponent<Image>();
+            UIStyleKit.StyleWoodFrame(cabImg);
+            cabImg.raycastTarget = false;
+
+            cabinetInnerTrayTr = missionCabinetTr.Find("CabinetInnerTray");
+            if (cabinetInnerTrayTr == null)
+            {
+                GameObject trayGo = new GameObject("CabinetInnerTray", typeof(RectTransform), typeof(Image));
+                trayGo.transform.SetParent(missionCabinetTr, false);
+                cabinetInnerTrayTr = trayGo.transform;
+            }
+            RectTransform trayRt = cabinetInnerTrayTr.GetComponent<RectTransform>();
+            trayRt.anchorMin = Vector2.zero;
+            trayRt.anchorMax = Vector2.one;
+            trayRt.offsetMin = new Vector2(14f, 14f);
+            trayRt.offsetMax = new Vector2(-14f, -14f);
+
+            Image trayImg = cabinetInnerTrayTr.GetComponent<Image>();
+            UIStyleKit.StyleWoodTray(trayImg);
+            trayImg.raycastTarget = false;
+
+            Transform scrollTr = cabinetInnerTrayTr.Find("MissionScrollView");
+            if (scrollTr == null)
+            {
+                GameObject scrollGo = new GameObject("MissionScrollView", typeof(RectTransform), typeof(ScrollRect));
+                scrollGo.transform.SetParent(cabinetInnerTrayTr, false);
+                scrollTr = scrollGo.transform;
+            }
+            RectTransform scrollRt = scrollTr.GetComponent<RectTransform>();
+            scrollRt.anchorMin = Vector2.zero;
+            scrollRt.anchorMax = Vector2.one;
+            scrollRt.offsetMin = new Vector2(6f, 6f);
+            scrollRt.offsetMax = new Vector2(-6f, -6f);
+
+            missionScrollRect = scrollTr.GetComponent<ScrollRect>();
+            missionScrollRect.horizontal = false;
+            missionScrollRect.vertical = true;
+            missionScrollRect.movementType = ScrollRect.MovementType.Elastic;
+            missionScrollRect.elasticity = 0.1f;
+            missionScrollRect.inertia = true;
+            missionScrollRect.decelerationRate = 0.135f;
+            missionScrollRect.scrollSensitivity = 35f;
+
+            Transform viewportTr = scrollTr.Find("Viewport");
+            if (viewportTr == null)
+            {
+                GameObject vpGo = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+                vpGo.transform.SetParent(scrollTr, false);
+                viewportTr = vpGo.transform;
+            }
+            RectTransform vpRt = viewportTr.GetComponent<RectTransform>();
+            vpRt.anchorMin = Vector2.zero;
+            vpRt.anchorMax = Vector2.one;
+            vpRt.offsetMin = Vector2.zero;
+            vpRt.offsetMax = Vector2.zero;
+
+            Image vpImg = viewportTr.GetComponent<Image>();
+            vpImg.sprite = null;
+            vpImg.color = Color.clear;
+            vpImg.raycastTarget = true;
+
+            if (viewportTr.GetComponent<RectMask2D>() == null)
+            {
+                viewportTr.gameObject.AddComponent<RectMask2D>();
+            }
+
+            Transform existingList = viewportTr.Find("MissionListContainer")
+                ?? missionPanel.transform.Find("MissionListContainer");
+            if (existingList == null)
+            {
+                GameObject listGo = new GameObject("MissionListContainer", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+                listGo.transform.SetParent(viewportTr, false);
+                existingList = listGo.transform;
+            }
+            else if (existingList.parent != viewportTr)
+            {
+                existingList.SetParent(viewportTr, false);
+            }
+            missionListContainerTr = existingList;
+
+            RectTransform listRt = missionListContainerTr.GetComponent<RectTransform>();
+            listRt.anchorMin = new Vector2(0f, 1f);
+            listRt.anchorMax = new Vector2(1f, 1f);
+            listRt.pivot = new Vector2(0.5f, 1f);
+            listRt.anchoredPosition = Vector2.zero;
+            listRt.sizeDelta = Vector2.zero;
+
+            VerticalLayoutGroup vlg = missionListContainerTr.GetComponent<VerticalLayoutGroup>()
+                ?? missionListContainerTr.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.spacing = 14f;
+            vlg.padding = new RectOffset(10, 10, 10, 14);
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            ContentSizeFitter csf = missionListContainerTr.GetComponent<ContentSizeFitter>()
+                ?? missionListContainerTr.gameObject.AddComponent<ContentSizeFitter>();
+            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            missionScrollRect.viewport = vpRt;
+            missionScrollRect.content = listRt;
+        }
+
+        private static GameObject CreateFallbackMissionCard(Transform parent, int index)
+        {
+            GameObject cardGo = new GameObject($"MissionCard_Slot_{index}", typeof(RectTransform), typeof(Image));
+            cardGo.transform.SetParent(parent, false);
+
+            GameObject titleGo = new GameObject("MissionTitle", typeof(RectTransform), typeof(Text));
+            titleGo.transform.SetParent(cardGo.transform, false);
+
+            GameObject descGo = new GameObject("MissionDesc", typeof(RectTransform), typeof(Text));
+            descGo.transform.SetParent(cardGo.transform, false);
+
+            GameObject progGo = new GameObject("ProgressText", typeof(RectTransform), typeof(Text));
+            progGo.transform.SetParent(cardGo.transform, false);
+
+            GameObject btnGo = new GameObject("ClaimButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            btnGo.transform.SetParent(cardGo.transform, false);
+            GameObject btnTxtGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            btnTxtGo.transform.SetParent(btnGo.transform, false);
+            RectTransform btnTxtRt = btnTxtGo.GetComponent<RectTransform>();
+            btnTxtRt.anchorMin = Vector2.zero;
+            btnTxtRt.anchorMax = Vector2.one;
+            btnTxtRt.offsetMin = Vector2.zero;
+            btnTxtRt.offsetMax = Vector2.zero;
+
+            return cardGo;
+        }
+
+        private static void EnsureSlotListSize<T>(List<T> list, int index, T value)
+        {
+            while (list.Count <= index)
+            {
+                list.Add(default(T));
+            }
+            list[index] = value;
         }
 
         private void UpgradeMissionCardLayout(Transform card, int index, Button claimBtn, Text progTxt)
@@ -395,36 +520,50 @@ namespace MyProject.UI
                 cardRt.offsetMax = Vector2.zero;
             }
 
+            LayoutElement le = card.GetComponent<LayoutElement>() ?? card.gameObject.AddComponent<LayoutElement>();
+            le.minHeight = 196f;
+            le.preferredHeight = 208f;
+
+            CanvasGroup cg = card.GetComponent<CanvasGroup>() ?? card.gameObject.AddComponent<CanvasGroup>();
+            EnsureSlotListSize(cardCanvasGroups, index, cg);
+
             Image bgImg = card.GetComponent<Image>();
-            cardBgImages.Add(bgImg);
+            EnsureSlotListSize(cardBgImages, index, bgImg);
 
             Text titleTxt = card.Find("MissionTitle")?.GetComponent<Text>();
             if (titleTxt != null)
             {
                 RectTransform tRt = titleTxt.GetComponent<RectTransform>();
-                tRt.anchorMin = new Vector2(0.035f, 0.62f);
-                tRt.anchorMax = new Vector2(0.735f, 0.92f);
+                tRt.anchorMin = new Vector2(0.035f, 0.65f);
+                tRt.anchorMax = new Vector2(0.71f, 0.92f);
                 tRt.pivot = new Vector2(0.5f, 0.5f);
                 tRt.offsetMin = Vector2.zero;
                 tRt.offsetMax = Vector2.zero;
-                UIStyleKit.StyleText(titleTxt, 24, UIStyleKit.TextPrimary, true, TextAnchor.MiddleLeft);
+                UIStyleKit.StyleBodyText(titleTxt, 26, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+                titleTxt.resizeTextForBestFit = true;
+                titleTxt.resizeTextMinSize = 18;
+                titleTxt.resizeTextMaxSize = 26;
             }
-            cardTitleTexts.Add(titleTxt);
+            EnsureSlotListSize(cardTitleTexts, index, titleTxt);
 
             Text descTxt = card.Find("MissionDesc")?.GetComponent<Text>();
             if (descTxt != null)
             {
                 RectTransform dRt = descTxt.GetComponent<RectTransform>();
-                dRt.anchorMin = new Vector2(0.035f, 0.38f);
-                dRt.anchorMax = new Vector2(0.735f, 0.62f);
+                dRt.anchorMin = new Vector2(0.035f, 0.40f);
+                dRt.anchorMax = new Vector2(0.71f, 0.64f);
                 dRt.pivot = new Vector2(0.5f, 0.5f);
                 dRt.offsetMin = Vector2.zero;
                 dRt.offsetMax = Vector2.zero;
-                UIStyleKit.StyleText(descTxt, 18, UIStyleKit.TextSecondary, true, TextAnchor.MiddleLeft);
+                UIStyleKit.StyleBodyText(descTxt, 19, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+                descTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                descTxt.resizeTextForBestFit = true;
+                descTxt.resizeTextMinSize = 14;
+                descTxt.resizeTextMaxSize = 19;
             }
-            cardDescTexts.Add(descTxt);
+            EnsureSlotListSize(cardDescTexts, index, descTxt);
 
-            // Visual Progress Bar Track & Fill
+            // Mint-Green Beveled Progress Bar Track & Fill
             Transform trackTr = card.Find("ProgressBarTrack");
             if (trackTr == null)
             {
@@ -437,14 +576,17 @@ namespace MyProject.UI
             }
 
             RectTransform trackRt = trackTr.GetComponent<RectTransform>();
-            trackRt.anchorMin = new Vector2(0.035f, 0.10f);
-            trackRt.anchorMax = new Vector2(0.735f, 0.34f);
+            trackRt.anchorMin = new Vector2(0.035f, 0.11f);
+            trackRt.anchorMax = new Vector2(0.71f, 0.36f);
             trackRt.pivot = new Vector2(0.5f, 0.5f);
             trackRt.offsetMin = Vector2.zero;
             trackRt.offsetMax = Vector2.zero;
 
             Image trackImg = trackTr.GetComponent<Image>();
-            UIStyleKit.StyleInsetSlot(trackImg, UIStyleKit.InsetBgDark);
+            trackImg.sprite = UIStyleKit.GetProgressTrackSprite();
+            trackImg.type = Image.Type.Sliced;
+            trackImg.color = Color.white;
+            trackImg.raycastTarget = false;
 
             Transform fillTr = trackTr.Find("ProgressBarFill");
             RectTransform fillRt = fillTr.GetComponent<RectTransform>();
@@ -454,43 +596,92 @@ namespace MyProject.UI
             fillRt.offsetMax = new Vector2(-4f, -4f);
 
             Image fillImg = fillTr.GetComponent<Image>();
-            fillImg.sprite = UIStyleKit.GetBarFillSprite();
+            fillImg.sprite = UIStyleKit.GetBevelBarFillSprite(UIStyleKit.AccentMint);
             fillImg.type = Image.Type.Sliced;
+            fillImg.color = Color.white;
             fillImg.raycastTarget = false;
 
-            progressFillRects.Add(fillRt);
-            progressFillImages.Add(fillImg);
+            EnsureSlotListSize(progressFillRects, index, fillRt);
+            EnsureSlotListSize(progressFillImages, index, fillImg);
 
             if (progTxt != null)
             {
                 progTxt.transform.SetAsLastSibling();
                 RectTransform pRt = progTxt.GetComponent<RectTransform>();
-                pRt.anchorMin = new Vector2(0.035f, 0.10f);
-                pRt.anchorMax = new Vector2(0.735f, 0.34f);
+                pRt.anchorMin = new Vector2(0.035f, 0.11f);
+                pRt.anchorMax = new Vector2(0.71f, 0.36f);
                 pRt.pivot = new Vector2(0.5f, 0.5f);
                 pRt.offsetMin = Vector2.zero;
                 pRt.offsetMax = Vector2.zero;
-                UIStyleKit.StyleText(progTxt, 17, Color.white, true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(progTxt, 20, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
             }
 
             if (claimBtn != null)
             {
                 RectTransform bRt = claimBtn.GetComponent<RectTransform>();
-                bRt.anchorMin = new Vector2(0.76f, 0.24f);
-                bRt.anchorMax = new Vector2(0.96f, 0.76f);
+                bRt.anchorMin = new Vector2(0.735f, 0.20f);
+                bRt.anchorMax = new Vector2(0.965f, 0.80f);
                 bRt.pivot = new Vector2(0.5f, 0.5f);
                 bRt.offsetMin = Vector2.zero;
                 bRt.offsetMax = Vector2.zero;
 
-                Text btnTxt = claimBtn.GetComponentInChildren<Text>();
+                Text btnTxt = claimBtn.GetComponentInChildren<Text>(true);
                 if (btnTxt != null)
                 {
-                    UIStyleKit.StyleText(btnTxt, 18, Color.white, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleButtonText(btnTxt, 19, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                     btnTxt.resizeTextForBestFit = true;
                     btnTxt.resizeTextMinSize = 13;
-                    btnTxt.resizeTextMaxSize = 18;
+                    btnTxt.resizeTextMaxSize = 19;
                 }
             }
+
+            // Lightweight CheckIcon + "CLAIMED" badge replacing heavy ClaimButton when claimed
+            Transform badgeTr = card.Find("ClaimedBadge");
+            if (badgeTr == null)
+            {
+                GameObject badgeGo = new GameObject("ClaimedBadge", typeof(RectTransform), typeof(Image));
+                badgeGo.transform.SetParent(card, false);
+                badgeTr = badgeGo.transform;
+
+                UIStyleKit.EnsureIconChild(
+                    badgeTr,
+                    "CheckIcon",
+                    UIStyleKit.GetCheckIcon(),
+                    new Vector2(0.18f, 0.50f),
+                    new Vector2(28f, 28f),
+                    Color.white);
+
+                GameObject lblGo = new GameObject("ClaimedText", typeof(RectTransform), typeof(Text));
+                lblGo.transform.SetParent(badgeTr, false);
+                RectTransform lblRt = lblGo.GetComponent<RectTransform>();
+                lblRt.anchorMin = new Vector2(0.32f, 0.08f);
+                lblRt.anchorMax = new Vector2(0.96f, 0.92f);
+                lblRt.offsetMin = Vector2.zero;
+                lblRt.offsetMax = Vector2.zero;
+
+                Text lblTxt = lblGo.GetComponent<Text>();
+                lblTxt.text = "CLAIMED";
+                UIStyleKit.StyleBodyText(lblTxt, 19, UIStyleKit.AccentMintDark, TextAnchor.MiddleCenter, FontStyle.Bold);
+                lblTxt.resizeTextForBestFit = true;
+                lblTxt.resizeTextMinSize = 12;
+                lblTxt.resizeTextMaxSize = 19;
+            }
+
+            RectTransform badgeRt = badgeTr.GetComponent<RectTransform>();
+            badgeRt.anchorMin = new Vector2(0.735f, 0.24f);
+            badgeRt.anchorMax = new Vector2(0.965f, 0.76f);
+            badgeRt.pivot = new Vector2(0.5f, 0.5f);
+            badgeRt.offsetMin = Vector2.zero;
+            badgeRt.offsetMax = Vector2.zero;
+
+            Image badgeImg = badgeTr.GetComponent<Image>();
+            badgeImg.sprite = UIStyleKit.GetCreamCardSprite(UIStyleKit.AccentMintDark, new Color(0.91f, 0.96f, 0.91f, 1f), cornerAccents: false);
+            badgeImg.type = Image.Type.Sliced;
+            badgeImg.color = Color.white;
+            badgeImg.raycastTarget = false;
+
+            badgeTr.gameObject.SetActive(false);
+            EnsureSlotListSize(claimedBadges, index, badgeTr.gameObject);
         }
 
         public void Show()
@@ -501,6 +692,10 @@ namespace MyProject.UI
             }
 
             RefreshUI();
+            if (missionScrollRect != null)
+            {
+                missionScrollRect.verticalNormalizedPosition = 1f;
+            }
         }
 
         public void Hide()
@@ -549,9 +744,12 @@ namespace MyProject.UI
                 }
                 if (i < progressFillImages.Count && progressFillImages[i] != null)
                 {
-                    progressFillImages[i].color = isClaimed
-                        ? new Color(0.28f, 0.56f, 0.38f, 1f)
-                        : (isCompleted ? UIStyleKit.BtnGreen : new Color(0.22f, 0.68f, 0.96f, 1f));
+                    Color fillCol = isClaimed
+                        ? Color.Lerp(UIStyleKit.AccentMint, UIStyleKit.CreamClaimedBg, 0.35f)
+                        : UIStyleKit.AccentMint;
+                    progressFillImages[i].sprite = UIStyleKit.GetBevelBarFillSprite(fillCol);
+                    progressFillImages[i].type = Image.Type.Sliced;
+                    progressFillImages[i].color = Color.white;
                 }
 
                 if (i < progressTexts.Count && progressTexts[i] != null)
@@ -570,45 +768,90 @@ namespace MyProject.UI
                     }
                 }
 
-                if (i < cardBgImages.Count && cardBgImages[i] != null)
+                // Clear Visual Hierarchy by State: Claimed (Alpha 0.75) vs Claimable (Gold frame + Coral CTA) vs In Progress
+                if (i < cardCanvasGroups.Count && cardCanvasGroups[i] != null)
                 {
-                    Color cardTint = isClaimed
-                        ? new Color(0.12f, 0.16f, 0.22f, 0.94f)
-                        : (isCompleted ? new Color(0.18f, 0.28f, 0.36f, 0.98f) : UIStyleKit.PanelBgLight);
-                    UIStyleKit.StylePanel(cardBgImages[i], cardTint, highlighted: isCompleted && !isClaimed);
+                    cardCanvasGroups[i].alpha = isClaimed ? 0.75f : 1.0f;
                 }
 
-                if (i < claimButtonTexts.Count && claimButtonTexts[i] != null)
+                if (i < cardBgImages.Count && cardBgImages[i] != null)
                 {
                     if (isClaimed)
                     {
-                        claimButtonTexts[i].text = "CLAIMED";
-                        claimButtonTexts[i].color = new Color(0.70f, 0.92f, 0.76f, 1f);
+                        cardBgImages[i].sprite = UIStyleKit.GetClaimedCreamCardSprite();
                     }
                     else if (isCompleted)
                     {
-                        claimButtonTexts[i].text = $"CLAIM +{mission.rewardCoins}";
-                        claimButtonTexts[i].color = Color.white;
+                        cardBgImages[i].sprite = UIStyleKit.GetGoldCreamCardSprite();
                     }
                     else
                     {
-                        claimButtonTexts[i].text = $"+{mission.rewardCoins} FISH";
-                        claimButtonTexts[i].color = UIStyleKit.AccentGold;
+                        cardBgImages[i].sprite = UIStyleKit.GetCreamCardSprite();
+                    }
+                    cardBgImages[i].type = Image.Type.Sliced;
+                    cardBgImages[i].color = Color.white;
+                }
+
+                GameObject badgeGo = i < claimedBadges.Count ? claimedBadges[i] : null;
+                Button btn = i < claimButtons.Count ? claimButtons[i] : null;
+                Text btnTxt = i < claimButtonTexts.Count ? claimButtonTexts[i] : null;
+
+                if (isClaimed)
+                {
+                    if (btn != null) btn.gameObject.SetActive(false);
+                    if (badgeGo != null) badgeGo.SetActive(true);
+                }
+                else if (isCompleted)
+                {
+                    if (badgeGo != null) badgeGo.SetActive(false);
+                    if (btn != null)
+                    {
+                        int slotIndex = i;
+                        btn.gameObject.SetActive(true);
+                        btn.onClick.RemoveAllListeners();
+                        btn.onClick.AddListener(() => ClaimMissionBySlot(slotIndex));
+                        btn.interactable = true;
+                        UIStyleKit.StyleButton(btn, UIStyleKit.AccentCoral);
+                    }
+                    if (btnTxt != null)
+                    {
+                        btnTxt.text = $"CLAIM\n+{mission.rewardCoins}";
+                        UIStyleKit.StyleButtonText(btnTxt, 19, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                     }
                 }
-
-                if (i < claimButtons.Count && claimButtons[i] != null)
+                else
                 {
-                    int slotIndex = i;
-                    claimButtons[i].onClick.RemoveAllListeners();
-                    claimButtons[i].onClick.AddListener(() => ClaimMissionBySlot(slotIndex));
+                    if (badgeGo != null) badgeGo.SetActive(false);
+                    if (btn != null)
+                    {
+                        int slotIndex = i;
+                        btn.gameObject.SetActive(true);
+                        btn.onClick.RemoveAllListeners();
+                        btn.onClick.AddListener(() => ClaimMissionBySlot(slotIndex));
+                        btn.interactable = false;
 
-                    claimButtons[i].interactable = isCompleted && !isClaimed;
-                    Color btnColor = isClaimed
-                        ? UIStyleKit.BtnSlate
-                        : (isCompleted ? UIStyleKit.BtnGreen : new Color(0.20f, 0.24f, 0.36f, 1f));
-                    UIStyleKit.StyleButton(claimButtons[i], btnColor);
+                        Image btnImg = btn.GetComponent<Image>();
+                        if (btnImg != null)
+                        {
+                            btnImg.sprite = UIStyleKit.GetCreamCardSprite(null, UIStyleKit.CreamSecondaryBg, cornerAccents: false);
+                            btnImg.type = Image.Type.Sliced;
+                            btnImg.color = Color.white;
+                        }
+                        ColorBlock cb = btn.colors;
+                        cb.disabledColor = Color.white;
+                        btn.colors = cb;
+                    }
+                    if (btnTxt != null)
+                    {
+                        btnTxt.text = $"+{mission.rewardCoins} FISH";
+                        UIStyleKit.StyleNumberText(btnTxt, 18, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter);
+                    }
                 }
+            }
+
+            if (missionListContainerTr != null)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(missionListContainerTr as RectTransform);
             }
 
             UpdateSummaryHeader();
@@ -685,11 +928,13 @@ namespace MyProject.UI
             }
             else
             {
-                cardTitleTexts.Add(null);
-                cardDescTexts.Add(null);
-                cardBgImages.Add(null);
-                progressFillRects.Add(null);
-                progressFillImages.Add(null);
+                EnsureSlotListSize(cardTitleTexts, slotIndex, null);
+                EnsureSlotListSize(cardDescTexts, slotIndex, null);
+                EnsureSlotListSize(cardBgImages, slotIndex, null);
+                EnsureSlotListSize(progressFillRects, slotIndex, null);
+                EnsureSlotListSize(progressFillImages, slotIndex, null);
+                EnsureSlotListSize(cardCanvasGroups, slotIndex, null);
+                EnsureSlotListSize(claimedBadges, slotIndex, null);
             }
 
             if (claimBtn != null)

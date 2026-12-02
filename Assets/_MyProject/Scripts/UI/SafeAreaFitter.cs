@@ -18,6 +18,8 @@ namespace MyProject.UI
         private readonly Image[] bleedStrips = new Image[4];
         private readonly RectTransform[] bleedRects = new RectTransform[4];
         private Color lastSyncedColor = new Color(-1f, -1f, -1f, -1f);
+        private bool hasBleedColorOverride = false;
+        private Color bleedColorOverride = Color.clear;
         private bool lastSyncedEnabled = false;
         private Vector2 lastAnchorMin = Vector2.zero;
         private Vector2 lastAnchorMax = Vector2.one;
@@ -38,6 +40,13 @@ namespace MyProject.UI
         public void SetBackdropBleedEnabled(bool enabled)
         {
             enableBackdropBleed = enabled;
+            SyncBleedAppearance(force: true);
+        }
+
+        public void SetBleedColorOverride(Color? overrideColor)
+        {
+            hasBleedColorOverride = overrideColor.HasValue;
+            bleedColorOverride = overrideColor ?? Color.clear;
             SyncBleedAppearance(force: true);
         }
 
@@ -111,7 +120,8 @@ namespace MyProject.UI
 
         private void UpdateBackdropBleedStrips(Vector2 anchorMin, Vector2 anchorMax)
         {
-            if (!enableBackdropBleed || rootImage == null || rootImage.color.a <= 0.005f)
+            float effectiveAlpha = hasBleedColorOverride ? bleedColorOverride.a : (rootImage != null ? rootImage.color.a : 0f);
+            if (!enableBackdropBleed || rootImage == null || effectiveAlpha <= 0.005f)
             {
                 lastBleedActive = false;
                 for (int i = 0; i < bleedStrips.Length; i++)
@@ -193,7 +203,8 @@ namespace MyProject.UI
             if (rootImage == null) rootImage = GetComponent<Image>();
             if (rootImage == null) return;
 
-            if (!enableBackdropBleed || rootImage.color.a <= 0.005f)
+            Color targetColor = hasBleedColorOverride ? bleedColorOverride : rootImage.color;
+            if (!enableBackdropBleed || targetColor.a <= 0.005f)
             {
                 lastBleedActive = false;
                 for (int i = 0; i < bleedStrips.Length; i++)
@@ -212,19 +223,19 @@ namespace MyProject.UI
                 return;
             }
 
-            if (!force && lastSyncedEnabled == rootImage.enabled && lastSyncedColor == rootImage.color)
+            if (!force && lastSyncedEnabled == rootImage.enabled && lastSyncedColor == targetColor)
             {
                 return;
             }
 
             lastSyncedEnabled = rootImage.enabled;
-            lastSyncedColor = rootImage.color;
+            lastSyncedColor = targetColor;
 
             for (int i = 0; i < bleedStrips.Length; i++)
             {
                 Image strip = bleedStrips[i];
                 if (strip == null) continue;
-                strip.color = rootImage.color;
+                strip.color = targetColor;
                 strip.enabled = rootImage.enabled;
                 strip.raycastTarget = rootImage.raycastTarget;
             }

@@ -54,6 +54,11 @@ namespace MyProject.UI
             {
                 root.AddComponent<SafeAreaFitter>();
             }
+            Image overlayImg = root.GetComponent<Image>();
+            if (overlayImg != null && root != gameObject)
+            {
+                overlayImg.color = UIStyleKit.DimOverlayWarm;
+            }
             Transform cardTr = root.transform.Find("ReviveCard");
             reviveCardTransform = cardTr != null ? cardTr : root.transform;
             if (cardTr != null)
@@ -61,23 +66,23 @@ namespace MyProject.UI
                 Image cardImg = cardTr.GetComponent<Image>();
                 if (cardImg != null)
                 {
-                    UIStyleKit.StylePanel(cardImg, UIStyleKit.PanelBgLight, highlighted: true);
+                    UIStyleKit.StyleCreamCard(cardImg, goldHighlight: true);
                 }
                 Text titleTxt = cardTr.Find("ReviveTitle")?.GetComponent<Text>();
                 if (titleTxt != null)
                 {
-                    UIStyleKit.StyleText(titleTxt, 50, UIStyleKit.AccentGold, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleHeaderText(titleTxt, 48, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
                 }
             }
 
             if (countdownText != null)
             {
-                UIStyleKit.StyleText(countdownText, 76, new Color(1f, 0.42f, 0.44f, 1f), true, TextAnchor.MiddleCenter);
+                UIStyleKit.StyleNumberText(countdownText, 76, UIStyleKit.AccentCoral, TextAnchor.MiddleCenter);
             }
 
             if (coinReviveButton != null)
             {
-                UIStyleKit.StyleButton(coinReviveButton, UIStyleKit.BtnGreen);
+                UIStyleKit.StyleButton(coinReviveButton, UIStyleKit.AccentMint);
                 UIStyleKit.EnsureIconChild(
                     coinReviveButton.transform,
                     "FishIcon",
@@ -87,13 +92,13 @@ namespace MyProject.UI
                     Color.white);
                 if (coinReviveButtonText != null)
                 {
-                    UIStyleKit.StyleText(coinReviveButtonText, 28, Color.white, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleButtonText(coinReviveButtonText, 27, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                 }
             }
 
             if (adReviveButton != null)
             {
-                UIStyleKit.StyleButton(adReviveButton, UIStyleKit.BtnBlue);
+                UIStyleKit.StyleButton(adReviveButton, UIStyleKit.AccentGold);
                 UIStyleKit.EnsureIconChild(
                     adReviveButton.transform,
                     "PlayIcon",
@@ -104,17 +109,17 @@ namespace MyProject.UI
                 Text adTxt = adReviveButton.GetComponentInChildren<Text>();
                 if (adTxt != null)
                 {
-                    UIStyleKit.StyleText(adTxt, 26, Color.white, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleButtonText(adTxt, 25, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
                 }
             }
 
             if (skipButton != null)
             {
-                UIStyleKit.StyleButton(skipButton, UIStyleKit.BtnSlate);
+                UIStyleKit.StyleButton(skipButton, UIStyleKit.WoodFrameBase);
                 Text skipTxt = skipButton.GetComponentInChildren<Text>();
                 if (skipTxt != null)
                 {
-                    UIStyleKit.StyleText(skipTxt, 24, Color.white, true, TextAnchor.MiddleCenter);
+                    UIStyleKit.StyleButtonText(skipTxt, 24, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                 }
             }
         }
@@ -229,8 +234,8 @@ namespace MyProject.UI
                     {
                         countdownText.text = wholeSec.ToString();
                         countdownText.color = (wholeSec <= 2)
-                            ? new Color(1f, 0.25f, 0.28f, 1f)
-                            : new Color(1f, 0.42f, 0.44f, 1f);
+                            ? new Color(0.84f, 0.24f, 0.20f, 1f)
+                            : UIStyleKit.AccentCoral;
                     }
                     AudioManager.Instance?.PlayTick(wholeSec <= 2 ? 1.25f : 1.0f, 0.72f);
                     Haptics.Light();

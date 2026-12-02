@@ -113,7 +113,7 @@ namespace MyProject.UI
             for (int i = 0; i < allButtons.Length; i++)
             {
                 UnityEngine.UI.Button btn = allButtons[i];
-                if (btn != null && btn.GetComponent<ButtonPressFeedback>() == null)
+                if (btn != null && btn.transition != UnityEngine.UI.Selectable.Transition.None && btn.GetComponent<ButtonPressFeedback>() == null)
                 {
                     btn.gameObject.AddComponent<ButtonPressFeedback>();
                 }
@@ -144,29 +144,29 @@ namespace MyProject.UI
             if (reviveUI == null)
             {
                 // Programmatically construct RevivePanel hierarchy dynamically on Canvas
-                GameObject reviveGo = CreateUIPanel(transform, "RevivePanel", new Color(0.05f, 0.06f, 0.09f, 0.88f));
+                GameObject reviveGo = CreateUIPanel(transform, "RevivePanel", UIStyleKit.DimOverlayWarm);
                 reviveUI = reviveGo.AddComponent<ReviveUI>();
 
-                GameObject reviveCardGo = CreateUIPanel(reviveGo.transform, "ReviveCard", new Color(0.12f, 0.14f, 0.22f, 0.96f));
+                GameObject reviveCardGo = CreateUIPanel(reviveGo.transform, "ReviveCard", UIStyleKit.CreamCardBg);
                 RectTransform reviveCardRect = reviveCardGo.GetComponent<RectTransform>();
                 reviveCardRect.anchorMin = new Vector2(0.5f, 0.5f);
                 reviveCardRect.anchorMax = new Vector2(0.5f, 0.5f);
                 reviveCardRect.pivot = new Vector2(0.5f, 0.5f);
                 reviveCardRect.sizeDelta = new Vector2(760, 680);
 
-                GameObject reviveTitleGo = CreateUIText(reviveCardGo.transform, "ReviveTitle", "SECOND CHANCE?", 52, FontStyle.Bold, new Color(1f, 0.85f, 0.3f, 1f), TextAnchor.MiddleCenter);
+                GameObject reviveTitleGo = CreateUIText(reviveCardGo.transform, "ReviveTitle", "SECOND CHANCE?", 48, FontStyle.Bold, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
                 RectTransform reviveTitleRect = reviveTitleGo.GetComponent<RectTransform>();
                 reviveTitleRect.anchorMin = new Vector2(0.5f, 0.84f);
                 reviveTitleRect.anchorMax = new Vector2(0.5f, 0.84f);
                 reviveTitleRect.sizeDelta = new Vector2(700, 70);
 
-                GameObject countdownGo = CreateUIText(reviveCardGo.transform, "CountdownText", "5", 72, FontStyle.Bold, new Color(1f, 0.4f, 0.4f, 1f), TextAnchor.MiddleCenter);
+                GameObject countdownGo = CreateUIText(reviveCardGo.transform, "CountdownText", "5", 76, FontStyle.Bold, UIStyleKit.AccentCoral, TextAnchor.MiddleCenter);
                 RectTransform cdRect = countdownGo.GetComponent<RectTransform>();
                 cdRect.anchorMin = new Vector2(0.5f, 0.65f);
                 cdRect.anchorMax = new Vector2(0.5f, 0.65f);
                 cdRect.sizeDelta = new Vector2(200, 90);
 
-                GameObject coinReviveBtnGo = CreateUIButton(reviveCardGo.transform, "CoinReviveButton", "REVIVE (20 FISH)", 30, new Color(0.2f, 0.75f, 0.4f, 1f), Color.white);
+                GameObject coinReviveBtnGo = CreateUIButton(reviveCardGo.transform, "CoinReviveButton", "REVIVE (20 FISH)", 27, UIStyleKit.AccentMint, UIStyleKit.TextOnDark);
                 RectTransform coinReviveBtnRect = coinReviveBtnGo.GetComponent<RectTransform>();
                 coinReviveBtnRect.anchorMin = new Vector2(0.5f, 0.46f);
                 coinReviveBtnRect.anchorMax = new Vector2(0.5f, 0.46f);
@@ -174,14 +174,14 @@ namespace MyProject.UI
                 UnityEngine.UI.Button coinReviveBtn = coinReviveBtnGo.GetComponent<UnityEngine.UI.Button>();
                 UnityEngine.UI.Text coinReviveBtnTxt = coinReviveBtnGo.GetComponentInChildren<UnityEngine.UI.Text>();
 
-                GameObject adReviveBtnGo = CreateUIButton(reviveCardGo.transform, "AdReviveButton", "WATCH AD REVIVE", 28, new Color(0.25f, 0.6f, 0.9f, 1f), Color.white);
+                GameObject adReviveBtnGo = CreateUIButton(reviveCardGo.transform, "AdReviveButton", "WATCH AD REVIVE", 25, UIStyleKit.AccentGold, UIStyleKit.TextDarkBrown);
                 RectTransform adReviveBtnRect = adReviveBtnGo.GetComponent<RectTransform>();
                 adReviveBtnRect.anchorMin = new Vector2(0.5f, 0.30f);
                 adReviveBtnRect.anchorMax = new Vector2(0.5f, 0.30f);
                 adReviveBtnRect.sizeDelta = new Vector2(520, 80);
                 UnityEngine.UI.Button adReviveBtn = adReviveBtnGo.GetComponent<UnityEngine.UI.Button>();
 
-                GameObject skipBtnGo = CreateUIButton(reviveCardGo.transform, "SkipButton", "NO THANKS", 26, new Color(0.4f, 0.45f, 0.55f, 0.8f), Color.white);
+                GameObject skipBtnGo = CreateUIButton(reviveCardGo.transform, "SkipButton", "NO THANKS", 24, UIStyleKit.WoodFrameBase, UIStyleKit.TextOnDark);
                 RectTransform skipBtnRect = skipBtnGo.GetComponent<RectTransform>();
                 skipBtnRect.anchorMin = new Vector2(0.5f, 0.14f);
                 skipBtnRect.anchorMax = new Vector2(0.5f, 0.14f);
@@ -255,6 +255,9 @@ namespace MyProject.UI
             labelRect.anchorMax = Vector2.one;
             labelRect.offsetMin = Vector2.zero;
             labelRect.offsetMax = Vector2.zero;
+
+            bool isDarkTxt = textColor.r < 0.45f && textColor.g < 0.35f;
+            UIStyleKit.StyleButtonText(labelGo.GetComponent<UnityEngine.UI.Text>(), fontSize, textColor, useDisplayFont: false, addOutline: !isDarkTxt);
 
             return btnGo;
         }
@@ -528,6 +531,10 @@ namespace MyProject.UI
 
         private void HandleCoinsChanged(int totalCoins)
         {
+            if (mainMenuUI != null)
+            {
+                mainMenuUI.RefreshCoinPill();
+            }
             if (gameplayHUDUI != null)
             {
                 gameplayHUDUI.UpdateCoins(GameManager.Instance != null ? GameManager.Instance.SessionCoins : 0);

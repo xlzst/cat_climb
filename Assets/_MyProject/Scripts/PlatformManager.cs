@@ -104,6 +104,7 @@ namespace MyProject
         private Sprite fragileHorizontalBreakSprite;
         private bool variantSpritesLoaded = false;
         private readonly Dictionary<GameObject, Vector2Int> platformVisualAssignments = new Dictionary<GameObject, Vector2Int>();
+        private bool isHiddenForTitle = false;
 
         public static PlatformManager Instance { get; private set; }
 
@@ -194,6 +195,10 @@ namespace MyProject
 
         private void OnDestroy()
         {
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;
+            }
             if (Instance == this)
             {
                 Instance = null;
@@ -346,6 +351,43 @@ namespace MyProject
             }
 
             InitializePool();
+
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;
+                GameManager.Instance.OnGameStateChanged += HandleGameStateChanged;
+            }
+            SetTitleScreenVisibility(GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.MainMenu);
+        }
+
+        private void HandleGameStateChanged(GameState newState)
+        {
+            SetTitleScreenVisibility(newState == GameState.MainMenu);
+        }
+
+        public void SetTitleScreenVisibility(bool hideForTitle)
+        {
+            isHiddenForTitle = hideForTitle;
+            ApplyTitleVisibilityToPool();
+        }
+
+        private void ApplyTitleVisibilityToPool()
+        {
+            bool visible = !isHiddenForTitle;
+            for (int i = 0; i < platformPool.Count; i++)
+            {
+                GameObject p = platformPool[i];
+                if (p == null) continue;
+
+                SpriteRenderer[] renderers = p.GetComponentsInChildren<SpriteRenderer>(true);
+                for (int r = 0; r < renderers.Length; r++)
+                {
+                    if (renderers[r] != null)
+                    {
+                        renderers[r].enabled = visible;
+                    }
+                }
+            }
         }
 
         public void EnsurePlatformVariantSpritesLoaded()
@@ -536,6 +578,11 @@ namespace MyProject
                         fragile.ConfigureFragile(false, biomePlatTint, nextSprite, fIdle, fBreak);
                     }
                 }
+            }
+
+            if (isHiddenForTitle)
+            {
+                ApplyTitleVisibilityToPool();
             }
         }
 

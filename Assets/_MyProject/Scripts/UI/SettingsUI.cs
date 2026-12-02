@@ -115,20 +115,30 @@ namespace MyProject.UI
             if (replayTutorialText != null)
             {
                 replayTutorialText.text = tutorialDone ? "REPLAY TUTORIAL" : "TUTORIAL QUEUED!";
-                replayTutorialText.color = tutorialDone ? Color.white : new Color(0.45f, 0.96f, 0.62f, 1f);
+                UIStyleKit.StyleButtonText(
+                    replayTutorialText,
+                    26,
+                    tutorialDone ? UIStyleKit.TextDarkBrown : UIStyleKit.AccentMintDark,
+                    useDisplayFont: false,
+                    addOutline: false);
             }
         }
 
         private void ApplyToggleStyle(Button btn, Text txt, bool isOn)
         {
+            if (btn != null)
+            {
+                UIStyleKit.StyleButton(btn, isOn ? UIStyleKit.AccentMint : UIStyleKit.WoodFrameBase);
+            }
             if (txt != null)
             {
                 txt.text = isOn ? "ON" : "OFF";
-                txt.color = Color.white;
-            }
-            if (btn != null)
-            {
-                UIStyleKit.StyleButton(btn, isOn ? UIStyleKit.BtnGreen : UIStyleKit.BtnSlate);
+                UIStyleKit.StyleButtonText(
+                    txt,
+                    25,
+                    isOn ? UIStyleKit.TextOnDark : UIStyleKit.CreamSecondaryBg,
+                    useDisplayFont: false,
+                    addOutline: true);
             }
         }
 
@@ -136,11 +146,16 @@ namespace MyProject.UI
         {
             if (btn != null)
             {
-                UIStyleKit.StyleButton(btn, selected ? UIStyleKit.BtnGreen : UIStyleKit.BtnSlate);
+                UIStyleKit.StyleButton(btn, selected ? UIStyleKit.AccentMint : UIStyleKit.WoodFrameBase);
             }
             if (txt != null)
             {
-                txt.color = selected ? Color.white : UIStyleKit.TextSecondary;
+                UIStyleKit.StyleButtonText(
+                    txt,
+                    23,
+                    selected ? UIStyleKit.TextOnDark : UIStyleKit.CreamSecondaryBg,
+                    useDisplayFont: false,
+                    addOutline: true);
             }
         }
 
@@ -211,7 +226,7 @@ namespace MyProject.UI
                 return;
             }
 
-            Font font = UIStyleKit.GetFont();
+            Font font = UIStyleKit.GetReadableFont();
 
             settingsPanel = new GameObject("SettingsPanel", typeof(RectTransform), typeof(Image));
             settingsPanel.transform.SetParent(transform, false);
@@ -220,7 +235,7 @@ namespace MyProject.UI
             overlayRect.anchorMax = Vector2.one;
             overlayRect.offsetMin = Vector2.zero;
             overlayRect.offsetMax = Vector2.zero;
-            settingsPanel.GetComponent<Image>().color = new Color(0.03f, 0.04f, 0.08f, 0.88f);
+            settingsPanel.GetComponent<Image>().color = UIStyleKit.DimOverlayWarm;
             settingsPanel.AddComponent<SafeAreaFitter>();
 
             GameObject cardGo = new GameObject("SettingsCard", typeof(RectTransform), typeof(Image));
@@ -230,13 +245,14 @@ namespace MyProject.UI
             cardRect.anchorMax = new Vector2(0.5f, 0.5f);
             cardRect.pivot = new Vector2(0.5f, 0.5f);
             cardRect.sizeDelta = new Vector2(900f, 1080f);
-            UIStyleKit.StylePanel(cardGo.GetComponent<Image>(), UIStyleKit.PanelBgLight, highlighted: true);
+            UIStyleKit.StyleCreamCard(cardGo.GetComponent<Image>(), goldHighlight: true);
 
-            CreateLabel(cardGo.transform, "HeaderTitle", "SETTINGS", font, 52, FontStyle.Bold,
-                UIStyleKit.AccentGold, new Vector2(0.5f, 0.915f), new Vector2(760f, 70f));
+            Text headerTitle = CreateLabel(cardGo.transform, "HeaderTitle", "SETTINGS", UIStyleKit.GetDisplayFont(), 50, FontStyle.Bold,
+                UIStyleKit.TextDarkBrown, new Vector2(0.5f, 0.915f), new Vector2(760f, 70f));
+            UIStyleKit.StyleHeaderText(headerTitle, 50, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
 
-            CreateLabel(cardGo.transform, "HeaderSub", "AUDIO, CONTROLS & PREFERENCES", font, 22, FontStyle.Bold,
-                UIStyleKit.TextSecondary, new Vector2(0.5f, 0.855f), new Vector2(760f, 40f));
+            CreateLabel(cardGo.transform, "HeaderSub", "AUDIO, CONTROLS & PREFERENCES", font, 21, FontStyle.Bold,
+                UIStyleKit.TextMutedBrown, new Vector2(0.5f, 0.855f), new Vector2(760f, 40f));
 
             // Row 1: BGM Music ON/OFF
             CreateSettingRowSingle(cardGo.transform, font, "RowMusic", "BGM MUSIC", 0.755f,
@@ -258,16 +274,17 @@ namespace MyProject.UI
 
             // Replay Tutorial Button
             replayTutorialBtn = CreateActionBtn(cardGo.transform, font, "ReplayTutorialBtn", "REPLAY TUTORIAL",
-                new Vector2(0.5f, 0.215f), new Vector2(790f, 84f), UIStyleKit.BtnBlue, out replayTutorialText);
+                new Vector2(0.5f, 0.215f), new Vector2(790f, 84f), UIStyleKit.AccentGold, out replayTutorialText, darkText: true);
             replayTutorialBtn.onClick.AddListener(OnReplayTutorialClicked);
 
             // Credits text
-            CreateLabel(cardGo.transform, "CreditsText", "CAT CLIMB v1.0  •  STUDIO PAWPRINT", font, 20, FontStyle.Bold,
-                new Color(0.62f, 0.70f, 0.84f, 0.90f), new Vector2(0.5f, 0.140f), new Vector2(790f, 36f));
+            CreateLabel(cardGo.transform, "CreditsText", "CAT CLIMB v1.0  •  STUDIO PAWPRINT", font, 19, FontStyle.Bold,
+                UIStyleKit.TextMutedBrown, new Vector2(0.5f, 0.140f), new Vector2(790f, 36f));
 
-            // Close Button (Positive Green CTA instead of Red)
-            closeBtn = CreateActionBtn(cardGo.transform, font, "CloseSettingsBtn", "DONE",
-                new Vector2(0.5f, 0.068f), new Vector2(460f, 88f), UIStyleKit.BtnGreen, out _);
+            // Close Button (Chunky Mint DONE CTA)
+            closeBtn = CreateActionBtn(cardGo.transform, UIStyleKit.GetDisplayFont(), "CloseSettingsBtn", "DONE",
+                new Vector2(0.5f, 0.068f), new Vector2(460f, 88f), UIStyleKit.AccentMint, out Text closeTxt, darkText: false);
+            UIStyleKit.StyleButtonText(closeTxt, 32, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
             closeBtn.onClick.AddListener(OnCloseClicked);
 
             settingsPanel.SetActive(false);
@@ -282,24 +299,24 @@ namespace MyProject.UI
             rt.anchorMax = new Vector2(0.5f, anchorY);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(790f, 152f);
-            UIStyleKit.StyleInsetSlot(rowGo.GetComponent<Image>(), UIStyleKit.InsetBgDark);
+            UIStyleKit.StyleInsetSlot(rowGo.GetComponent<Image>(), UIStyleKit.CreamSecondaryBg);
 
-            Text label = CreateLabel(rowGo.transform, "Label", "CONTROL MODE", font, 24, FontStyle.Bold,
-                UIStyleKit.AccentCyan, new Vector2(0.5f, 0.78f), new Vector2(740f, 40f));
+            Text label = CreateLabel(rowGo.transform, "Label", "CONTROL MODE", font, 23, FontStyle.Bold,
+                UIStyleKit.TextDarkBrown, new Vector2(0.5f, 0.78f), new Vector2(740f, 40f));
             label.alignment = TextAnchor.MiddleCenter;
 
             ctrlJoystickBtn = CreateActionBtn(rowGo.transform, font, "CtrlJoystickBtn", "JOYSTICK",
-                new Vector2(0.185f, 0.34f), new Vector2(236f, 74f), UIStyleKit.BtnGreen, out ctrlJoystickText);
+                new Vector2(0.185f, 0.34f), new Vector2(236f, 74f), UIStyleKit.AccentMint, out ctrlJoystickText, darkText: false);
             ctrlJoystickText.fontSize = 23;
             ctrlJoystickBtn.onClick.AddListener(() => OnControlSchemeSelected(ControlScheme.VirtualJoystick));
 
             ctrlDragBtn = CreateActionBtn(rowGo.transform, font, "CtrlDragBtn", "DRAG",
-                new Vector2(0.500f, 0.34f), new Vector2(236f, 74f), UIStyleKit.BtnSlate, out ctrlDragText);
+                new Vector2(0.500f, 0.34f), new Vector2(236f, 74f), UIStyleKit.WoodFrameBase, out ctrlDragText, darkText: false);
             ctrlDragText.fontSize = 23;
             ctrlDragBtn.onClick.AddListener(() => OnControlSchemeSelected(ControlScheme.TouchDrag));
 
             ctrlTiltBtn = CreateActionBtn(rowGo.transform, font, "CtrlTiltBtn", "TILT",
-                new Vector2(0.815f, 0.34f), new Vector2(236f, 74f), UIStyleKit.BtnSlate, out ctrlTiltText);
+                new Vector2(0.815f, 0.34f), new Vector2(236f, 74f), UIStyleKit.WoodFrameBase, out ctrlTiltText, darkText: false);
             ctrlTiltText.fontSize = 23;
             ctrlTiltBtn.onClick.AddListener(() => OnControlSchemeSelected(ControlScheme.Tilt));
         }
@@ -313,18 +330,18 @@ namespace MyProject.UI
             rt.anchorMin = new Vector2(0.5f, anchorY);
             rt.anchorMax = new Vector2(0.5f, anchorY);
             rt.sizeDelta = new Vector2(790f, 102f);
-            UIStyleKit.StyleInsetSlot(rowGo.GetComponent<Image>(), UIStyleKit.InsetBgDark);
+            UIStyleKit.StyleInsetSlot(rowGo.GetComponent<Image>(), UIStyleKit.CreamSecondaryBg);
 
             Text label = CreateLabel(rowGo.transform, "Label", title, font, 26, FontStyle.Bold,
-                Color.white, new Vector2(0.35f, 0.5f), new Vector2(480f, 60f));
+                UIStyleKit.TextDarkBrown, new Vector2(0.35f, 0.5f), new Vector2(480f, 60f));
             label.alignment = TextAnchor.MiddleLeft;
 
             toggleBtn = CreateActionBtn(rowGo.transform, font, "ToggleBtn", "ON",
-                new Vector2(0.82f, 0.5f), new Vector2(220f, 72f), UIStyleKit.BtnGreen, out toggleTxt);
+                new Vector2(0.82f, 0.5f), new Vector2(220f, 72f), UIStyleKit.AccentMint, out toggleTxt, darkText: false);
             toggleTxt.fontSize = 25;
         }
 
-        private Button CreateActionBtn(Transform parent, Font font, string name, string label, Vector2 anchor, Vector2 size, Color bgColor, out Text btnText)
+        private Button CreateActionBtn(Transform parent, Font font, string name, string label, Vector2 anchor, Vector2 size, Color bgColor, out Text btnText, bool darkText = false)
         {
             GameObject btnGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(ButtonPressFeedback));
             btnGo.transform.SetParent(parent, false);
@@ -337,7 +354,8 @@ namespace MyProject.UI
             Button btn = btnGo.GetComponent<Button>();
             UIStyleKit.StyleButton(btn, bgColor);
 
-            btnText = CreateLabel(btnGo.transform, "Label", label, font, 26, FontStyle.Bold, Color.white, new Vector2(0.5f, 0.54f), size);
+            btnText = CreateLabel(btnGo.transform, "Label", label, font, 26, FontStyle.Bold, darkText ? UIStyleKit.TextDarkBrown : UIStyleKit.TextOnDark, new Vector2(0.5f, 0.54f), size);
+            UIStyleKit.StyleButtonText(btnText, 26, darkText ? UIStyleKit.TextDarkBrown : UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: !darkText);
             return btn;
         }
 
@@ -354,7 +372,7 @@ namespace MyProject.UI
             Text txt = txtGo.GetComponent<Text>();
             txt.font = font;
             txt.text = content;
-            UIStyleKit.StyleText(txt, size, color, true, TextAnchor.MiddleCenter);
+            UIStyleKit.StyleBodyText(txt, size, color, TextAnchor.MiddleCenter, style);
             return txt;
         }
     }

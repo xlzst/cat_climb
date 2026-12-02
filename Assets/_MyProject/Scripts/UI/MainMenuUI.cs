@@ -21,8 +21,8 @@ namespace MyProject.UI
 
         [Header("Animation Settings")]
         [SerializeField] private bool pulsePlayButton = true;
-        [SerializeField] private float pulseSpeed = 3.0f;
-        [SerializeField] private float pulseAmount = 0.045f;
+        [SerializeField] private float pulseSpeed = 2.6f;
+        [SerializeField] private float pulseAmount = 0.04f;
 
         public const int SHIELD_BOOSTER_COST = 25;
         public const int SPRING_BOOSTER_COST = 40;
@@ -41,6 +41,7 @@ namespace MyProject.UI
         private Image shieldBoosterIcon;
         private Image springBoosterIcon;
 
+        private Button centerTapToPlayBtn;
         private Vector3 originalButtonScale = Vector3.one;
         private RectTransform titleLogoRect;
         private Vector2 titleLogoBasePos;
@@ -120,99 +121,118 @@ namespace MyProject.UI
             if (layoutInitialized || menuPanel == null) return;
             layoutInitialized = true;
 
-            if (menuPanel.GetComponent<SafeAreaFitter>() == null)
+            SafeAreaFitter fitter = menuPanel.GetComponent<SafeAreaFitter>();
+            if (fitter == null)
             {
-                menuPanel.AddComponent<SafeAreaFitter>();
+                fitter = menuPanel.AddComponent<SafeAreaFitter>();
             }
+            fitter.SetBackdropBleedEnabled(false);
 
-            // 1. Lighten menu backdrop so the player's customized cat on the street floor is showcased in the center
+            // 1. Nearly transparent warm backdrop so brick building background & bottom cat shine cleanly
             Image panelImg = menuPanel.GetComponent<Image>();
             if (panelImg != null)
             {
-                panelImg.color = new Color(0.04f, 0.05f, 0.10f, 0.26f);
+                panelImg.sprite = null;
+                panelImg.color = new Color(0.14f, 0.08f, 0.04f, 0.04f);
+                panelImg.raycastTarget = false;
             }
 
-            // 2. Top-Left Fish Coin Pill (Y = 0.935)
+            // 1B. Invisible Open-Center Tap-to-Play Trigger (behind Boosters, Top HUD, and Bottom Dock)
+            EnsureCenterTapToPlayArea();
+
+            // 2. Top-Left Warm Cream Fish Pill (Y = 0.935)
             Transform coinPillTr = menuPanel.transform.Find("MenuCoinPill");
             if (coinPillTr == null)
             {
                 GameObject pillGo = new GameObject("MenuCoinPill", typeof(RectTransform), typeof(Image));
                 pillGo.transform.SetParent(menuPanel.transform, false);
-                RectTransform pillRt = pillGo.GetComponent<RectTransform>();
-                pillRt.anchorMin = new Vector2(0.16f, 0.935f);
-                pillRt.anchorMax = new Vector2(0.16f, 0.935f);
-                pillRt.pivot = new Vector2(0.5f, 0.5f);
-                pillRt.sizeDelta = new Vector2(236f, 68f);
-
-                Image pillImg = pillGo.GetComponent<Image>();
-                UIStyleKit.StyleInsetSlot(pillImg, UIStyleKit.SlotBgInset);
-                pillImg.raycastTarget = false;
-
-                UIStyleKit.EnsureIconChild(pillGo.transform, "FishIcon", UIStyleKit.GetFishIcon(), new Vector2(0.20f, 0.50f), new Vector2(40f, 40f));
+                coinPillTr = pillGo.transform;
 
                 GameObject coinTxtGo = new GameObject("CoinPillText", typeof(RectTransform), typeof(Text));
                 coinTxtGo.transform.SetParent(pillGo.transform, false);
                 RectTransform ctRt = coinTxtGo.GetComponent<RectTransform>();
-                ctRt.anchorMin = new Vector2(0.36f, 0f);
-                ctRt.anchorMax = new Vector2(0.94f, 1f);
+                ctRt.anchorMin = new Vector2(0.36f, 0.04f);
+                ctRt.anchorMax = new Vector2(0.94f, 0.96f);
                 ctRt.offsetMin = Vector2.zero;
                 ctRt.offsetMax = Vector2.zero;
 
                 menuCoinText = coinTxtGo.GetComponent<Text>();
-                menuCoinText.alignment = TextAnchor.MiddleLeft;
-                menuCoinText.fontStyle = FontStyle.Bold;
-                menuCoinText.raycastTarget = false;
-                UIStyleKit.StyleText(menuCoinText, 28, new Color(1f, 0.86f, 0.30f, 1f), addOutline: true, addShadow: true);
             }
             else
             {
                 menuCoinText = coinPillTr.Find("CoinPillText")?.GetComponent<Text>();
             }
 
-            // 3. Top-Center Best Score Pill (Y = 0.935)
+            RectTransform coinPillRt = coinPillTr.GetComponent<RectTransform>();
+            coinPillRt.anchorMin = new Vector2(0.155f, 0.935f);
+            coinPillRt.anchorMax = new Vector2(0.155f, 0.935f);
+            coinPillRt.pivot = new Vector2(0.5f, 0.5f);
+            coinPillRt.anchoredPosition = Vector2.zero;
+            coinPillRt.sizeDelta = new Vector2(236f, 70f);
+
+            Image pillImg = coinPillTr.GetComponent<Image>();
+            UIStyleKit.StyleCreamPill(pillImg);
+            pillImg.raycastTarget = false;
+            UIStyleKit.EnsureIconChild(coinPillTr, "FishIcon", UIStyleKit.GetFishIcon(), new Vector2(0.20f, 0.52f), new Vector2(40f, 40f));
+
+            if (menuCoinText != null)
+            {
+                menuCoinText.raycastTarget = false;
+                UIStyleKit.StyleNumberText(menuCoinText, 30, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft);
+            }
+
+            // 3. Top-Center Warm Cream Best Score Pill (Y = 0.935)
             Transform bestPillTr = menuPanel.transform.Find("MenuBestPill");
             if (bestPillTr == null)
             {
                 GameObject bestPillGo = new GameObject("MenuBestPill", typeof(RectTransform), typeof(Image));
                 bestPillGo.transform.SetParent(menuPanel.transform, false);
-                bestPillGo.transform.SetSiblingIndex(0);
-                RectTransform bpRt = bestPillGo.GetComponent<RectTransform>();
-                bpRt.anchorMin = new Vector2(0.53f, 0.935f);
-                bpRt.anchorMax = new Vector2(0.53f, 0.935f);
-                bpRt.pivot = new Vector2(0.5f, 0.5f);
-                bpRt.sizeDelta = new Vector2(310f, 68f);
-
-                Image bpImg = bestPillGo.GetComponent<Image>();
-                UIStyleKit.StyleInsetSlot(bpImg, UIStyleKit.SlotBgInset);
-                bpImg.raycastTarget = false;
-
-                UIStyleKit.EnsureIconChild(bestPillGo.transform, "TrophyIcon", UIStyleKit.GetTrophyIcon(), new Vector2(0.15f, 0.50f), new Vector2(36f, 36f));
+                bestPillTr = bestPillGo.transform;
             }
+
+            RectTransform bpRt = bestPillTr.GetComponent<RectTransform>();
+            bpRt.anchorMin = new Vector2(0.520f, 0.935f);
+            bpRt.anchorMax = new Vector2(0.520f, 0.935f);
+            bpRt.pivot = new Vector2(0.5f, 0.5f);
+            bpRt.anchoredPosition = Vector2.zero;
+            bpRt.sizeDelta = new Vector2(336f, 70f);
+
+            Image bpImg = bestPillTr.GetComponent<Image>();
+            UIStyleKit.StyleCreamPill(bpImg);
+            bpImg.raycastTarget = false;
+            UIStyleKit.EnsureIconChild(bestPillTr, "TrophyIcon", UIStyleKit.GetTrophyIcon(), new Vector2(0.13f, 0.52f), new Vector2(38f, 38f));
 
             if (highScoreText != null)
             {
+                if (highScoreText.transform.parent != bestPillTr)
+                {
+                    highScoreText.transform.SetParent(bestPillTr, false);
+                }
                 RectTransform hsRt = highScoreText.GetComponent<RectTransform>();
-                hsRt.anchorMin = new Vector2(0.56f, 0.935f);
-                hsRt.anchorMax = new Vector2(0.56f, 0.935f);
+                hsRt.anchorMin = new Vector2(0.24f, 0.05f);
+                hsRt.anchorMax = new Vector2(0.95f, 0.95f);
                 hsRt.pivot = new Vector2(0.5f, 0.5f);
-                hsRt.sizeDelta = new Vector2(230f, 60f);
-                hsRt.anchoredPosition = Vector2.zero;
-                highScoreText.alignment = TextAnchor.MiddleCenter;
-                UIStyleKit.StyleText(highScoreText, 26, new Color(1f, 0.92f, 0.42f, 1f), addOutline: true, addShadow: true);
+                hsRt.offsetMin = Vector2.zero;
+                hsRt.offsetMax = Vector2.zero;
+                highScoreText.raycastTarget = false;
+                UIStyleKit.StyleNumberText(highScoreText, 27, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                highScoreText.resizeTextForBestFit = true;
+                highScoreText.resizeTextMinSize = 18;
+                highScoreText.resizeTextMaxSize = 27;
             }
 
-            // 4. Top-Right Square Settings Icon Button (84x84 at X = 0.90, Y = 0.935)
+            // 4. Top-Right Wood-Framed Square Settings Icon Button (84x84 at X = 0.905, Y = 0.935)
             if (soundButton != null)
             {
                 RectTransform rt = soundButton.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.90f, 0.935f);
-                rt.anchorMax = new Vector2(0.90f, 0.935f);
+                rt.anchorMin = new Vector2(0.905f, 0.935f);
+                rt.anchorMax = new Vector2(0.905f, 0.935f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(84f, 84f);
                 rt.anchoredPosition = Vector2.zero;
 
-                UIStyleKit.StyleButton(soundButton, UIStyleKit.BtnSlate, 20, Color.white);
-                UIStyleKit.EnsureIconChild(soundButton.transform, "GearIcon", UIStyleKit.GetGearIcon(), new Vector2(0.50f, 0.54f), new Vector2(44f, 44f));
+                UIStyleKit.StyleButton(soundButton, UIStyleKit.WoodFrameBase, 20, UIStyleKit.TextOnDark);
+                UIStyleKit.EnsureIconChild(soundButton.transform, "GearIcon", UIStyleKit.GetGearIcon(), new Vector2(0.50f, 0.54f), new Vector2(44f, 44f), UIStyleKit.CreamSecondaryBg);
             }
 
             // 5. Custom 16-bit Pixel-Art Title Logo Banner (Y = 0.785) & Hide Design-Stage Subtitle
@@ -221,7 +241,7 @@ namespace MyProject.UI
                 "TitleLogoBanner",
                 UIStyleKit.GetMainMenuTitleLogoSprite(),
                 new Vector2(0.5f, 0.785f),
-                new Vector2(880f, 210f),
+                new Vector2(880f, 220f),
                 Color.white);
             if (titleLogoImg != null)
             {
@@ -240,13 +260,10 @@ namespace MyProject.UI
                 titleRt.pivot = new Vector2(0.5f, 0.5f);
                 titleRt.sizeDelta = new Vector2(900f, 116f);
                 titleRt.anchoredPosition = Vector2.zero;
-
-                UIStyleKit.StyleText(titleText, 86, new Color(1f, 0.54f, 0.36f, 1f), addOutline: true, addShadow: true);
-                // Hide plain text component since TitleLogoBanner renders the custom 16-bit pixel-art "CAT CLIMB" logo
+                UIStyleKit.StyleHeaderText(titleText, 86, UIStyleKit.AccentGold);
                 titleText.enabled = false;
             }
 
-            // Hide design-stage "WALL CLIMB & DOODLE JUMP" subtitle and any legacy SubtitleRibbon
             Transform existingRibbon = menuPanel.transform.Find("SubtitleRibbon");
             if (existingRibbon != null)
             {
@@ -258,38 +275,59 @@ namespace MyProject.UI
                 subtitleText.gameObject.SetActive(false);
             }
 
-            // 5. Pre-Run Booster Tray (Y = 0.395f, 360x152)
+            // 6. Pre-Run Booster Tray (Y = 0.415f, square wood-framed beveled icon cards)
             EnsureBoosterTray();
 
-            // 6. Primary Play CTA Button (Y = 0.235, 520x124)
+            // 7. Clean Pulsing "TAP TO PLAY" + PlayIcon above bottom dock (no flat green rectangle!)
             if (playButton != null)
             {
                 RectTransform playRt = playButton.GetComponent<RectTransform>();
-                playRt.anchorMin = new Vector2(0.5f, 0.235f);
-                playRt.anchorMax = new Vector2(0.5f, 0.235f);
+                playRt.anchorMin = new Vector2(0.5f, 0.245f);
+                playRt.anchorMax = new Vector2(0.5f, 0.245f);
                 playRt.pivot = new Vector2(0.5f, 0.5f);
-                playRt.sizeDelta = new Vector2(520f, 124f);
+                playRt.sizeDelta = new Vector2(560f, 96f);
                 playRt.anchoredPosition = Vector2.zero;
 
-                UIStyleKit.StyleButton(playButton, UIStyleKit.BtnGreen, 44, Color.white);
-                UIStyleKit.EnsureIconChild(playButton.transform, "PlayIcon", UIStyleKit.GetPlayIcon(), new Vector2(0.17f, 0.54f), new Vector2(42f, 42f));
+                Image playBgImg = playButton.GetComponent<Image>();
+                if (playBgImg != null)
+                {
+                    playBgImg.sprite = null;
+                    playBgImg.color = Color.clear;
+                    playBgImg.raycastTarget = true;
+                }
+
+                playButton.transition = Selectable.Transition.None;
+                ButtonPressFeedback playFeedback = playButton.GetComponent<ButtonPressFeedback>();
+                if (playFeedback != null)
+                {
+                    playFeedback.SetSuppressed(true);
+                }
 
                 Text playLbl = playButton.GetComponentInChildren<Text>(true);
                 if (playLbl != null)
                 {
                     playLbl.text = "TAP TO PLAY";
                     RectTransform lblRt = playLbl.GetComponent<RectTransform>();
-                    lblRt.anchorMin = new Vector2(0.24f, 0.08f);
-                    lblRt.anchorMax = new Vector2(0.94f, 0.96f);
+                    lblRt.anchorMin = new Vector2(0.04f, 0.05f);
+                    lblRt.anchorMax = new Vector2(0.82f, 0.95f);
                     lblRt.offsetMin = Vector2.zero;
                     lblRt.offsetMax = Vector2.zero;
+                    UIStyleKit.StyleHeaderText(playLbl, 48, new Color(1f, 0.92f, 0.64f, 1f), TextAnchor.MiddleCenter, addShadow: true);
                 }
+
+                UIStyleKit.EnsureIconChild(
+                    playButton.transform,
+                    "PlayIcon",
+                    UIStyleKit.GetPlayIcon(),
+                    new Vector2(0.86f, 0.50f),
+                    new Vector2(40f, 40f),
+                    UIStyleKit.TextOnDark);
             }
 
-            // 7. Bottom 3-Button Navigation Dock (Y = 0.115)
-            ConfigureDockButton(skinsButton, new Vector2(0.20f, 0.115f), UIStyleKit.BtnOrange, UIStyleKit.GetWardrobeIcon(), "WARDROBE");
-            ConfigureDockButton(missionButton, new Vector2(0.50f, 0.115f), UIStyleKit.BtnBlue, UIStyleKit.GetScrollIcon(), "MISSIONS");
-            ConfigureDockButton(rankingButton, new Vector2(0.80f, 0.115f), UIStyleKit.BtnPurple, UIStyleKit.GetTrophyIcon(), "RANKING");
+            // 8. Bottom 3-Button Warm Wood Navigation Dock with Corner Ribbons (Y = 0.115)
+            ConfigureDockButton(skinsButton, new Vector2(0.195f, 0.115f), UIStyleKit.GetWardrobeIcon(), "WARDROBE", UIStyleKit.AccentCoral);
+            ConfigureDockButton(missionButton, new Vector2(0.500f, 0.115f), UIStyleKit.GetScrollIcon(), "MISSIONS", UIStyleKit.AccentMint);
+            ConfigureDockButton(rankingButton, new Vector2(0.805f, 0.115f), UIStyleKit.GetTrophyIcon(), "RANKING", UIStyleKit.AccentMint);
 
             // Notification badge on Mission dock button
             if (missionButton != null && missionAlertBadge == null)
@@ -305,13 +343,15 @@ namespace MyProject.UI
                     missionAlertBadge = new GameObject("MissionAlertBadge", typeof(RectTransform), typeof(Image));
                     missionAlertBadge.transform.SetParent(missionButton.transform, false);
                     RectTransform bRt = missionAlertBadge.GetComponent<RectTransform>();
-                    bRt.anchorMin = new Vector2(0.86f, 0.86f);
-                    bRt.anchorMax = new Vector2(0.86f, 0.86f);
+                    bRt.anchorMin = new Vector2(0.84f, 0.87f);
+                    bRt.anchorMax = new Vector2(0.84f, 0.87f);
                     bRt.pivot = new Vector2(0.5f, 0.5f);
-                    bRt.sizeDelta = new Vector2(64f, 42f);
+                    bRt.sizeDelta = new Vector2(68f, 40f);
 
                     Image bImg = missionAlertBadge.GetComponent<Image>();
-                    UIStyleKit.StylePanel(bImg, new Color(0.98f, 0.26f, 0.32f, 1f), highlighted: true);
+                    bImg.sprite = UIStyleKit.GetColoredButtonSprite(UIStyleKit.AccentCoral);
+                    bImg.type = Image.Type.Sliced;
+                    bImg.color = Color.white;
                     bImg.raycastTarget = false;
 
                     GameObject bTxtGo = new GameObject("BadgeText", typeof(RectTransform), typeof(Text));
@@ -322,15 +362,62 @@ namespace MyProject.UI
                     btRt.sizeDelta = Vector2.zero;
 
                     missionAlertText = bTxtGo.GetComponent<Text>();
-                    missionAlertText.alignment = TextAnchor.MiddleCenter;
-                    missionAlertText.fontStyle = FontStyle.Bold;
                     missionAlertText.raycastTarget = false;
-                    UIStyleKit.StyleText(missionAlertText, 22, new Color(1f, 0.96f, 0.45f, 1f), addOutline: true);
+                    UIStyleKit.StyleNumberText(missionAlertText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
                 }
+            }
+
+            // Ensure interactive trays/buttons always sit cleanly above the open-center Tap-to-Play hit zone
+            if (centerTapToPlayBtn != null)
+            {
+                centerTapToPlayBtn.transform.SetAsFirstSibling();
+            }
+            if (soundButton != null) soundButton.transform.SetAsLastSibling();
+            Transform trayTransform = menuPanel.transform.Find("BoosterTray");
+            if (trayTransform != null) trayTransform.SetAsLastSibling();
+            if (playButton != null) playButton.transform.SetAsLastSibling();
+            if (skinsButton != null) skinsButton.transform.SetAsLastSibling();
+            if (missionButton != null) missionButton.transform.SetAsLastSibling();
+            if (rankingButton != null) rankingButton.transform.SetAsLastSibling();
+        }
+
+        private void EnsureCenterTapToPlayArea()
+        {
+            if (menuPanel == null) return;
+
+            Transform tapTr = menuPanel.transform.Find("CenterTapToPlayArea");
+            if (tapTr == null)
+            {
+                GameObject tapGo = new GameObject("CenterTapToPlayArea", typeof(RectTransform), typeof(Image), typeof(Button));
+                tapGo.transform.SetParent(menuPanel.transform, false);
+                tapTr = tapGo.transform;
+            }
+
+            RectTransform tapRt = tapTr.GetComponent<RectTransform>();
+            tapRt.anchorMin = new Vector2(0f, 0.19f);
+            tapRt.anchorMax = new Vector2(1f, 0.87f);
+            tapRt.offsetMin = Vector2.zero;
+            tapRt.offsetMax = Vector2.zero;
+
+            Image tapImg = tapTr.GetComponent<Image>();
+            tapImg.sprite = null;
+            tapImg.color = Color.clear;
+            tapImg.raycastTarget = true;
+
+            centerTapToPlayBtn = tapTr.GetComponent<Button>();
+            centerTapToPlayBtn.targetGraphic = tapImg;
+            centerTapToPlayBtn.transition = Selectable.Transition.None;
+            centerTapToPlayBtn.onClick.RemoveListener(OnPlayClicked);
+            centerTapToPlayBtn.onClick.AddListener(OnPlayClicked);
+
+            ButtonPressFeedback bpf = tapTr.GetComponent<ButtonPressFeedback>();
+            if (bpf != null)
+            {
+                bpf.SetSuppressed(true);
             }
         }
 
-        private void ConfigureDockButton(Button btn, Vector2 anchor, Color btnColor, Sprite iconSprite, string labelText)
+        private void ConfigureDockButton(Button btn, Vector2 anchor, Sprite iconSprite, string labelText, Color ribbonColor)
         {
             if (btn == null) return;
 
@@ -338,22 +425,47 @@ namespace MyProject.UI
             rt.anchorMin = anchor;
             rt.anchorMax = anchor;
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(288f, 118f);
+            rt.sizeDelta = new Vector2(296f, 122f);
             rt.anchoredPosition = Vector2.zero;
 
-            UIStyleKit.StyleButton(btn, btnColor, 24, Color.white);
-            UIStyleKit.EnsureIconChild(btn.transform, "DockIcon", iconSprite, new Vector2(0.50f, 0.65f), new Vector2(44f, 44f));
+            UIStyleKit.StyleButton(btn, UIStyleKit.WoodFrameBase);
+
+            Image trRibbon = UIStyleKit.EnsureIconChild(
+                btn.transform,
+                "CornerRibbonTR",
+                UIStyleKit.GetCornerRibbonSprite(),
+                new Vector2(0.91f, 0.86f),
+                new Vector2(34f, 34f),
+                ribbonColor);
+            if (trRibbon != null)
+            {
+                trRibbon.rectTransform.localEulerAngles = Vector3.zero;
+            }
+
+            Image blRibbon = UIStyleKit.EnsureIconChild(
+                btn.transform,
+                "CornerRibbonBL",
+                UIStyleKit.GetCornerRibbonSprite(),
+                new Vector2(0.09f, 0.17f),
+                new Vector2(34f, 34f),
+                ribbonColor);
+            if (blRibbon != null)
+            {
+                blRibbon.rectTransform.localEulerAngles = new Vector3(0f, 0f, 180f);
+            }
+
+            UIStyleKit.EnsureIconChild(btn.transform, "DockIcon", iconSprite, new Vector2(0.50f, 0.65f), new Vector2(46f, 46f), Color.white);
 
             Text lbl = btn.GetComponentInChildren<Text>(true);
             if (lbl != null)
             {
                 lbl.text = labelText;
                 RectTransform lblRt = lbl.GetComponent<RectTransform>();
-                lblRt.anchorMin = new Vector2(0.04f, 0.10f);
-                lblRt.anchorMax = new Vector2(0.96f, 0.46f);
+                lblRt.anchorMin = new Vector2(0.06f, 0.10f);
+                lblRt.anchorMax = new Vector2(0.94f, 0.44f);
                 lblRt.offsetMin = Vector2.zero;
                 lblRt.offsetMax = Vector2.zero;
-                UIStyleKit.StyleText(lbl, 24, Color.white, addOutline: true, addShadow: true);
+                UIStyleKit.StyleButtonText(lbl, 23, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
             }
         }
 
@@ -384,7 +496,7 @@ namespace MyProject.UI
             bool menuVisible = menuPanel != null && menuPanel.activeSelf;
             if (!menuVisible) return;
 
-            // Subtle pulsing animation on play button for high visual feedback
+            // Subtle pulsing animation on play prompt for clear visual invitation
             if (pulsePlayButton && playButton != null)
             {
                 float scaleOffset = Mathf.Sin(Time.time * pulseSpeed) * pulseAmount;
@@ -422,6 +534,11 @@ namespace MyProject.UI
             UpdateBoosterPillsVisual();
         }
 
+        public void RefreshCoinPill()
+        {
+            UpdateCoinPill();
+        }
+
         private void EnsureBoosterTray()
         {
             if (menuPanel == null) return;
@@ -434,10 +551,10 @@ namespace MyProject.UI
             }
 
             RectTransform trayRt = trayTr.GetComponent<RectTransform>();
-            trayRt.anchorMin = new Vector2(0.5f, 0.395f);
-            trayRt.anchorMax = new Vector2(0.5f, 0.395f);
+            trayRt.anchorMin = new Vector2(0.5f, 0.415f);
+            trayRt.anchorMax = new Vector2(0.5f, 0.415f);
             trayRt.pivot = new Vector2(0.5f, 0.5f);
-            trayRt.sizeDelta = new Vector2(360f, 152f);
+            trayRt.sizeDelta = new Vector2(384f, 160f);
             trayRt.anchoredPosition = Vector2.zero;
 
             // Shield Booster Square Card (Left)
@@ -446,7 +563,7 @@ namespace MyProject.UI
                 shieldBoosterBtn = CreateBoosterCard(
                     trayTr,
                     "ShieldBoosterBtn",
-                    new Vector2(-94f, 0f),
+                    new Vector2(-102f, 0f),
                     "SHIELD",
                     SHIELD_BOOSTER_COST,
                     UIStyleKit.GetShieldIcon(),
@@ -463,7 +580,7 @@ namespace MyProject.UI
                 springBoosterBtn = CreateBoosterCard(
                     trayTr,
                     "SpringBoosterBtn",
-                    new Vector2(94f, 0f),
+                    new Vector2(102f, 0f),
                     "SPRING",
                     SPRING_BOOSTER_COST,
                     UIStyleKit.GetSpringIcon(),
@@ -498,28 +615,34 @@ namespace MyProject.UI
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = pos;
-            rt.sizeDelta = new Vector2(148f, 148f);
+            rt.sizeDelta = new Vector2(156f, 156f);
 
             Button btn = go.GetComponent<Button>();
             Image btnImg = go.GetComponent<Image>();
             btn.targetGraphic = btnImg;
-            UIStyleKit.StyleButton(btn, UIStyleKit.BtnSlate);
+            UIStyleKit.StyleButton(btn, UIStyleKit.WoodFrameBase);
 
-            // Centered upper recessed dark icon slot
-            Transform slotTr = go.transform.Find("IconSlot");
-            GameObject slotGo = slotTr != null ? slotTr.gameObject : new GameObject("IconSlot", typeof(RectTransform), typeof(Image));
-            slotGo.transform.SetParent(go.transform, false);
-            RectTransform slotRt = slotGo.GetComponent<RectTransform>();
-            slotRt.anchorMin = new Vector2(0.5f, 0.64f);
-            slotRt.anchorMax = new Vector2(0.5f, 0.64f);
-            slotRt.pivot = new Vector2(0.5f, 0.5f);
-            slotRt.anchoredPosition = Vector2.zero;
-            slotRt.sizeDelta = new Vector2(72f, 72f);
-            Image slotImg = slotGo.GetComponent<Image>();
-            UIStyleKit.StyleInsetSlot(slotImg, UIStyleKit.InsetBgDark);
-            slotImg.raycastTarget = false;
+            // Warm Cream inner card face inside the wood-framed beveled badge
+            Transform innerTr = go.transform.Find("CardInnerFace");
+            GameObject innerGo = innerTr != null ? innerTr.gameObject : new GameObject("CardInnerFace", typeof(RectTransform), typeof(Image));
+            innerGo.transform.SetParent(go.transform, false);
+            innerGo.transform.SetAsFirstSibling();
+            RectTransform innerRt = innerGo.GetComponent<RectTransform>();
+            innerRt.anchorMin = new Vector2(0.08f, 0.11f);
+            innerRt.anchorMax = new Vector2(0.92f, 0.92f);
+            innerRt.offsetMin = Vector2.zero;
+            innerRt.offsetMax = Vector2.zero;
+            Image innerImg = innerGo.GetComponent<Image>();
+            innerImg.sprite = UIStyleKit.GetCreamCardSprite(cornerAccents: false);
+            innerImg.type = Image.Type.Sliced;
+            innerImg.color = Color.white;
+            innerImg.raycastTarget = false;
 
-            iconImg = UIStyleKit.EnsureIconChild(slotGo.transform, "BoosterIcon", itemIconSprite, new Vector2(0.5f, 0.5f), new Vector2(54f, 54f), Color.white);
+            // Hide any legacy dark IconSlot
+            Transform legacySlot = go.transform.Find("IconSlot");
+            if (legacySlot != null) legacySlot.gameObject.SetActive(false);
+
+            iconImg = UIStyleKit.EnsureIconChild(go.transform, "BoosterIcon", itemIconSprite, new Vector2(0.50f, 0.65f), new Vector2(58f, 58f), Color.white);
 
             // Clean up legacy Label if present
             Transform legacyLbl = go.transform.Find("Label");
@@ -530,31 +653,31 @@ namespace MyProject.UI
             GameObject titleGo = titleTr != null ? titleTr.gameObject : new GameObject("BoosterTitle", typeof(RectTransform), typeof(Text));
             titleGo.transform.SetParent(go.transform, false);
             RectTransform tRt = titleGo.GetComponent<RectTransform>();
-            tRt.anchorMin = new Vector2(0.06f, 0.25f);
-            tRt.anchorMax = new Vector2(0.94f, 0.43f);
+            tRt.anchorMin = new Vector2(0.08f, 0.29f);
+            tRt.anchorMax = new Vector2(0.92f, 0.45f);
             tRt.offsetMin = Vector2.zero;
             tRt.offsetMax = Vector2.zero;
             titleTextComp = titleGo.GetComponent<Text>();
             titleTextComp.text = title;
             titleTextComp.raycastTarget = false;
-            UIStyleKit.StyleText(titleTextComp, 20, Color.white, true, TextAnchor.MiddleCenter);
+            UIStyleKit.StyleBodyText(titleTextComp, 19, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
 
             // Small Fish icon next to price along bottom row
-            fishIconImg = UIStyleKit.EnsureIconChild(go.transform, "CostFishIcon", UIStyleKit.GetFishIcon(), new Vector2(0.32f, 0.14f), new Vector2(22f, 22f), Color.white);
+            fishIconImg = UIStyleKit.EnsureIconChild(go.transform, "CostFishIcon", UIStyleKit.GetFishIcon(), new Vector2(0.32f, 0.21f), new Vector2(20f, 20f), Color.white);
 
             // Sub text (Cost or READY!)
             Transform subTr = go.transform.Find("BoosterSub");
             GameObject subGo = subTr != null ? subTr.gameObject : new GameObject("BoosterSub", typeof(RectTransform), typeof(Text));
             subGo.transform.SetParent(go.transform, false);
             RectTransform sRt = subGo.GetComponent<RectTransform>();
-            sRt.anchorMin = new Vector2(0.44f, 0.05f);
-            sRt.anchorMax = new Vector2(0.92f, 0.24f);
+            sRt.anchorMin = new Vector2(0.44f, 0.13f);
+            sRt.anchorMax = new Vector2(0.90f, 0.30f);
             sRt.offsetMin = Vector2.zero;
             sRt.offsetMax = Vector2.zero;
             subTextComp = subGo.GetComponent<Text>();
             subTextComp.text = cost.ToString();
             subTextComp.raycastTarget = false;
-            UIStyleKit.StyleText(subTextComp, 20, UIStyleKit.AccentGold, true, TextAnchor.MiddleLeft);
+            UIStyleKit.StyleNumberText(subTextComp, 20, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft);
 
             return btn;
         }
@@ -591,12 +714,24 @@ namespace MyProject.UI
         {
             if (btn == null) return;
 
-            UIStyleKit.StyleButton(btn, selected ? UIStyleKit.BtnGold : UIStyleKit.BtnSlate);
+            UIStyleKit.StyleButton(btn, selected ? UIStyleKit.AccentGold : UIStyleKit.WoodFrameBase);
+
+            Transform innerFaceTr = btn.transform.Find("CardInnerFace");
+            if (innerFaceTr != null)
+            {
+                Image innerImg = innerFaceTr.GetComponent<Image>();
+                if (innerImg != null)
+                {
+                    innerImg.sprite = selected ? UIStyleKit.GetGoldCreamCardSprite() : UIStyleKit.GetCreamCardSprite(cornerAccents: false);
+                    innerImg.type = Image.Type.Sliced;
+                    innerImg.color = Color.white;
+                }
+            }
 
             if (titleTxt != null)
             {
                 titleTxt.text = title;
-                titleTxt.color = Color.white;
+                UIStyleKit.StyleBodyText(titleTxt, 19, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
             }
 
             if (fishIcon != null)
@@ -609,19 +744,17 @@ namespace MyProject.UI
                 RectTransform sRt = subTxt.rectTransform;
                 if (selected)
                 {
-                    sRt.anchorMin = new Vector2(0.06f, 0.05f);
-                    sRt.anchorMax = new Vector2(0.94f, 0.24f);
-                    subTxt.alignment = TextAnchor.MiddleCenter;
+                    sRt.anchorMin = new Vector2(0.08f, 0.13f);
+                    sRt.anchorMax = new Vector2(0.92f, 0.30f);
                     subTxt.text = "READY!";
-                    subTxt.color = new Color(0.82f, 1.0f, 0.86f, 1f);
+                    UIStyleKit.StyleNumberText(subTxt, 20, UIStyleKit.AccentMintDark, TextAnchor.MiddleCenter);
                 }
                 else
                 {
-                    sRt.anchorMin = new Vector2(0.44f, 0.05f);
-                    sRt.anchorMax = new Vector2(0.92f, 0.24f);
-                    subTxt.alignment = TextAnchor.MiddleLeft;
+                    sRt.anchorMin = new Vector2(0.44f, 0.13f);
+                    sRt.anchorMax = new Vector2(0.90f, 0.30f);
                     subTxt.text = cost.ToString();
-                    subTxt.color = UIStyleKit.AccentGold;
+                    UIStyleKit.StyleNumberText(subTxt, 20, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft);
                 }
             }
         }
@@ -633,7 +766,7 @@ namespace MyProject.UI
 
             if (!isShieldBoosterSelected && totalCoins < totalNeeded)
             {
-                UIManager.Instance?.ShowToast($"NEED {SHIELD_BOOSTER_COST} FISH FOR SHIELD!", new Color(1f, 0.45f, 0.45f, 1f));
+                UIManager.Instance?.ShowToast($"NEED {SHIELD_BOOSTER_COST} FISH FOR SHIELD!", UIStyleKit.AccentCoral);
                 AudioManager.Instance?.PlayError();
                 Haptics.Warning();
                 return;
@@ -652,7 +785,7 @@ namespace MyProject.UI
 
             if (!isSpringBoosterSelected && totalCoins < totalNeeded)
             {
-                UIManager.Instance?.ShowToast($"NEED {SPRING_BOOSTER_COST} FISH FOR SUPER-SPRING!", new Color(1f, 0.45f, 0.45f, 1f));
+                UIManager.Instance?.ShowToast($"NEED {SPRING_BOOSTER_COST} FISH FOR SUPER-SPRING!", UIStyleKit.AccentCoral);
                 AudioManager.Instance?.PlayError();
                 Haptics.Warning();
                 return;
@@ -680,7 +813,7 @@ namespace MyProject.UI
             if (btnText != null)
             {
                 btnText.text = "MISSIONS";
-                btnText.color = Color.white;
+                btnText.color = UIStyleKit.TextOnDark;
             }
 
             int claimable = MissionUI.GetClaimableMissionCount();
@@ -721,7 +854,7 @@ namespace MyProject.UI
             {
                 if (GameManager.Instance != null && !GameManager.Instance.TrySpendCoins(boosterTotal))
                 {
-                    UIManager.Instance?.ShowToast($"NEED {boosterTotal} FISH COINS!", new Color(1f, 0.45f, 0.45f, 1f));
+                    UIManager.Instance?.ShowToast($"NEED {boosterTotal} FISH COINS!", UIStyleKit.AccentCoral);
                     AudioManager.Instance?.PlayError();
                     Haptics.Warning();
                     isShieldBoosterSelected = false;

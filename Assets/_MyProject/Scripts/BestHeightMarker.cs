@@ -57,10 +57,20 @@ namespace MyProject
                 hasPassedRecord = false;
                 InitializeMarker();
             }
+            else if (state == GameState.MainMenu)
+            {
+                gameObject.SetActive(false);
+            }
         }
 
         public void InitializeMarker()
         {
+            if (GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.MainMenu)
+            {
+                gameObject.SetActive(false);
+                return;
+            }
+
             int bestMeters = GameManager.Instance != null ? GameManager.Instance.BestMeters : 0;
             markerAltitudeMeters = bestMeters;
 
