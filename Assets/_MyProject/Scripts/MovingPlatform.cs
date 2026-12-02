@@ -34,6 +34,7 @@ namespace MyProject
         private float maxX;
         private int moveDirection = 1; // Vertical: 1 = Up, -1 = Down. Horizontal: 1 = Right, -1 = Left.
         private BoxCollider2D boxCollider;
+        private FragilePlatform fragilePlatform;
         private static readonly Collider2D[] overlapBuffer = new Collider2D[12];
 
         public bool IsMoving => isMoving;
@@ -49,6 +50,7 @@ namespace MyProject
         private void Awake()
         {
             boxCollider = GetComponent<BoxCollider2D>();
+            fragilePlatform = GetComponent<FragilePlatform>();
         }
 
         public void ConfigureMovement(int shape, bool shouldMove, float speedMultiplier = 1f)
@@ -107,6 +109,26 @@ namespace MyProject
             isMoving = active;
         }
 
+        /// <summary>
+        /// Returns true when the platform is configured to move and has not been disabled or crumbled.
+        /// </summary>
+        public bool CanStepMovement()
+        {
+            if (!isMoving || axis == MoveAxis.None) return false;
+
+            if (boxCollider == null) boxCollider = GetComponent<BoxCollider2D>();
+            if (boxCollider != null && !boxCollider.enabled) return false;
+
+            // FragilePlatform may be added after MovingPlatform during pool initialization.
+            if (fragilePlatform == null) fragilePlatform = GetComponent<FragilePlatform>();
+            if (fragilePlatform != null && (fragilePlatform.IsTriggered || fragilePlatform.IsCrumbled))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
         private void Update()
         {
             if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameState.Playing)
@@ -114,7 +136,7 @@ namespace MyProject
                 return;
             }
 
-            if (!isMoving) return;
+            if (!CanStepMovement()) return;
 
             if (axis == MoveAxis.Vertical)
             {
@@ -305,7 +327,7 @@ namespace MyProject
 
             // Carry player smoothly if standing on top of this platform
             if (boxCollider == null) boxCollider = GetComponent<BoxCollider2D>();
-            if (boxCollider != null)
+            if (boxCollider != null && boxCollider.enabled)
             {
                 Bounds bounds = boxCollider.bounds;
                 Vector2 checkCenter = new Vector2(bounds.center.x, bounds.max.y + 0.1f);

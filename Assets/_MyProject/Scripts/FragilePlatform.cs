@@ -15,9 +15,12 @@ namespace MyProject
         [SerializeField] private float shakeMagnitude = 0.05f;
 
         private bool isTriggered = false;
+        private bool isCrumbled = false;
         public bool IsTriggered => isTriggered;
+        public bool IsCrumbled => isCrumbled;
         private BoxCollider2D boxCollider;
         private SpriteRenderer spriteRenderer;
+        private MovingPlatform movingPlatform;
         private Color originalColor = Color.white;
         private Coroutine crumbleCoroutine;
 
@@ -29,6 +32,7 @@ namespace MyProject
         {
             boxCollider = GetComponent<BoxCollider2D>();
             spriteRenderer = GetComponent<SpriteRenderer>();
+            movingPlatform = GetComponent<MovingPlatform>();
             if (spriteRenderer != null)
             {
                 originalColor = spriteRenderer.color;
@@ -85,6 +89,16 @@ namespace MyProject
             }
 
             isTriggered = false;
+            isCrumbled = false;
+
+            if (boxCollider == null)
+            {
+                boxCollider = GetComponent<BoxCollider2D>();
+            }
+            if (spriteRenderer == null)
+            {
+                spriteRenderer = GetComponent<SpriteRenderer>();
+            }
 
             if (boxCollider != null)
             {
@@ -94,6 +108,43 @@ namespace MyProject
             {
                 spriteRenderer.enabled = true;
                 spriteRenderer.color = originalColor;
+            }
+        }
+
+        /// <summary>
+        /// Finalizes platform collapse by hiding visuals, disabling collision, and halting any movement.
+        /// </summary>
+        public void CompleteCrumble()
+        {
+            isTriggered = true;
+            isCrumbled = true;
+
+            if (boxCollider == null)
+            {
+                boxCollider = GetComponent<BoxCollider2D>();
+            }
+            if (spriteRenderer == null)
+            {
+                spriteRenderer = GetComponent<SpriteRenderer>();
+            }
+            if (movingPlatform == null)
+            {
+                movingPlatform = GetComponent<MovingPlatform>();
+            }
+
+            if (boxCollider != null)
+            {
+                boxCollider.enabled = false;
+            }
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.enabled = false;
+            }
+
+            // Stop platform movement once crumbled so child items stay hovering at the crumble spot.
+            if (movingPlatform != null)
+            {
+                movingPlatform.SetMoving(false);
             }
         }
 
@@ -228,14 +279,7 @@ namespace MyProject
 
             // Restore exact base position
             transform.position = basePos;
-            if (boxCollider != null)
-            {
-                boxCollider.enabled = false;
-            }
-            if (spriteRenderer != null)
-            {
-                spriteRenderer.enabled = false;
-            }
+            CompleteCrumble();
 
             // Note: Uncollected items (MagnetItem, ShieldItem, FishTreat) deliberately stay active
             // and hovering in place even after a crumbling platform collapses beneath them!

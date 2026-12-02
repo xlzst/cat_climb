@@ -40,6 +40,26 @@ namespace MyProject.UI
         private int lastDisplayedMagnetTenths = -1;
         private int lastDisplayedShieldTenths = -1;
 
+        [Header("Combo Fever HUD")]
+        private GameObject feverGaugeCardGo;
+        private Image feverCardBgImg;
+        private Image feverIconImg;
+        private Text feverTitleText;
+        private Text feverTimerText;
+        private RectTransform feverBarFillRect;
+        private Image feverBarFillImg;
+        private Sprite feverFillMintSprite;
+        private Sprite feverFillGoldSprite;
+        private Sprite feverFillCoralSprite;
+        private GameObject feverEdgeGlowGo;
+        private Image[] feverEdgeGlowStrips;
+        private float displayedFeverFill = 0f;
+        private int lastDisplayedFeverTenths = -1;
+        private int lastDisplayedFeverPercent = -1;
+        private int lastPoppedFeverMilestone = 0;
+        private bool lastDisplayedFeverActive = false;
+        private Coroutine feverCardPopCoroutine;
+
         private void Awake()
         {
             if (Instance == null)
@@ -61,6 +81,7 @@ namespace MyProject.UI
             EnsureMagnetBadge();
             EnsureShieldBadge();
             EnsureComboBadge();
+            EnsureFeverGauge();
             EnsureToastBanner();
         }
 
@@ -70,6 +91,8 @@ namespace MyProject.UI
             if (player != null)
             {
                 player.OnComboChanged += UpdateComboBadge;
+                player.OnFeverChargeProgressChanged += HandleFeverChargeProgressChanged;
+                player.OnFeverStateChanged += HandleFeverStateChanged;
             }
         }
 
@@ -78,6 +101,7 @@ namespace MyProject.UI
             comboPulseCoroutine = null;
             coinPopCoroutine = null;
             scorePopCoroutine = null;
+            feverCardPopCoroutine = null;
             if (comboBadgeGo != null)
             {
                 RectTransform badgeRect = comboBadgeGo.GetComponent<RectTransform>();
@@ -86,6 +110,8 @@ namespace MyProject.UI
                     badgeRect.localScale = Vector3.one;
                 }
             }
+            if (feverGaugeCardGo != null) feverGaugeCardGo.transform.localScale = Vector3.one;
+            if (feverEdgeGlowGo != null && feverEdgeGlowGo.activeSelf) feverEdgeGlowGo.SetActive(false);
             if (coinCardRect != null) coinCardRect.localScale = Vector3.one;
             if (scoreText != null) scoreText.transform.localScale = Vector3.one;
             if (magnetBadge != null) magnetBadge.transform.localScale = Vector3.one;
@@ -102,6 +128,8 @@ namespace MyProject.UI
             if (cachedPlayer != null)
             {
                 cachedPlayer.OnComboChanged -= UpdateComboBadge;
+                cachedPlayer.OnFeverChargeProgressChanged -= HandleFeverChargeProgressChanged;
+                cachedPlayer.OnFeverStateChanged -= HandleFeverStateChanged;
             }
             if (Instance == this)
             {
@@ -568,102 +596,118 @@ namespace MyProject.UI
         private void Update()
         {
             UpdateMagnetHUD();
+            UpdateFeverHUD();
         }
 
         private void UpdateMagnetHUD()
         {
             PlayerController player = GetPlayer();
+
             if (player != null && player.IsMagnetActive)
             {
-                if (magnetBadge == null)
-                {
-                    EnsureMagnetBadge();
-                }
-
-                if (magnetBadge != null && !magnetBadge.activeSelf)
-                {
-                    magnetBadge.SetActive(true);
-                    lastDisplayedMagnetTenths = -1;
-                }
-
-                int currentTenths = Mathf.Max(0, Mathf.CeilToInt(player.MagnetRemainingTime * 10f));
-                if (magnetBadgeText != null && currentTenths != lastDisplayedMagnetTenths)
-                {
-                    lastDisplayedMagnetTenths = currentTenths;
-                    magnetBadgeText.text = $"MAGNET: {(currentTenths * 0.1f):F1}s";
-                }
-
-                if (player.MagnetRemainingTime < 2.0f)
-                {
-                    float pulse = 1f + Mathf.Sin(Time.unscaledTime * 14f) * 0.06f;
-                    if (magnetBadge != null) magnetBadge.transform.localScale = new Vector3(pulse, pulse, 1f);
-                    if (magnetBadgeText != null)
-                    {
-                        float a = Mathf.Lerp(0.45f, 1f, Mathf.PingPong(Time.unscaledTime * 8f, 1f));
-                        magnetBadgeText.color = new Color(UIStyleKit.TextOnDark.r, UIStyleKit.TextOnDark.g, UIStyleKit.TextOnDark.b, a);
-                    }
-                }
-                else
-                {
-                    if (magnetBadge != null && magnetBadge.transform.localScale != Vector3.one) magnetBadge.transform.localScale = Vector3.one;
-                    if (magnetBadgeText != null) magnetBadgeText.color = UIStyleKit.TextOnDark;
-                }
+                if (magnetBadge == null) EnsureMagnetBadge();
+                UpdateTimedPowerupBadge(
+                    magnetBadge,
+                    magnetBadgeText,
+                    "MAGNET",
+                    player.MagnetRemainingTime,
+                    player.IsMagnetPausedByFever,
+                    ref lastDisplayedMagnetTenths);
             }
-            else
+            else if (magnetBadge != null && magnetBadge.activeSelf)
             {
-                if (magnetBadge != null && magnetBadge.activeSelf)
-                {
-                    magnetBadge.transform.localScale = Vector3.one;
-                    magnetBadge.SetActive(false);
-                    lastDisplayedMagnetTenths = -1;
-                }
+                magnetBadge.transform.localScale = Vector3.one;
+                magnetBadge.SetActive(false);
+                lastDisplayedMagnetTenths = -1;
             }
 
             if (player != null && player.IsShieldActive)
             {
-                if (shieldBadge == null)
-                {
-                    EnsureShieldBadge();
-                }
+                if (shieldBadge == null) EnsureShieldBadge();
+                UpdateTimedPowerupBadge(
+                    shieldBadge,
+                    shieldBadgeText,
+                    "SHIELD",
+                    player.ShieldRemainingTime,
+                    player.IsShieldPausedByFever,
+                    ref lastDisplayedShieldTenths);
+            }
+            else if (shieldBadge != null && shieldBadge.activeSelf)
+            {
+                shieldBadge.transform.localScale = Vector3.one;
+                shieldBadge.SetActive(false);
+                lastDisplayedShieldTenths = -1;
+            }
 
-                if (shieldBadge != null && !shieldBadge.activeSelf)
-                {
-                    shieldBadge.SetActive(true);
-                    lastDisplayedShieldTenths = -1;
-                }
+            // Pack visible left-side badges cleanly below CoinCard without gaps or overlaps
+            float nextBadgeY = -250f;
+            const float badgeStepY = 64f;
+            nextBadgeY = StackLeftBadge(magnetBadge, nextBadgeY, badgeStepY);
+            nextBadgeY = StackLeftBadge(shieldBadge, nextBadgeY, badgeStepY);
+            StackLeftBadge(comboBadgeGo, nextBadgeY, badgeStepY);
+        }
 
-                int currentShieldTenths = Mathf.Max(0, Mathf.CeilToInt(player.ShieldRemainingTime * 10f));
-                if (shieldBadgeText != null && currentShieldTenths != lastDisplayedShieldTenths)
-                {
-                    lastDisplayedShieldTenths = currentShieldTenths;
-                    shieldBadgeText.text = $"SHIELD: {(currentShieldTenths * 0.1f):F1}s";
-                }
+        private static void UpdateTimedPowerupBadge(
+            GameObject badge,
+            Text badgeText,
+            string prefix,
+            float remainingTime,
+            bool isPausedByFever,
+            ref int lastTenths)
+        {
+            if (badge == null) return;
 
-                if (player.ShieldRemainingTime < 2.0f)
+            if (!badge.activeSelf)
+            {
+                badge.SetActive(true);
+                lastTenths = -1;
+            }
+
+            if (isPausedByFever)
+            {
+                if (badgeText != null && lastTenths != -2)
                 {
-                    float pulse = 1f + Mathf.Sin(Time.unscaledTime * 14f) * 0.06f;
-                    if (shieldBadge != null) shieldBadge.transform.localScale = new Vector3(pulse, pulse, 1f);
-                    if (shieldBadgeText != null)
-                    {
-                        float a = Mathf.Lerp(0.45f, 1f, Mathf.PingPong(Time.unscaledTime * 8f, 1f));
-                        shieldBadgeText.color = new Color(UIStyleKit.TextOnDark.r, UIStyleKit.TextOnDark.g, UIStyleKit.TextOnDark.b, a);
-                    }
+                    lastTenths = -2;
+                    badgeText.text = $"{prefix}: PAUSED";
                 }
-                else
+                if (badge.transform.localScale != Vector3.one) badge.transform.localScale = Vector3.one;
+                if (badgeText != null) badgeText.color = UIStyleKit.TextOnDark;
+                return;
+            }
+
+            int currentTenths = Mathf.Max(0, Mathf.CeilToInt(remainingTime * 10f));
+            if (badgeText != null && currentTenths != lastTenths)
+            {
+                lastTenths = currentTenths;
+                badgeText.text = $"{prefix}: {(currentTenths * 0.1f):F1}s";
+            }
+
+            if (remainingTime < 2.0f)
+            {
+                float pulse = 1f + Mathf.Sin(Time.unscaledTime * 14f) * 0.06f;
+                badge.transform.localScale = new Vector3(pulse, pulse, 1f);
+                if (badgeText != null)
                 {
-                    if (shieldBadge != null && shieldBadge.transform.localScale != Vector3.one) shieldBadge.transform.localScale = Vector3.one;
-                    if (shieldBadgeText != null) shieldBadgeText.color = UIStyleKit.TextOnDark;
+                    float a = Mathf.Lerp(0.45f, 1f, Mathf.PingPong(Time.unscaledTime * 8f, 1f));
+                    badgeText.color = new Color(UIStyleKit.TextOnDark.r, UIStyleKit.TextOnDark.g, UIStyleKit.TextOnDark.b, a);
                 }
             }
             else
             {
-                if (shieldBadge != null && shieldBadge.activeSelf)
-                {
-                    shieldBadge.transform.localScale = Vector3.one;
-                    shieldBadge.SetActive(false);
-                    lastDisplayedShieldTenths = -1;
-                }
+                if (badge.transform.localScale != Vector3.one) badge.transform.localScale = Vector3.one;
+                if (badgeText != null) badgeText.color = UIStyleKit.TextOnDark;
             }
+        }
+
+        private static float StackLeftBadge(GameObject badge, float targetY, float stepY)
+        {
+            if (badge == null || !badge.activeSelf) return targetY;
+            RectTransform rt = badge.GetComponent<RectTransform>();
+            if (rt != null && (!Mathf.Approximately(rt.anchoredPosition.x, 26f) || !Mathf.Approximately(rt.anchoredPosition.y, targetY)))
+            {
+                rt.anchoredPosition = new Vector2(26f, targetY);
+            }
+            return targetY - stepY;
         }
 
         private void OnPauseClicked()
@@ -687,6 +731,28 @@ namespace MyProject.UI
             lastDisplayedCoins = GameManager.Instance != null ? GameManager.Instance.SessionCoins : 0;
 
             EnsurePixelHUDLayout();
+            EnsureFeverGauge();
+            displayedFeverFill = 0f;
+            lastDisplayedFeverTenths = -1;
+            lastDisplayedFeverPercent = -1;
+            lastPoppedFeverMilestone = 0;
+            lastDisplayedFeverActive = false;
+            if (feverEdgeGlowGo != null) feverEdgeGlowGo.SetActive(false);
+            if (feverCardBgImg != null) UIStyleKit.StyleCreamCard(feverCardBgImg, goldHighlight: false);
+            if (feverTitleText != null)
+            {
+                feverTitleText.text = "FEVER  0%";
+                feverTitleText.color = UIStyleKit.TextDarkBrown;
+            }
+            if (feverTimerText != null) feverTimerText.text = "";
+            if (feverBarFillRect != null) feverBarFillRect.anchorMax = new Vector2(0f, 1f);
+            if (feverBarFillImg != null)
+            {
+                feverBarFillImg.sprite = feverFillMintSprite;
+                feverBarFillImg.color = Color.white;
+                feverBarFillImg.enabled = false;
+            }
+
             UpdateScore(currentScore);
             UpdateHighScore(highScore);
             UpdateCoins(lastDisplayedCoins);
@@ -694,6 +760,10 @@ namespace MyProject.UI
 
         public void Hide()
         {
+            if (feverEdgeGlowGo != null && feverEdgeGlowGo.activeSelf)
+            {
+                feverEdgeGlowGo.SetActive(false);
+            }
             if (hudPanel != null)
             {
                 hudPanel.SetActive(false);
@@ -908,6 +978,347 @@ namespace MyProject.UI
             }
             rect.localScale = Vector3.one;
             comboPulseCoroutine = null;
+        }
+
+        public void EnsureFeverGauge()
+        {
+            if (feverFillMintSprite == null) feverFillMintSprite = UIStyleKit.GetBevelBarFillSprite(UIStyleKit.AccentMint);
+            if (feverFillGoldSprite == null) feverFillGoldSprite = UIStyleKit.GetBevelBarFillSprite(UIStyleKit.AccentGold);
+            if (feverFillCoralSprite == null) feverFillCoralSprite = UIStyleKit.GetBevelBarFillSprite(UIStyleKit.AccentCoral);
+
+            // 1. Non-blocking perimeter edge glow (rendered behind HUD cards)
+            if (feverEdgeGlowGo == null)
+            {
+                Transform existingGlow = transform.Find("FeverEdgeGlow");
+                if (existingGlow != null)
+                {
+                    feverEdgeGlowGo = existingGlow.gameObject;
+                }
+                else
+                {
+                    feverEdgeGlowGo = new GameObject("FeverEdgeGlow", typeof(RectTransform));
+                    feverEdgeGlowGo.transform.SetParent(transform, false);
+                    feverEdgeGlowGo.transform.SetAsFirstSibling();
+
+                    RectTransform glowRt = feverEdgeGlowGo.GetComponent<RectTransform>();
+                    glowRt.anchorMin = Vector2.zero;
+                    glowRt.anchorMax = Vector2.one;
+                    glowRt.offsetMin = Vector2.zero;
+                    glowRt.offsetMax = Vector2.zero;
+
+                    CreateEdgeGlowStrip(feverEdgeGlowGo.transform, "TopStrip", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -14f), Vector2.zero);
+                    CreateEdgeGlowStrip(feverEdgeGlowGo.transform, "BottomStrip", new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 14f));
+                    CreateEdgeGlowStrip(feverEdgeGlowGo.transform, "LeftStrip", new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 14f), new Vector2(14f, -14f));
+                    CreateEdgeGlowStrip(feverEdgeGlowGo.transform, "RightStrip", new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(-14f, 14f), new Vector2(0f, -14f));
+
+                    feverEdgeGlowGo.SetActive(false);
+                }
+            }
+
+            if (feverEdgeGlowGo != null && (feverEdgeGlowStrips == null || feverEdgeGlowStrips.Length != 4))
+            {
+                feverEdgeGlowStrips = new Image[4];
+                feverEdgeGlowStrips[0] = feverEdgeGlowGo.transform.Find("TopStrip")?.GetComponent<Image>();
+                feverEdgeGlowStrips[1] = feverEdgeGlowGo.transform.Find("BottomStrip")?.GetComponent<Image>();
+                feverEdgeGlowStrips[2] = feverEdgeGlowGo.transform.Find("LeftStrip")?.GetComponent<Image>();
+                feverEdgeGlowStrips[3] = feverEdgeGlowGo.transform.Find("RightStrip")?.GetComponent<Image>();
+            }
+
+            // 2. Top-Center Cozy Cream Fever Gauge Card (anchored cleanly between ScoreCard and PauseButton)
+            if (feverGaugeCardGo == null)
+            {
+                Transform existingCard = transform.Find("FeverGaugeCard");
+                if (existingCard != null)
+                {
+                    feverGaugeCardGo = existingCard.gameObject;
+                }
+                else
+                {
+                    feverGaugeCardGo = new GameObject("FeverGaugeCard", typeof(RectTransform), typeof(Image));
+                    feverGaugeCardGo.transform.SetParent(transform, false);
+
+                    GameObject titleGo = new GameObject("FeverTitleText", typeof(RectTransform), typeof(Text));
+                    titleGo.transform.SetParent(feverGaugeCardGo.transform, false);
+                    RectTransform titleRt = titleGo.GetComponent<RectTransform>();
+                    titleRt.anchorMin = new Vector2(0.12f, 0.50f);
+                    titleRt.anchorMax = new Vector2(0.72f, 0.94f);
+                    titleRt.offsetMin = Vector2.zero;
+                    titleRt.offsetMax = Vector2.zero;
+
+                    GameObject timerGo = new GameObject("FeverTimerText", typeof(RectTransform), typeof(Text));
+                    timerGo.transform.SetParent(feverGaugeCardGo.transform, false);
+                    RectTransform timerRt = timerGo.GetComponent<RectTransform>();
+                    timerRt.anchorMin = new Vector2(0.72f, 0.50f);
+                    timerRt.anchorMax = new Vector2(0.95f, 0.94f);
+                    timerRt.offsetMin = Vector2.zero;
+                    timerRt.offsetMax = Vector2.zero;
+
+                    GameObject trackGo = new GameObject("FeverBarTrack", typeof(RectTransform), typeof(Image));
+                    trackGo.transform.SetParent(feverGaugeCardGo.transform, false);
+                    RectTransform trackRt = trackGo.GetComponent<RectTransform>();
+                    trackRt.anchorMin = new Vector2(0.04f, 0.14f);
+                    trackRt.anchorMax = new Vector2(0.96f, 0.44f);
+                    trackRt.offsetMin = Vector2.zero;
+                    trackRt.offsetMax = Vector2.zero;
+
+                    GameObject fillGo = new GameObject("FeverBarFill", typeof(RectTransform), typeof(Image));
+                    fillGo.transform.SetParent(trackGo.transform, false);
+                    RectTransform fillRt = fillGo.GetComponent<RectTransform>();
+                    fillRt.anchorMin = new Vector2(0f, 0f);
+                    fillRt.anchorMax = new Vector2(0f, 1f);
+                    fillRt.offsetMin = new Vector2(4f, 4f);
+                    fillRt.offsetMax = new Vector2(-4f, -4f);
+                }
+            }
+
+            RectTransform cardRt = feverGaugeCardGo.GetComponent<RectTransform>();
+            if (cardRt != null)
+            {
+                cardRt.anchorMin = new Vector2(0f, 1f);
+                cardRt.anchorMax = new Vector2(1f, 1f);
+                cardRt.pivot = new Vector2(0.5f, 1f);
+                cardRt.offsetMin = new Vector2(368f, -108f);
+                cardRt.offsetMax = new Vector2(-130f, -20f);
+            }
+
+            feverCardBgImg = feverGaugeCardGo.GetComponent<Image>();
+            if (feverCardBgImg != null)
+            {
+                UIStyleKit.StyleCreamCard(feverCardBgImg, goldHighlight: lastDisplayedFeverActive);
+                feverCardBgImg.raycastTarget = false;
+            }
+
+            feverIconImg = UIStyleKit.EnsureIconChild(
+                feverGaugeCardGo.transform,
+                "FeverIcon",
+                UIStyleKit.GetSparkleIcon(),
+                new Vector2(0.06f, 0.72f),
+                new Vector2(26f, 26f),
+                Color.white);
+
+            feverTitleText = feverGaugeCardGo.transform.Find("FeverTitleText")?.GetComponent<Text>();
+            if (feverTitleText != null)
+            {
+                if (string.IsNullOrEmpty(feverTitleText.text))
+                {
+                    feverTitleText.text = "FEVER  0%";
+                }
+                UIStyleKit.StyleNumberText(feverTitleText, 20, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft);
+                feverTitleText.resizeTextForBestFit = true;
+                feverTitleText.resizeTextMinSize = 13;
+                feverTitleText.resizeTextMaxSize = 20;
+                feverTitleText.raycastTarget = false;
+            }
+
+            feverTimerText = feverGaugeCardGo.transform.Find("FeverTimerText")?.GetComponent<Text>();
+            if (feverTimerText != null)
+            {
+                UIStyleKit.StyleNumberText(feverTimerText, 20, UIStyleKit.AccentCoral, TextAnchor.MiddleRight);
+                feverTimerText.resizeTextForBestFit = true;
+                feverTimerText.resizeTextMinSize = 13;
+                feverTimerText.resizeTextMaxSize = 20;
+                feverTimerText.raycastTarget = false;
+            }
+
+            Transform trackTr = feverGaugeCardGo.transform.Find("FeverBarTrack");
+            if (trackTr != null)
+            {
+                Image trackImg = trackTr.GetComponent<Image>();
+                if (trackImg != null)
+                {
+                    trackImg.sprite = UIStyleKit.GetProgressTrackSprite();
+                    trackImg.type = Image.Type.Sliced;
+                    trackImg.color = Color.white;
+                    trackImg.raycastTarget = false;
+                }
+
+                Transform fillTr = trackTr.Find("FeverBarFill");
+                if (fillTr != null)
+                {
+                    feverBarFillRect = fillTr.GetComponent<RectTransform>();
+                    feverBarFillImg = fillTr.GetComponent<Image>();
+                    if (feverBarFillImg != null)
+                    {
+                        if (feverBarFillImg.sprite == null) feverBarFillImg.sprite = feverFillMintSprite;
+                        feverBarFillImg.type = Image.Type.Sliced;
+                        feverBarFillImg.raycastTarget = false;
+                    }
+                }
+            }
+        }
+
+        private static void CreateEdgeGlowStrip(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            GameObject stripGo = new GameObject(name, typeof(RectTransform), typeof(Image));
+            stripGo.transform.SetParent(parent, false);
+            RectTransform rt = stripGo.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
+
+            Image img = stripGo.GetComponent<Image>();
+            img.color = new Color(UIStyleKit.AccentGold.r, UIStyleKit.AccentGold.g, UIStyleKit.AccentGold.b, 0.25f);
+            img.raycastTarget = false;
+        }
+
+        private void HandleFeverChargeProgressChanged(float current, float max, bool fromFish)
+        {
+            if (current <= 0f)
+            {
+                lastPoppedFeverMilestone = 0;
+                return;
+            }
+            if (fromFish)
+            {
+                TriggerFeverCardPop(1.09f, 0.12f);
+                return;
+            }
+            int milestone = Mathf.FloorToInt((current / Mathf.Max(1f, max)) * 4f);
+            if (milestone > lastPoppedFeverMilestone && milestone > 0)
+            {
+                lastPoppedFeverMilestone = milestone;
+                TriggerFeverCardPop(1.06f, 0.11f);
+            }
+        }
+
+        private void HandleFeverStateChanged(bool active)
+        {
+            if (active)
+            {
+                lastPoppedFeverMilestone = 0;
+                TriggerFeverCardPop(1.14f, 0.18f);
+            }
+        }
+
+        private void TriggerFeverCardPop(float peakScale, float duration)
+        {
+            if (!isActiveAndEnabled || feverGaugeCardGo == null) return;
+            if (feverCardPopCoroutine != null)
+            {
+                StopCoroutine(feverCardPopCoroutine);
+                feverCardPopCoroutine = null;
+            }
+            feverCardPopCoroutine = StartCoroutine(PulseScaleRoutine(feverGaugeCardGo.transform, peakScale, duration, () => feverCardPopCoroutine = null));
+        }
+
+        private void UpdateFeverHUD()
+        {
+            PlayerController player = GetPlayer();
+            if (player == null) return;
+
+            if (feverGaugeCardGo == null)
+            {
+                EnsureFeverGauge();
+            }
+
+            bool isFever = player.IsFeverActive;
+            float targetFill = isFever ? player.FeverRemainingNormalized : player.FeverChargeNormalized;
+            displayedFeverFill = Mathf.MoveTowards(displayedFeverFill, targetFill, Time.unscaledDeltaTime * 10f);
+
+            if (feverBarFillRect != null)
+            {
+                feverBarFillRect.anchorMax = new Vector2(Mathf.Clamp01(displayedFeverFill), 1f);
+            }
+            if (feverBarFillImg != null)
+            {
+                feverBarFillImg.enabled = displayedFeverFill > 0.005f;
+            }
+
+            if (isFever != lastDisplayedFeverActive)
+            {
+                lastDisplayedFeverActive = isFever;
+                if (feverCardBgImg != null)
+                {
+                    UIStyleKit.StyleCreamCard(feverCardBgImg, goldHighlight: isFever);
+                }
+                if (!isFever)
+                {
+                    lastDisplayedFeverTenths = -1;
+                    lastDisplayedFeverPercent = -1;
+                    lastPoppedFeverMilestone = 0;
+                    if (feverTimerText != null) feverTimerText.text = "";
+                    if (feverBarFillImg != null) feverBarFillImg.color = Color.white;
+                }
+            }
+
+            if (isFever)
+            {
+                if (feverEdgeGlowGo != null && !feverEdgeGlowGo.activeSelf)
+                {
+                    feverEdgeGlowGo.SetActive(true);
+                }
+                if (feverEdgeGlowStrips != null)
+                {
+                    float glowAlpha = Mathf.Lerp(0.18f, 0.42f, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8.5f));
+                    Color glowCol = new Color(UIStyleKit.AccentGold.r, UIStyleKit.AccentGold.g, UIStyleKit.AccentGold.b, glowAlpha);
+                    for (int i = 0; i < feverEdgeGlowStrips.Length; i++)
+                    {
+                        if (feverEdgeGlowStrips[i] != null) feverEdgeGlowStrips[i].color = glowCol;
+                    }
+                }
+
+                if (feverTitleText != null)
+                {
+                    if (feverTitleText.text != "CATNIP RUSH! 2x")
+                    {
+                        feverTitleText.text = "CATNIP RUSH! 2x";
+                    }
+                    feverTitleText.color = UIStyleKit.AccentCoral;
+                }
+
+                int tenths = Mathf.Max(0, Mathf.CeilToInt(player.FeverRemainingTime * 10f));
+                if (feverTimerText != null && tenths != lastDisplayedFeverTenths)
+                {
+                    lastDisplayedFeverTenths = tenths;
+                    feverTimerText.text = $"{(tenths * 0.1f):F1}s";
+                    feverTimerText.color = (player.FeverRemainingTime < 1.5f) ? UIStyleKit.AccentCoral : UIStyleKit.AccentGoldDark;
+                }
+
+                if (feverBarFillImg != null)
+                {
+                    Sprite desiredSprite = (player.FeverRemainingTime < 1.5f) ? feverFillCoralSprite : feverFillGoldSprite;
+                    if (feverBarFillImg.sprite != desiredSprite)
+                    {
+                        feverBarFillImg.sprite = desiredSprite;
+                    }
+                    float shimmer = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 12f);
+                    feverBarFillImg.color = new Color(1f, 1f, shimmer, 1f);
+                }
+            }
+            else
+            {
+                if (feverEdgeGlowGo != null && feverEdgeGlowGo.activeSelf)
+                {
+                    feverEdgeGlowGo.SetActive(false);
+                }
+
+                int pct = player.FeverChargePercent;
+                if (pct != lastDisplayedFeverPercent)
+                {
+                    lastDisplayedFeverPercent = pct;
+                    bool almostReady = pct >= 80;
+
+                    if (feverTitleText != null)
+                    {
+                        feverTitleText.text = almostReady ? $"FEVER  {pct}%!" : $"FEVER  {pct}%";
+                        feverTitleText.color = almostReady ? UIStyleKit.AccentCoral : UIStyleKit.TextDarkBrown;
+                    }
+                    if (feverTimerText != null && !string.IsNullOrEmpty(feverTimerText.text))
+                    {
+                        feverTimerText.text = "";
+                    }
+                    if (feverBarFillImg != null)
+                    {
+                        Sprite desiredSprite = almostReady ? feverFillGoldSprite : feverFillMintSprite;
+                        if (feverBarFillImg.sprite != desiredSprite)
+                        {
+                            feverBarFillImg.sprite = desiredSprite;
+                        }
+                        feverBarFillImg.color = Color.white;
+                    }
+                }
+            }
         }
     }
 }

@@ -218,6 +218,50 @@ namespace MyProject
         public int ComboCount => comboCount;
         public event System.Action<int> OnComboChanged;
 
+        public const float FEVER_MAX_CHARGE = 100.0f;
+        public const float FEVER_CHARGE_PER_METER = 2.0f;
+        public const float FEVER_CHARGE_PER_FISH = 6.0f;
+        public const float FEVER_CHARGE_PER_GOLDEN_FISH = 18.0f;
+        public const float DEFAULT_FEVER_DURATION = 5.0f;
+
+        [Header("Combo Fever Mode (Catnip Rush)")]
+        [SerializeField] private float feverMaxCharge = FEVER_MAX_CHARGE;
+        [SerializeField] private float feverChargePerMeter = FEVER_CHARGE_PER_METER;
+        [SerializeField] private float feverChargePerFish = FEVER_CHARGE_PER_FISH;
+        [SerializeField] private float feverChargePerGoldenFish = FEVER_CHARGE_PER_GOLDEN_FISH;
+        [SerializeField] private float feverDuration = DEFAULT_FEVER_DURATION;
+        [SerializeField] private float feverMoveSpeedMultiplier = 1.25f;
+        [SerializeField] private float feverJumpForceMultiplier = 1.22f;
+        [SerializeField] private float feverClimbSpeedMultiplier = 1.65f;
+        [SerializeField] private float feverWallKickMultiplier = 1.18f;
+        [SerializeField] private float feverMagnetRadius = 4.5f;
+        [SerializeField] private float feverEndInvulnGrace = 1.2f;
+
+        private float feverChargePoints = 0f;
+        private float feverHighestTrackedY = float.NegativeInfinity;
+        private int lastNotifiedFeverPercent = 0;
+        private float feverRemainingTime = 0f;
+        private float feverSparkleTimer = 0f;
+        private float lastFeverSpikeBounceTime = -10f;
+        private bool wasFeverActive = false;
+        private SpriteRenderer feverAuraRenderer;
+        private static Sprite sharedFeverAuraSprite;
+
+        public bool IsFeverActive => feverRemainingTime > 0f;
+        public float FeverRemainingTime => feverRemainingTime;
+        public float FeverDuration => Mathf.Max(0.1f, feverDuration);
+        public float FeverRemainingNormalized => IsFeverActive ? Mathf.Clamp01(feverRemainingTime / FeverDuration) : 0f;
+        public float FeverChargePoints => feverChargePoints;
+        public float FeverMaxCharge => Mathf.Max(1f, feverMaxCharge);
+        public float FeverChargeNormalized => IsFeverActive ? 1f : Mathf.Clamp01(feverChargePoints / FeverMaxCharge);
+        public int FeverChargePercent => IsFeverActive ? 100 : Mathf.Clamp(Mathf.FloorToInt(FeverChargeNormalized * 100f), 0, 100);
+        public int CoinMultiplier => IsFeverActive ? 2 : 1;
+        public bool IsMagnetPausedByFever => magnetRemainingTime > 0f && IsFeverActive;
+        public bool IsShieldPausedByFever => shieldRemainingTime > 0f && IsFeverActive;
+
+        public event System.Action<float, float, bool> OnFeverChargeProgressChanged;
+        public event System.Action<bool> OnFeverStateChanged;
+
         // Zero-GC caches
         private PointerEventData cachedPointerEventData;
         private readonly System.Collections.Generic.List<RaycastResult> uiRaycastResults = new System.Collections.Generic.List<RaycastResult>(16);
@@ -1463,51 +1507,93 @@ namespace MyProject
             return sp;
         }
 
+        private void EnsureCosmeticTrail()
+        {
+            if (cosmeticTrail != null) return;
+
+            Transform existing = transform.Find("CatTrailVisual");
+            if (existing != null)
+            {
+                cosmeticTrail = existing.GetComponent<TrailRenderer>();
+                return;
+            }
+
+            GameObject trailGo = new GameObject("CatTrailVisual");
+            trailGo.transform.SetParent(transform, false);
+            trailGo.transform.localPosition = new Vector3(0f, -0.05f, 0f);
+            cosmeticTrail = trailGo.AddComponent<TrailRenderer>();
+            cosmeticTrail.time = 0.28f;
+            cosmeticTrail.minVertexDistance = 0.08f;
+            cosmeticTrail.startWidth = 0.24f;
+            cosmeticTrail.endWidth = 0.0f;
+            cosmeticTrail.numCornerVertices = 2;
+            cosmeticTrail.numCapVertices = 2;
+            cosmeticTrail.sortingOrder = (spriteRenderer != null ? spriteRenderer.sortingOrder : 10) - 1;
+
+            if (sharedTrailMat == null)
+            {
+                Shader sh = Shader.Find("Sprites/Default");
+                if (sh != null) sharedTrailMat = new Material(sh);
+            }
+            if (sharedTrailMat != null)
+            {
+                cosmeticTrail.sharedMaterial = sharedTrailMat;
+            }
+        }
+
+        private void ApplyFeverTrailOverride()
+        {
+            EnsureCosmeticTrail();
+            if (cosmeticTrail == null) return;
+
+            cosmeticTrail.time = 0.36f;
+            cosmeticTrail.startWidth = 0.34f;
+            cosmeticTrail.endWidth = 0.0f;
+
+            Gradient grad = new Gradient();
+            grad.SetKeys(
+                new GradientColorKey[] {
+                    new GradientColorKey(new Color(1.0f, 0.96f, 0.45f), 0.0f),
+                    new GradientColorKey(new Color(0.96f, 0.71f, 0.10f), 0.25f),
+                    new GradientColorKey(new Color(0.33f, 0.88f, 0.61f), 0.50f),
+                    new GradientColorKey(new Color(0.91f, 0.42f, 0.35f), 0.75f),
+                    new GradientColorKey(new Color(1.0f, 0.92f, 0.38f), 1.0f)
+                },
+                new GradientAlphaKey[] {
+                    new GradientAlphaKey(0.98f, 0.0f),
+                    new GradientAlphaKey(0.0f, 1.0f)
+                }
+            );
+            cosmeticTrail.colorGradient = grad;
+            cosmeticTrail.emitting = true;
+        }
+
         private void ApplySelectedTrail()
         {
+            if (IsFeverActive)
+            {
+                ApplyFeverTrailOverride();
+                return;
+            }
+
             string trailId = PlayerPrefs.GetString(SELECTED_TRAIL_KEY, "none");
             if (string.IsNullOrEmpty(trailId) || trailId == "none")
             {
                 if (cosmeticTrail != null)
                 {
+                    cosmeticTrail.time = 0.28f;
+                    cosmeticTrail.startWidth = 0.24f;
                     cosmeticTrail.emitting = false;
                     cosmeticTrail.Clear();
                 }
                 return;
             }
 
-            if (cosmeticTrail == null)
-            {
-                Transform existing = transform.Find("CatTrailVisual");
-                if (existing != null)
-                {
-                    cosmeticTrail = existing.GetComponent<TrailRenderer>();
-                }
-                else
-                {
-                    GameObject trailGo = new GameObject("CatTrailVisual");
-                    trailGo.transform.SetParent(transform, false);
-                    trailGo.transform.localPosition = new Vector3(0f, -0.05f, 0f);
-                    cosmeticTrail = trailGo.AddComponent<TrailRenderer>();
-                    cosmeticTrail.time = 0.28f;
-                    cosmeticTrail.minVertexDistance = 0.08f;
-                    cosmeticTrail.startWidth = 0.24f;
-                    cosmeticTrail.endWidth = 0.0f;
-                    cosmeticTrail.numCornerVertices = 2;
-                    cosmeticTrail.numCapVertices = 2;
-                    cosmeticTrail.sortingOrder = (spriteRenderer != null ? spriteRenderer.sortingOrder : 10) - 1;
+            EnsureCosmeticTrail();
+            if (cosmeticTrail == null) return;
 
-                    if (sharedTrailMat == null)
-                    {
-                        Shader sh = Shader.Find("Sprites/Default");
-                        if (sh != null) sharedTrailMat = new Material(sh);
-                    }
-                    if (sharedTrailMat != null)
-                    {
-                        cosmeticTrail.sharedMaterial = sharedTrailMat;
-                    }
-                }
-            }
+            cosmeticTrail.time = 0.28f;
+            cosmeticTrail.startWidth = 0.24f;
 
             if (trailId == "rainbow")
             {
@@ -1635,6 +1721,7 @@ namespace MyProject
             }
             isInvulnerable = false;
             isDying = false;
+            ResetFeverState();
             if (spriteRenderer != null)
             {
                 spriteRenderer.transform.localPosition = Vector3.zero;
@@ -1712,6 +1799,8 @@ namespace MyProject
             }
 
             UpdateMagnet();
+            UpdateFeverAltitude();
+            UpdateFever();
 
             // Smooth procedural squash & stretch recovery + subtle grounded idle breathing
             if (spriteRenderer != null)
@@ -2062,11 +2151,13 @@ namespace MyProject
                 attackCoroutine = null;
             }
 
-            // Apply diagonal wall kick impulse
-            rb.linearVelocity = new Vector2(kickDirX * wallKickForceX, wallKickForceY);
+            // Apply diagonal wall kick impulse (boosted during Fever)
+            float effectiveKickX = IsFeverActive ? wallKickForceX * feverWallKickMultiplier : wallKickForceX;
+            float effectiveKickY = IsFeverActive ? wallKickForceY * feverWallKickMultiplier : wallKickForceY;
+            rb.linearVelocity = new Vector2(kickDirX * effectiveKickX, effectiveKickY);
 
             // Preserve the lateral kick momentum briefly so FixedUpdate steering doesn't erase it
-            kickVelocityX = kickDirX * wallKickForceX;
+            kickVelocityX = kickDirX * effectiveKickX;
             kickLockRemaining = wallKickLockDuration;
 
             // Consume forgiveness windows so one input can't trigger two actions
@@ -2135,15 +2226,19 @@ namespace MyProject
 
         public void LaunchFromSpring(float velocity, float invulnDuration = 1.0f)
         {
+            float effectiveVelocity = IsFeverActive ? velocity * 1.12f : velocity;
             if (rb != null)
             {
-                rb.linearVelocity = new Vector2(rb.linearVelocity.x, velocity);
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, effectiveVelocity);
             }
             isGrounded = false;
             isClimbing = false;
             isWallSliding = false;
             ApplySquashAndStretch(0.7f, 1.45f);
-            TriggerInvulnerability(invulnDuration);
+            if (!IsFeverActive)
+            {
+                TriggerInvulnerability(invulnDuration);
+            }
         }
 
         private float shieldRemainingTime = 0f;
@@ -2160,12 +2255,20 @@ namespace MyProject
         {
             magnetRemainingTime = Mathf.Max(magnetRemainingTime, duration);
             wasMagnetActive = true;
-            EnsureMagnetAuraVisual();
-            if (magnetAuraRenderer != null)
+            if (IsFeverActive)
             {
-                magnetAuraRenderer.gameObject.SetActive(true);
+                if (magnetAuraRenderer != null) magnetAuraRenderer.gameObject.SetActive(false);
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, "MAGNET SAVED!", new Color(1f, 0.55f, 0.35f, 1f), 1.25f);
             }
-            FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, "MAGNET!", new Color(1f, 0.42f, 0.35f, 1f), 1.3f);
+            else
+            {
+                EnsureMagnetAuraVisual();
+                if (magnetAuraRenderer != null)
+                {
+                    magnetAuraRenderer.gameObject.SetActive(true);
+                }
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, "MAGNET!", new Color(1f, 0.42f, 0.35f, 1f), 1.3f);
+            }
             FXManager.Instance?.EmitCoinSparkle(transform.position);
             Haptics.Light();
         }
@@ -2174,12 +2277,20 @@ namespace MyProject
         {
             shieldRemainingTime = Mathf.Max(shieldRemainingTime, duration);
             wasShieldActive = true;
-            EnsureShieldBubbleVisual();
-            if (shieldBubbleRenderer != null)
+            if (IsFeverActive)
             {
-                shieldBubbleRenderer.gameObject.SetActive(true);
+                if (shieldBubbleRenderer != null) shieldBubbleRenderer.gameObject.SetActive(false);
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, "SHIELD SAVED!", new Color(0.28f, 0.96f, 1.0f, 1f), 1.25f);
             }
-            UIManager.Instance?.ShowToast("CATNIP SHIELD!", new Color(0.25f, 0.95f, 0.98f, 1f));
+            else
+            {
+                EnsureShieldBubbleVisual();
+                if (shieldBubbleRenderer != null)
+                {
+                    shieldBubbleRenderer.gameObject.SetActive(true);
+                }
+                UIManager.Instance?.ShowToast("CATNIP SHIELD!", new Color(0.25f, 0.95f, 0.98f, 1f));
+            }
             Haptics.Light();
         }
 
@@ -2311,12 +2422,289 @@ namespace MyProject
             return sharedShieldBubbleSprite;
         }
 
+        private void EnsureFeverAuraVisual()
+        {
+            if (feverAuraRenderer != null) return;
+
+            Transform existing = transform.Find("FeverAuraVisual");
+            if (existing != null)
+            {
+                feverAuraRenderer = existing.GetComponent<SpriteRenderer>();
+                return;
+            }
+
+            GameObject auraGo = new GameObject("FeverAuraVisual");
+            auraGo.transform.SetParent(transform, false);
+            auraGo.transform.localPosition = Vector3.zero;
+            auraGo.transform.localScale = new Vector3(1.75f, 1.75f, 1f);
+
+            feverAuraRenderer = auraGo.AddComponent<SpriteRenderer>();
+            feverAuraRenderer.sprite = GetOrCreateFeverAuraSprite();
+            feverAuraRenderer.color = new Color(1f, 0.90f, 0.30f, 0.85f);
+            feverAuraRenderer.sortingOrder = (spriteRenderer != null ? spriteRenderer.sortingOrder : 10) - 1;
+        }
+
+        private static Sprite GetOrCreateFeverAuraSprite()
+        {
+            if (sharedFeverAuraSprite != null) return sharedFeverAuraSprite;
+
+            const int size = 48;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            float center = (size - 1) * 0.5f;
+            Color clear = new Color(0f, 0f, 0f, 0f);
+            Color outerGold = new Color(1.0f, 0.84f, 0.20f, 0.95f);
+            Color innerBright = new Color(1.0f, 0.98f, 0.72f, 0.92f);
+            Color rayAccent = new Color(0.45f, 0.96f, 0.75f, 0.90f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - center;
+                    float dy = y - center;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float angle = Mathf.Atan2(dy, dx);
+                    float ray = Mathf.Abs(Mathf.Sin(angle * 4f));
+                    float starOuter = 19.5f + ray * 3.5f;
+                    float starInner = 16.5f + ray * 2.0f;
+
+                    if (dist >= starInner && dist <= starOuter)
+                    {
+                        Color col = (dist <= starInner + 1.4f) ? innerBright : (ray > 0.78f ? rayAccent : outerGold);
+                        tex.SetPixel(x, y, col);
+                    }
+                    else
+                    {
+                        tex.SetPixel(x, y, clear);
+                    }
+                }
+            }
+
+            tex.Apply();
+            sharedFeverAuraSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 64f);
+            return sharedFeverAuraSprite;
+        }
+
+        private void UpdateFeverAltitude()
+        {
+            float currentY = transform.position.y;
+            if (float.IsNegativeInfinity(feverHighestTrackedY))
+            {
+                feverHighestTrackedY = currentY;
+                return;
+            }
+
+            if (IsFeverActive)
+            {
+                if (currentY > feverHighestTrackedY)
+                {
+                    feverHighestTrackedY = currentY;
+                }
+                return;
+            }
+
+            if (currentY > feverHighestTrackedY)
+            {
+                float gained = currentY - feverHighestTrackedY;
+                feverHighestTrackedY = currentY;
+                AddFeverAltitude(gained);
+            }
+        }
+
+        public void AddFeverAltitude(float meters)
+        {
+            if (meters <= 0f || IsFeverActive) return;
+            AddFeverCharge(meters * Mathf.Max(0f, feverChargePerMeter), fromFish: false);
+        }
+
+        public void AddFeverFromFish(bool isGolden)
+        {
+            if (IsFeverActive) return;
+            float pts = isGolden ? feverChargePerGoldenFish : feverChargePerFish;
+            AddFeverCharge(Mathf.Max(0f, pts), fromFish: true);
+        }
+
+        private void AddFeverCharge(float points, bool fromFish)
+        {
+            if (points <= 0f || IsFeverActive) return;
+
+            feverChargePoints += points;
+            if (feverChargePoints >= FeverMaxCharge)
+            {
+                ActivateFeverMode();
+            }
+            else
+            {
+                int pct = FeverChargePercent;
+                if (fromFish || pct != lastNotifiedFeverPercent)
+                {
+                    lastNotifiedFeverPercent = pct;
+                    OnFeverChargeProgressChanged?.Invoke(feverChargePoints, FeverMaxCharge, fromFish);
+                }
+            }
+        }
+
+        public void ActivateFeverMode(float customDuration = -1f)
+        {
+            if (invulnerabilityCoroutine != null)
+            {
+                StopCoroutine(invulnerabilityCoroutine);
+                invulnerabilityCoroutine = null;
+            }
+            isInvulnerable = false;
+            if (spriteRenderer != null)
+            {
+                Color c = spriteRenderer.color;
+                spriteRenderer.color = new Color(c.r, c.g, c.b, 1.0f);
+            }
+
+            float targetDuration = customDuration > 0f ? customDuration : FeverDuration;
+            feverRemainingTime = Mathf.Max(feverRemainingTime, targetDuration);
+            feverChargePoints = 0f;
+            lastNotifiedFeverPercent = 0;
+            feverHighestTrackedY = transform.position.y;
+            wasFeverActive = true;
+            feverSparkleTimer = 0f;
+
+            if (magnetAuraRenderer != null) magnetAuraRenderer.gameObject.SetActive(false);
+            if (shieldBubbleRenderer != null) shieldBubbleRenderer.gameObject.SetActive(false);
+
+            EnsureFeverAuraVisual();
+            if (feverAuraRenderer != null)
+            {
+                feverAuraRenderer.gameObject.SetActive(true);
+            }
+            ApplyFeverTrailOverride();
+
+            if (rb != null && rb.bodyType == RigidbodyType2D.Dynamic)
+            {
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, Mathf.Max(rb.linearVelocity.y, jumpForce * 1.15f));
+                ApplySquashAndStretch(0.76f, 1.32f);
+            }
+
+            AudioManager.Instance?.PlayFeverStart();
+            AudioManager.Instance?.SetFeverMode(true);
+            FXManager.Instance?.EmitFeverActivation(transform.position);
+            FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.55f, "CATNIP RUSH!", new Color(1f, 0.88f, 0.22f, 1f), 1.50f);
+            UIManager.Instance?.ShowToast("CATNIP RUSH! 2x FISH!", UIStyleKit.AccentGold);
+            CameraFollowTarget.Instance?.AddTrauma(0.28f);
+            Haptics.DoublePulse();
+
+            OnFeverChargeProgressChanged?.Invoke(0f, FeverMaxCharge, false);
+            OnFeverStateChanged?.Invoke(true);
+        }
+
+        private void UpdateFever()
+        {
+            if (feverRemainingTime > 0f)
+            {
+                feverRemainingTime -= Time.deltaTime;
+                AttractNearbyFish(feverMagnetRadius);
+
+                EnsureFeverAuraVisual();
+                if (feverAuraRenderer != null)
+                {
+                    if (!feverAuraRenderer.gameObject.activeSelf)
+                    {
+                        feverAuraRenderer.gameObject.SetActive(true);
+                    }
+                    float pulse = 1.75f + Mathf.Sin(Time.time * 11f) * 0.14f;
+                    feverAuraRenderer.transform.localScale = new Vector3(pulse, pulse, 1f);
+                    feverAuraRenderer.transform.Rotate(0f, 0f, -140f * Time.deltaTime);
+
+                    float hueCycle = 0.5f + 0.5f * Mathf.Sin(Time.time * 7f);
+                    Color baseTint = Color.Lerp(new Color(1f, 0.90f, 0.32f, 1f), new Color(1f, 0.62f, 0.38f, 1f), hueCycle);
+                    float alpha = (feverRemainingTime < 1.5f)
+                        ? Mathf.Lerp(0.28f, 0.95f, Mathf.PingPong(Time.time * 12f, 1f))
+                        : 0.85f;
+                    feverAuraRenderer.color = new Color(baseTint.r, baseTint.g, baseTint.b, alpha);
+                }
+
+                feverSparkleTimer += Time.deltaTime;
+                if (feverSparkleTimer >= 0.065f)
+                {
+                    feverSparkleTimer = 0f;
+                    FXManager.Instance?.EmitFeverTrailSparkle(transform.position);
+                }
+
+                if (feverRemainingTime <= 0f)
+                {
+                    DeactivateFeverMode(grantGraceInvuln: true);
+                }
+            }
+            else if (feverAuraRenderer != null && feverAuraRenderer.gameObject.activeSelf)
+            {
+                feverAuraRenderer.gameObject.SetActive(false);
+            }
+        }
+
+        private void DeactivateFeverMode(bool grantGraceInvuln)
+        {
+            feverRemainingTime = 0f;
+            wasFeverActive = false;
+
+            if (feverAuraRenderer != null)
+            {
+                feverAuraRenderer.gameObject.SetActive(false);
+            }
+
+            if (gameObject.activeInHierarchy || cosmeticTrail != null)
+            {
+                ApplySelectedTrail();
+            }
+
+            AudioManager.Instance?.SetFeverMode(false);
+            OnFeverStateChanged?.Invoke(false);
+
+            if (grantGraceInvuln)
+            {
+                AudioManager.Instance?.PlayPowerupEnd();
+                TriggerInvulnerability(feverEndInvulnGrace);
+            }
+        }
+
+        public void ResetFeverState()
+        {
+            if (IsFeverActive || wasFeverActive)
+            {
+                DeactivateFeverMode(grantGraceInvuln: false);
+            }
+            feverChargePoints = 0f;
+            lastNotifiedFeverPercent = 0;
+            feverHighestTrackedY = transform.position.y;
+            feverRemainingTime = 0f;
+            wasFeverActive = false;
+            feverSparkleTimer = 0f;
+            if (feverAuraRenderer != null)
+            {
+                feverAuraRenderer.gameObject.SetActive(false);
+            }
+            OnFeverChargeProgressChanged?.Invoke(0f, FeverMaxCharge, false);
+        }
+
         private void UpdateMagnet()
         {
+            // Pause both Magnet and Shield timers and hide their auras cleanly while Fever is active
+            if (IsFeverActive)
+            {
+                if (magnetAuraRenderer != null && magnetAuraRenderer.gameObject.activeSelf)
+                {
+                    magnetAuraRenderer.gameObject.SetActive(false);
+                }
+                if (shieldBubbleRenderer != null && shieldBubbleRenderer.gameObject.activeSelf)
+                {
+                    shieldBubbleRenderer.gameObject.SetActive(false);
+                }
+                return;
+            }
+
             if (magnetRemainingTime > 0f)
             {
                 magnetRemainingTime -= Time.deltaTime;
-                AttractNearbyFish();
+                AttractNearbyFish(magnetRadius);
 
                 EnsureMagnetAuraVisual();
                 if (magnetAuraRenderer != null)
@@ -2382,11 +2770,11 @@ namespace MyProject
             }
         }
 
-        private void AttractNearbyFish()
+        private void AttractNearbyFish(float radius)
         {
             var treats = FishTreat.ActiveFishTreats;
             Vector3 playerPos = transform.position;
-            float magnetRadiusSq = magnetRadius * magnetRadius;
+            float radiusSq = radius * radius;
 
             for (int i = treats.Count - 1; i >= 0; i--)
             {
@@ -2394,7 +2782,7 @@ namespace MyProject
                 if (treat == null) continue;
 
                 float distSq = (playerPos - treat.transform.position).sqrMagnitude;
-                if (distSq <= magnetRadiusSq)
+                if (distSq <= radiusSq)
                 {
                     treat.StartAttraction();
                 }
@@ -2453,8 +2841,8 @@ namespace MyProject
             }
             lastVerticalVelocity = rb.linearVelocity.y;
 
-            // Falling well below the last combo platform breaks the streak
-            if (comboCount > 0 && transform.position.y < lastComboLandY - comboBreakFallDistance)
+            // Falling well below the last combo platform breaks the streak (paused during Fever)
+            if (!IsFeverActive && comboCount > 0 && transform.position.y < lastComboLandY - comboBreakFallDistance)
             {
                 BreakCombo();
             }
@@ -2500,8 +2888,9 @@ namespace MyProject
 
             if (isClimbing)
             {
-                // Override gravity with upward climbing speed
-                targetVerticalVelocity = climbSpeed;
+                // Override gravity with upward climbing speed (boosted during Fever)
+                float effectiveClimbSpeed = IsFeverActive ? climbSpeed * feverClimbSpeedMultiplier : climbSpeed;
+                targetVerticalVelocity = effectiveClimbSpeed;
                 NotifySideClimbingFragilePlatform();
             }
             else if (isTouchingWall && !isGrounded && rb.linearVelocity.y < 0f)
@@ -2530,8 +2919,9 @@ namespace MyProject
                 wallDustTimer = 0f;
             }
 
-            // 4. Horizontal velocity: steering input, blended with wall-kick momentum right after a kick
-            float targetHorizontalVelocity = horizontalInput * moveSpeed;
+            // 4. Horizontal velocity: steering input (boosted during Fever), blended with wall-kick momentum right after a kick
+            float effectiveMoveSpeed = IsFeverActive ? moveSpeed * feverMoveSpeedMultiplier : moveSpeed;
+            float targetHorizontalVelocity = horizontalInput * effectiveMoveSpeed;
             if (kickLockRemaining > 0f)
             {
                 float kickWeight = Mathf.Clamp01(kickLockRemaining / Mathf.Max(0.01f, wallKickLockDuration));
@@ -2626,7 +3016,8 @@ namespace MyProject
                 }
                 else
                 {
-                    rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
+                    float effectiveJumpForce = IsFeverActive ? jumpForce * feverJumpForceMultiplier : jumpForce;
+                    rb.linearVelocity = new Vector2(rb.linearVelocity.x, effectiveJumpForce);
                     ApplySquashAndStretch(0.82f, 1.22f);
                     FXManager.Instance?.EmitJumpDust(transform.position + Vector3.down * 0.25f, Vector2.down);
                     AudioManager.Instance?.PlayJump();
@@ -2637,7 +3028,8 @@ namespace MyProject
         private void ApplyGroundJumpImpulse()
         {
             isGrounded = false;
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
+            float effectiveJumpForce = IsFeverActive ? jumpForce * feverJumpForceMultiplier : jumpForce;
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, effectiveJumpForce);
             ApplySquashAndStretch(0.8f, 1.25f);
             FXManager.Instance?.EmitJumpDust(transform.position + Vector3.down * 0.28f, Vector2.down);
             AudioManager.Instance?.PlayJump();
@@ -2680,7 +3072,10 @@ namespace MyProject
 
             if (!onPlatform)
             {
-                BreakCombo();
+                if (!IsFeverActive)
+                {
+                    BreakCombo();
+                }
                 lastComboLandY = landY;
                 return;
             }
@@ -2691,6 +3086,7 @@ namespace MyProject
                 lastComboLandY = landY;
                 OnComboChanged?.Invoke(comboCount);
                 GameManager.Instance?.ReportCombo(comboCount);
+
                 RewardComboMilestone(comboCount);
 
                 bool isMilestone = (comboCount == 3 || comboCount == 5 || comboCount == 8 || comboCount == 12 || (comboCount > 12 && (comboCount - 12) % 4 == 0));
@@ -2699,7 +3095,7 @@ namespace MyProject
                     AudioManager.Instance?.PlayComboStep(comboCount);
                 }
             }
-            else if (landY < lastComboLandY - comboBreakFallDistance)
+            else if (!IsFeverActive && landY < lastComboLandY - comboBreakFallDistance)
             {
                 BreakCombo();
                 lastComboLandY = landY;
@@ -2797,25 +3193,59 @@ namespace MyProject
 
         private void OnCollisionEnter2D(Collision2D collision)
         {
-            if (isInvulnerable || isDying) return;
-
-            // Trigger Defeat if we collide with a solid hazard on the "Enemy" layer (e.g. wall spikes)
-            if (collision.gameObject.layer == enemyLayer)
-            {
-                if (TryConsumeShieldOnHit(collision.gameObject)) return;
-                OnHazardHit();
-            }
+            HandlePotentialHazardHit(collision.gameObject);
         }
 
         private void OnTriggerEnter2D(Collider2D other)
         {
-            if (isInvulnerable || isDying) return;
+            HandlePotentialHazardHit(other.gameObject);
+        }
 
-            // Trigger Defeat if we overlap with a trigger hazard on the "Enemy" layer (e.g. platform enemy triangles)
-            if (other.gameObject.layer == enemyLayer)
+        private void HandlePotentialHazardHit(GameObject hazardGo)
+        {
+            if (isDying || hazardGo == null) return;
+
+            if (hazardGo.layer == enemyLayer)
             {
-                if (TryConsumeShieldOnHit(other.gameObject)) return;
+                if (IsFeverActive)
+                {
+                    HandleFeverHazardContact(hazardGo);
+                    return;
+                }
+                if (isInvulnerable) return;
+                if (TryConsumeShieldOnHit(hazardGo)) return;
                 OnHazardHit();
+            }
+        }
+
+        private void HandleFeverHazardContact(GameObject hazardGo)
+        {
+            if (hazardGo == null) return;
+
+            Enemy enemy = hazardGo.GetComponent<Enemy>();
+            if (enemy != null)
+            {
+                enemy.TakeDamage();
+                FXManager.Instance?.SpawnFloatingText(hazardGo.transform.position + Vector3.up * 0.52f, "FEVER SMASH!", new Color(1f, 0.88f, 0.22f, 1f), 1.35f);
+                FXManager.Instance?.SpawnRingPulse(hazardGo.transform.position, new Color(1f, 0.85f, 0.2f, 0.95f), 0.30f, 1.55f, 0.22f);
+                CameraFollowTarget.Instance?.AddTrauma(0.22f);
+            }
+            else if (Time.time - lastFeverSpikeBounceTime >= 0.15f)
+            {
+                lastFeverSpikeBounceTime = Time.time;
+                float pushDirX = (transform.position.x < 0f) ? 1f : -1f;
+                isClimbing = false;
+                isWallSliding = false;
+                if (rb != null)
+                {
+                    rb.linearVelocity = new Vector2(pushDirX * 4.2f, Mathf.Max(rb.linearVelocity.y, 7.2f));
+                }
+                kickVelocityX = pushDirX * 4.2f;
+                kickLockRemaining = 0.14f;
+                FXManager.Instance?.SpawnRingPulse(transform.position, new Color(1f, 0.88f, 0.25f, 0.92f), 0.25f, 1.35f, 0.20f);
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, "CLANG!", new Color(1f, 0.92f, 0.45f, 1f), 1.20f);
+                AudioManager.Instance?.PlayShieldBreak();
+                Haptics.Light();
             }
         }
 
@@ -2887,6 +3317,7 @@ namespace MyProject
             if (invulnerabilityCoroutine != null) { StopCoroutine(invulnerabilityCoroutine); invulnerabilityCoroutine = null; }
             if (meleeHitStopCoroutine != null) { StopCoroutine(meleeHitStopCoroutine); meleeHitStopCoroutine = null; }
             isInvulnerable = false;
+            ResetFeverState();
 
             if (magnetAuraRenderer != null) magnetAuraRenderer.gameObject.SetActive(false);
 
@@ -3002,6 +3433,7 @@ namespace MyProject
             }
 
             transform.position = respawnPos;
+            ResetFeverState();
             if (rb == null) rb = GetComponent<Rigidbody2D>();
             if (rb != null)
             {

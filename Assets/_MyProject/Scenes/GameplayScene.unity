@@ -5835,6 +5835,7 @@ MonoBehaviour:
   equipClip: {fileID: 8300000, guid: d1110018000000000000000000000018, type: 3}
   errorClip: {fileID: 8300000, guid: d1110019000000000000000000000019, type: 3}
   newRecordClip: {fileID: 8300000, guid: d111001a00000000000000000000001a, type: 3}
+  feverStartClip: {fileID: 8300000, guid: d111001b00000000000000000000001b, type: 3}
   bgmAlley: {fileID: 8300000, guid: d1110001000000000000000000000101, type: 3}
   bgmRooftops: {fileID: 8300000, guid: d1110001000000000000000000000102, type: 3}
   bgmStratosphere: {fileID: 8300000, guid: d1110001000000000000000000000103, type: 3}

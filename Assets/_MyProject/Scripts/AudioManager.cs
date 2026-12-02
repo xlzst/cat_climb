@@ -35,6 +35,7 @@ namespace MyProject
         public AudioClip equipClip;
         public AudioClip errorClip;
         public AudioClip newRecordClip;
+        public AudioClip feverStartClip;
 
         [Header("BGM Clips (Per Biome)")]
         public AudioClip bgmAlley;
@@ -64,6 +65,7 @@ namespace MyProject
         private float duckMultiplier = 1f;
         private float targetDuckMultiplier = 1f;
         private float targetMusicPitch = 1f;
+        private bool isFeverMusicActive = false;
         private float lastCoinPickupTime = -10f;
         private int coinStreakCount = 0;
 
@@ -120,6 +122,7 @@ namespace MyProject
             if (equipClip == null) equipClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_equip.wav");
             if (errorClip == null) errorClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_error.wav");
             if (newRecordClip == null) newRecordClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_new_record.wav");
+            if (feverStartClip == null) feverStartClip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_fever_start.wav");
 
             if (bgmAlley == null) bgmAlley = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_alley.wav");
             if (bgmRooftops == null) bgmRooftops = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_rooftops.wav");
@@ -185,14 +188,17 @@ namespace MyProject
                     targetMusicPitch = 0.94f;
                     break;
                 case GameState.Revive:
+                    isFeverMusicActive = false;
                     targetDuckMultiplier = 0.25f;
                     targetMusicPitch = 0.90f;
                     break;
                 case GameState.GameOver:
+                    isFeverMusicActive = false;
                     targetDuckMultiplier = 0.42f;
                     targetMusicPitch = 0.96f;
                     break;
                 case GameState.MainMenu:
+                    isFeverMusicActive = false;
                     targetDuckMultiplier = 0.85f;
                     targetMusicPitch = 1.0f;
                     PlayBiomeMusic(0);
@@ -200,7 +206,7 @@ namespace MyProject
                 case GameState.Playing:
                 default:
                     targetDuckMultiplier = 1.0f;
-                    targetMusicPitch = 1.0f;
+                    targetMusicPitch = isFeverMusicActive ? 1.14f : 1.0f;
                     break;
             }
         }
@@ -340,6 +346,7 @@ namespace MyProject
             if (equipClip == null) equipClip = SynthesizeRuntimeSFX("sfx_equip_rt", 440f, 880f, 0.12f);
             if (errorClip == null) errorClip = SynthesizeRuntimeSFX("sfx_error_rt", 220f, 150f, 0.16f);
             if (newRecordClip == null) newRecordClip = SynthesizeRuntimeSFX("sfx_new_record_rt", 523f, 1318f, 0.42f);
+            if (feverStartClip == null) feverStartClip = SynthesizeRuntimeSFX("sfx_fever_start_rt", 523f, 1568f, 0.45f);
         }
 
         private AudioClip SynthesizeRuntimeSFX(string clipName, float startFreq, float endFreq, float durationSec)
@@ -619,6 +626,20 @@ namespace MyProject
         public void PlayNewRecord()
         {
             PlayClip(newRecordClip != null ? newRecordClip : streakClip, 1.0f, 0f);
+        }
+
+        public void PlayFeverStart()
+        {
+            PlayClip(feverStartClip != null ? feverStartClip : newRecordClip, 1.0f, 0f);
+        }
+
+        public void SetFeverMode(bool active)
+        {
+            isFeverMusicActive = active;
+            if (GameManager.Instance == null || GameManager.Instance.CurrentState == GameState.Playing)
+            {
+                targetMusicPitch = active ? 1.14f : 1.0f;
+            }
         }
 
         public void PlayComboStep(int combo)

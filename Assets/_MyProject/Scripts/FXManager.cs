@@ -10,6 +10,10 @@ namespace MyProject
             {
                 if (instance == null)
                 {
+                    if (!Application.isPlaying)
+                    {
+                        return null;
+                    }
                     instance = Object.FindFirstObjectByType<FXManager>();
                     if (instance == null)
                     {
@@ -32,8 +36,8 @@ namespace MyProject
 
         [Header("Floating World Text & Pooled FX")]
         private readonly System.Collections.Generic.List<FloatingWorldText> floatingTextPool = new System.Collections.Generic.List<FloatingWorldText>(16);
-        private readonly System.Collections.Generic.List<ClawSlashFX> clawSlashPool = new System.Collections.Generic.List<ClawSlashFX>(4);
-        private readonly System.Collections.Generic.List<RingPulseFX> ringPulsePool = new System.Collections.Generic.List<RingPulseFX>(4);
+        private readonly System.Collections.Generic.List<ClawSlashEntry> clawSlashPool = new System.Collections.Generic.List<ClawSlashEntry>(4);
+        private readonly System.Collections.Generic.List<RingPulseEntry> ringPulsePool = new System.Collections.Generic.List<RingPulseEntry>(4);
 
         private static Sprite sharedClawSlashSprite;
         private static Sprite sharedRingPulseSprite;
@@ -44,9 +48,43 @@ namespace MyProject
             {
                 instance = this;
             }
+            CleanupFXChildren();
             InitializeParticleSystems();
             InitializeFloatingTextPool();
             InitializeFXSpritePools();
+        }
+
+        public static void CleanupOrphanedEditorFXObjects()
+        {
+            FXManager[] managers = Object.FindObjectsByType<FXManager>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < managers.Length; i++)
+            {
+                if (managers[i] != null)
+                {
+                    managers[i].CleanupFXChildren();
+                }
+            }
+        }
+
+        public void CleanupFXChildren()
+        {
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                Transform child = transform.GetChild(i);
+                if (child == null) continue;
+                string childName = child.name;
+                if (childName.StartsWith("RingPulseFX_") || childName.StartsWith("ClawSlashFX_"))
+                {
+                    if (Application.isPlaying)
+                    {
+                        Destroy(child.gameObject);
+                    }
+                    else
+                    {
+                        DestroyImmediate(child.gameObject);
+                    }
+                }
+            }
         }
 
         private void InitializeFloatingTextPool()
@@ -54,6 +92,7 @@ namespace MyProject
             for (int i = 0; i < 8; i++)
             {
                 GameObject textGo = new GameObject($"FloatingTextItem_{i}");
+                textGo.hideFlags = HideFlags.DontSave;
                 textGo.transform.SetParent(transform, false);
                 FloatingWorldText item = textGo.AddComponent<FloatingWorldText>();
                 textGo.SetActive(false);
@@ -65,17 +104,99 @@ namespace MyProject
         {
             for (int i = 0; i < 4; i++)
             {
-                GameObject slashGo = new GameObject($"ClawSlashFX_{i}");
-                slashGo.transform.SetParent(transform, false);
-                ClawSlashFX slash = slashGo.AddComponent<ClawSlashFX>();
-                slashGo.SetActive(false);
-                clawSlashPool.Add(slash);
+                clawSlashPool.Add(CreateClawSlashEntry(i));
+                ringPulsePool.Add(CreateRingPulseEntry(i));
+            }
+        }
 
-                GameObject ringGo = new GameObject($"RingPulseFX_{i}");
-                ringGo.transform.SetParent(transform, false);
-                RingPulseFX ring = ringGo.AddComponent<RingPulseFX>();
-                ringGo.SetActive(false);
-                ringPulsePool.Add(ring);
+        private ClawSlashEntry CreateClawSlashEntry(int index)
+        {
+            GameObject go = new GameObject($"ClawSlashFX_{index}");
+            go.hideFlags = HideFlags.DontSave;
+            go.transform.SetParent(transform, false);
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sortingOrder = 18;
+            go.SetActive(false);
+            return new ClawSlashEntry
+            {
+                go = go,
+                tr = go.transform,
+                sr = sr,
+                active = false
+            };
+        }
+
+        private RingPulseEntry CreateRingPulseEntry(int index)
+        {
+            GameObject go = new GameObject($"RingPulseFX_{index}");
+            go.hideFlags = HideFlags.DontSave;
+            go.transform.SetParent(transform, false);
+            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+            sr.sortingOrder = 17;
+            go.SetActive(false);
+            return new RingPulseEntry
+            {
+                go = go,
+                tr = go.transform,
+                sr = sr,
+                active = false
+            };
+        }
+
+        private void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+
+            for (int i = 0; i < clawSlashPool.Count; i++)
+            {
+                ClawSlashEntry entry = clawSlashPool[i];
+                if (entry == null || !entry.active) continue;
+                if (entry.go == null)
+                {
+                    entry.active = false;
+                    continue;
+                }
+
+                entry.elapsed += dt;
+                float t = Mathf.Clamp01(entry.elapsed / ClawSlashEntry.Duration);
+                entry.tr.position = entry.startPos + new Vector3(entry.dir * 0.28f * t, 0f, 0f);
+                float s = Mathf.Lerp(0.75f, 1.18f, t);
+                entry.tr.localScale = new Vector3(s, s, 1f);
+                if (entry.sr != null)
+                {
+                    entry.sr.color = new Color(1f, 1f, 1f, 1f - (t * t));
+                }
+                if (t >= 1f)
+                {
+                    entry.active = false;
+                    entry.go.SetActive(false);
+                }
+            }
+
+            for (int i = 0; i < ringPulsePool.Count; i++)
+            {
+                RingPulseEntry entry = ringPulsePool[i];
+                if (entry == null || !entry.active) continue;
+                if (entry.go == null)
+                {
+                    entry.active = false;
+                    continue;
+                }
+
+                entry.elapsed += dt;
+                float t = Mathf.Clamp01(entry.elapsed / entry.duration);
+                float ease = 1f - Mathf.Pow(1f - t, 2f);
+                float s = Mathf.Lerp(entry.startScale, entry.endScale, ease);
+                entry.tr.localScale = new Vector3(s, s, 1f);
+                if (entry.sr != null)
+                {
+                    entry.sr.color = new Color(entry.baseColor.r, entry.baseColor.g, entry.baseColor.b, entry.baseColor.a * (1f - t));
+                }
+                if (t >= 1f)
+                {
+                    entry.active = false;
+                    entry.go.SetActive(false);
+                }
             }
         }
 
@@ -105,6 +226,7 @@ namespace MyProject
             }
 
             GameObject go = new GameObject(name);
+            go.hideFlags = HideFlags.DontSave;
             go.transform.SetParent(transform, false);
 
             ParticleSystem ps = go.AddComponent<ParticleSystem>();
@@ -449,12 +571,73 @@ namespace MyProject
             }
         }
 
+        public void EmitFeverActivation(Vector3 position)
+        {
+            if (coinSparklePS != null)
+            {
+                coinSparklePS.transform.position = position;
+                Color[] palette =
+                {
+                    new Color(1f, 0.88f, 0.22f, 1f),
+                    new Color(0.33f, 0.88f, 0.61f, 1f),
+                    new Color(0.95f, 0.44f, 0.35f, 1f),
+                    Color.white
+                };
+
+                const int count = 24;
+                for (int i = 0; i < count; i++)
+                {
+                    float angle = (i * 360f / count + Random.Range(-10f, 10f)) * Mathf.Deg2Rad;
+                    Vector2 dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                    ParticleSystem.EmitParams ep = new ParticleSystem.EmitParams
+                    {
+                        position = position,
+                        velocity = dir * Random.Range(2.6f, 6.0f),
+                        startColor = palette[i % palette.Length],
+                        startSize = Random.Range(0.14f, 0.24f),
+                        startLifetime = 0.55f
+                    };
+                    coinSparklePS.Emit(ep, 1);
+                }
+            }
+
+            SpawnRingPulse(position, new Color(1f, 0.86f, 0.20f, 0.96f), 0.35f, 2.55f, 0.36f);
+            SpawnRingPulse(position, new Color(0.35f, 0.96f, 0.72f, 0.90f), 0.25f, 1.95f, 0.28f);
+        }
+
+        public void EmitFeverTrailSparkle(Vector3 position)
+        {
+            if (coinSparklePS == null) return;
+            coinSparklePS.transform.position = position;
+
+            Color[] palette =
+            {
+                new Color(1f, 0.88f, 0.24f, 1f),
+                new Color(0.96f, 0.45f, 0.36f, 1f),
+                new Color(0.34f, 0.92f, 0.65f, 1f)
+            };
+
+            int colorOffset = Time.frameCount % palette.Length;
+            for (int i = 0; i < 2; i++)
+            {
+                ParticleSystem.EmitParams ep = new ParticleSystem.EmitParams
+                {
+                    position = position + new Vector3(Random.Range(-0.22f, 0.22f), Random.Range(-0.18f, 0.12f), 0f),
+                    velocity = new Vector2(Random.Range(-0.75f, 0.75f), Random.Range(-1.4f, -0.35f)),
+                    startColor = palette[(colorOffset + i) % palette.Length],
+                    startSize = Random.Range(0.09f, 0.15f),
+                    startLifetime = 0.30f
+                };
+                coinSparklePS.Emit(ep, 1);
+            }
+        }
+
         public void SpawnClawSlash(Vector3 position, float dirX)
         {
-            ClawSlashFX available = null;
+            ClawSlashEntry available = null;
             for (int i = 0; i < clawSlashPool.Count; i++)
             {
-                if (clawSlashPool[i] != null && !clawSlashPool[i].gameObject.activeSelf)
+                if (clawSlashPool[i] != null && !clawSlashPool[i].active && clawSlashPool[i].go != null)
                 {
                     available = clawSlashPool[i];
                     break;
@@ -462,9 +645,7 @@ namespace MyProject
             }
             if (available == null)
             {
-                GameObject go = new GameObject($"ClawSlashFX_{clawSlashPool.Count}");
-                go.transform.SetParent(transform, false);
-                available = go.AddComponent<ClawSlashFX>();
+                available = CreateClawSlashEntry(clawSlashPool.Count);
                 clawSlashPool.Add(available);
             }
             available.Play(position, dirX, GetOrCreateClawSlashSprite());
@@ -472,10 +653,10 @@ namespace MyProject
 
         public void SpawnRingPulse(Vector3 position, Color color, float startScale, float endScale, float duration)
         {
-            RingPulseFX available = null;
+            RingPulseEntry available = null;
             for (int i = 0; i < ringPulsePool.Count; i++)
             {
-                if (ringPulsePool[i] != null && !ringPulsePool[i].gameObject.activeSelf)
+                if (ringPulsePool[i] != null && !ringPulsePool[i].active && ringPulsePool[i].go != null)
                 {
                     available = ringPulsePool[i];
                     break;
@@ -483,9 +664,7 @@ namespace MyProject
             }
             if (available == null)
             {
-                GameObject go = new GameObject($"RingPulseFX_{ringPulsePool.Count}");
-                go.transform.SetParent(transform, false);
-                available = go.AddComponent<RingPulseFX>();
+                available = CreateRingPulseEntry(ringPulsePool.Count);
                 ringPulsePool.Add(available);
             }
             available.Play(position, color, startScale, endScale, duration, GetOrCreateRingPulseSprite());
@@ -605,6 +784,7 @@ namespace MyProject
             if (available == null)
             {
                 GameObject textGo = new GameObject($"FloatingTextItem_{floatingTextPool.Count}");
+                textGo.hideFlags = HideFlags.DontSave;
                 textGo.transform.SetParent(transform, false);
                 available = textGo.AddComponent<FloatingWorldText>();
                 floatingTextPool.Add(available);
@@ -613,105 +793,59 @@ namespace MyProject
             available.Spawn(position, text, color, scale);
         }
 
-        private sealed class ClawSlashFX : MonoBehaviour
+        private sealed class ClawSlashEntry
         {
-            private SpriteRenderer sr;
-            private Vector3 startPos;
-            private float dir;
-            private float elapsed;
-            private const float Duration = 0.14f;
-
-            private void EnsureRenderer()
-            {
-                if (sr == null)
-                {
-                    sr = GetComponent<SpriteRenderer>();
-                    if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
-                    sr.sortingOrder = 18;
-                }
-            }
+            public GameObject go;
+            public Transform tr;
+            public SpriteRenderer sr;
+            public Vector3 startPos;
+            public float dir;
+            public float elapsed;
+            public bool active;
+            public const float Duration = 0.14f;
 
             public void Play(Vector3 pos, float dirX, Sprite sp)
             {
-                EnsureRenderer();
+                if (go == null || sr == null || tr == null) return;
                 dir = (dirX < 0f) ? -1f : 1f;
                 startPos = pos;
                 elapsed = 0f;
+                active = true;
                 sr.sprite = sp;
                 sr.flipX = dir < 0f;
                 sr.color = Color.white;
-                transform.position = pos;
-                transform.localScale = Vector3.one * 0.75f;
-                gameObject.SetActive(true);
-            }
-
-            private void Update()
-            {
-                elapsed += Time.unscaledDeltaTime;
-                float t = Mathf.Clamp01(elapsed / Duration);
-                transform.position = startPos + new Vector3(dir * 0.28f * t, 0f, 0f);
-                float s = Mathf.Lerp(0.75f, 1.18f, t);
-                transform.localScale = new Vector3(s, s, 1f);
-                if (sr != null)
-                {
-                    sr.color = new Color(1f, 1f, 1f, 1f - (t * t));
-                }
-                if (t >= 1f)
-                {
-                    gameObject.SetActive(false);
-                }
+                tr.position = pos;
+                tr.localScale = Vector3.one * 0.75f;
+                go.SetActive(true);
             }
         }
 
-        private sealed class RingPulseFX : MonoBehaviour
+        private sealed class RingPulseEntry
         {
-            private SpriteRenderer sr;
-            private Color baseColor;
-            private float startScale;
-            private float endScale;
-            private float duration;
-            private float elapsed;
-
-            private void EnsureRenderer()
-            {
-                if (sr == null)
-                {
-                    sr = GetComponent<SpriteRenderer>();
-                    if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
-                    sr.sortingOrder = 17;
-                }
-            }
+            public GameObject go;
+            public Transform tr;
+            public SpriteRenderer sr;
+            public Color baseColor;
+            public float startScale;
+            public float endScale;
+            public float duration;
+            public float elapsed;
+            public bool active;
 
             public void Play(Vector3 pos, Color color, float sScale, float eScale, float dur, Sprite sp)
             {
-                EnsureRenderer();
+                if (go == null || sr == null || tr == null) return;
                 baseColor = color;
                 startScale = sScale;
                 endScale = eScale;
                 duration = Mathf.Max(0.05f, dur);
                 elapsed = 0f;
+                active = true;
                 sr.sprite = sp;
                 sr.color = baseColor;
-                transform.position = pos;
-                transform.localScale = Vector3.one * startScale;
-                gameObject.SetActive(true);
-            }
-
-            private void Update()
-            {
-                elapsed += Time.unscaledDeltaTime;
-                float t = Mathf.Clamp01(elapsed / duration);
-                float ease = 1f - Mathf.Pow(1f - t, 2f);
-                float s = Mathf.Lerp(startScale, endScale, ease);
-                transform.localScale = new Vector3(s, s, 1f);
-                if (sr != null)
-                {
-                    sr.color = new Color(baseColor.r, baseColor.g, baseColor.b, baseColor.a * (1f - t));
-                }
-                if (t >= 1f)
-                {
-                    gameObject.SetActive(false);
-                }
+                tr.position = pos;
+                tr.localScale = Vector3.one * startScale;
+                go.SetActive(true);
             }
         }
     }

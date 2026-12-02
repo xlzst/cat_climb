@@ -198,6 +198,7 @@ namespace MyProject
                     if (player != null)
                     {
                         player.ResetDeathVisualState(makeStatic: false);
+                        player.ResetFeverState();
                         player.enabled = true;
                     }
                     FlushSave();
@@ -270,6 +271,7 @@ namespace MyProject
             if (player != null)
             {
                 player.ResetDeathVisualState(makeStatic: false);
+                player.ResetFeverState();
                 initialPlayerY = player.transform.position.y;
             }
             highestHeightReached = 0f;

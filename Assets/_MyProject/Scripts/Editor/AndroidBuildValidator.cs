@@ -91,7 +91,7 @@ namespace MyProject.Editor
                 "sfx_cat_death.wav", "sfx_fall_death.wav", "sfx_gameover.wav", "sfx_claw_swipe.wav",
                 "sfx_enemy_defeat.wav", "sfx_land.wav", "sfx_crack.wav", "sfx_shield_up.wav",
                 "sfx_shield_break.wav", "sfx_powerup_end.wav", "sfx_golden_fish.wav", "sfx_revive.wav",
-                "sfx_tick.wav", "sfx_purchase.wav", "sfx_equip.wav", "sfx_error.wav", "sfx_new_record.wav",
+                "sfx_tick.wav", "sfx_purchase.wav", "sfx_equip.wav", "sfx_error.wav", "sfx_new_record.wav", "sfx_fever_start.wav",
                 "bgm_alley.wav", "bgm_rooftops.wav", "bgm_stratosphere.wav", "bgm_space.wav"
             };
             int missingAudio = 0;

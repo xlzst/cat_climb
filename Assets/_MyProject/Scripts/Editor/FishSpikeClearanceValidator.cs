@@ -38,6 +38,8 @@ namespace MyProject.Editor
             int passed = 0;
             int failed = 0;
 
+            FXManager.CleanupOrphanedEditorFXObjects();
+
             void AssertTrue(bool condition, string label)
             {
                 if (condition)
@@ -554,6 +556,150 @@ namespace MyProject.Editor
                     AssertTrue(Resources.Load<Sprite>("BouncePad") != null && Resources.Load<Sprite>("FishTreat_Gold") != null, "BouncePad and FishTreat_Gold sprites load cleanly from Resources");
                     AssertTrue(Resources.Load<Sprite>("WallTile_Left") != null && Resources.Load<Sprite>("WallTile_Right") != null, "Outlined WallTile_Left and WallTile_Right sprites load cleanly from Resources");
                     AssertTrue(typeof(GameManager).Assembly.GetType("MyProject.PlayGamesLeaderboardService") != null, "PlayGamesLeaderboardService Option A GPGS v2 bridge class compiles cleanly");
+
+                    // H) Combo Fever Mode ("Catnip Rush") & FX Serialization Validation
+                    AssertTrue(Mathf.Approximately(PlayerController.FEVER_MAX_CHARGE, 100.0f), "FEVER_MAX_CHARGE constant equals 100.0");
+                    AssertTrue(Mathf.Approximately(PlayerController.FEVER_CHARGE_PER_METER, 2.0f), "FEVER_CHARGE_PER_METER constant equals 2.0");
+                    AssertTrue(Mathf.Approximately(PlayerController.FEVER_CHARGE_PER_FISH, 6.0f), "FEVER_CHARGE_PER_FISH constant equals 6.0");
+                    AssertTrue(Mathf.Approximately(PlayerController.FEVER_CHARGE_PER_GOLDEN_FISH, 18.0f), "FEVER_CHARGE_PER_GOLDEN_FISH constant equals 18.0");
+                    AssertTrue(Mathf.Approximately(PlayerController.DEFAULT_FEVER_DURATION, 5.0f), "DEFAULT_FEVER_DURATION constant equals 5.0s");
+
+                    System.Type[] fxNested = typeof(FXManager).GetNestedTypes(
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                    bool hasNestedMonoBehaviour = false;
+                    for (int ni = 0; ni < fxNested.Length; ni++)
+                    {
+                        if (typeof(MonoBehaviour).IsAssignableFrom(fxNested[ni]))
+                        {
+                            hasNestedMonoBehaviour = true;
+                            break;
+                        }
+                    }
+                    AssertTrue(!hasNestedMonoBehaviour, "FXManager defines zero nested MonoBehaviour types that could fail scene serialization");
+
+                    bool hadFxManager = Object.FindFirstObjectByType<FXManager>() != null;
+                    try
+                    {
+                        GameObject fxTempGo = new GameObject("TestTempFXManager");
+                        fxTempGo.transform.SetParent(tempHost.transform, false);
+                        FXManager fxTemp = fxTempGo.AddComponent<FXManager>();
+                        fxTemp.SpawnRingPulse(Vector3.zero, Color.yellow, 0.3f, 1.5f, 0.25f);
+                        fxTemp.SpawnClawSlash(Vector3.zero, 1f);
+                        Transform ringChild = fxTempGo.transform.Find("RingPulseFX_0");
+                        Transform slashChild = fxTempGo.transform.Find("ClawSlashFX_0");
+                        AssertTrue(
+                            ringChild != null && slashChild != null &&
+                            ringChild.GetComponents<MonoBehaviour>().Length == 0 &&
+                            slashChild.GetComponents<MonoBehaviour>().Length == 0,
+                            "RingPulseFX and ClawSlashFX pool children contain zero MonoBehaviour components");
+
+                        GameObject feverCatGo = new GameObject("TestFeverPlayer");
+                        feverCatGo.transform.SetParent(tempHost.transform, false);
+                        PlayerController feverPlayer = feverCatGo.AddComponent<PlayerController>();
+                        AssertTrue(
+                            !feverPlayer.IsFeverActive && feverPlayer.CoinMultiplier == 1 && Mathf.Approximately(feverPlayer.FeverChargePoints, 0f),
+                            "PlayerController initializes with Fever inactive, 1x CoinMultiplier, and 0 FeverChargePoints");
+
+                        feverPlayer.AddFeverAltitude(25f);
+                        AssertTrue(
+                            Mathf.Approximately(feverPlayer.FeverChargeNormalized, 0.5f) && feverPlayer.FeverChargePercent == 50 && !feverPlayer.IsFeverActive,
+                            "AddFeverAltitude(25m) fills FeverChargeNormalized to 0.5 (50%) without prematurely activating Fever");
+
+                        feverPlayer.AddFeverFromFish(false);
+                        AssertTrue(
+                            feverPlayer.FeverChargePercent == 56 && !feverPlayer.IsFeverActive,
+                            "AddFeverFromFish(false) adds +6% to reach 56%");
+
+                        feverPlayer.AddFeverFromFish(true);
+                        AssertTrue(
+                            feverPlayer.FeverChargePercent == 74 && !feverPlayer.IsFeverActive,
+                            "AddFeverFromFish(true) adds +18% to reach 74%");
+
+                        feverPlayer.AddFeverAltitude(13f);
+                        AssertTrue(
+                            feverPlayer.IsFeverActive && feverPlayer.CoinMultiplier == 2 && Mathf.Approximately(feverPlayer.FeverChargePoints, 0f),
+                            "Adding remaining 26% altitude activates Fever, enables 2x CoinMultiplier, and resets FeverChargePoints");
+
+                        feverPlayer.ActivateMagnet(8f);
+                        feverPlayer.ActivateShield(8f);
+                        Transform magAura = feverPlayer.transform.Find("MagnetAuraVisual");
+                        Transform shdBubble = feverPlayer.transform.Find("ShieldBubbleVisual");
+                        AssertTrue(
+                            feverPlayer.IsMagnetPausedByFever && feverPlayer.IsShieldPausedByFever &&
+                            (magAura == null || !magAura.gameObject.activeSelf) &&
+                            (shdBubble == null || !shdBubble.gameObject.activeSelf),
+                            "Magnet and Shield pause cleanly without showing overlapping auras during Fever");
+
+                        feverPlayer.ResetFeverState();
+                        AssertTrue(
+                            !feverPlayer.IsFeverActive && feverPlayer.CoinMultiplier == 1 && Mathf.Approximately(feverPlayer.FeverChargePoints, 0f),
+                            "ResetFeverState cleanly restores Fever inactive, 1x CoinMultiplier, and 0 FeverChargePoints");
+
+                        var audioType = typeof(AudioManager);
+                        AssertTrue(audioType.GetField("feverStartClip") != null &&
+                                   audioType.GetMethod("PlayFeverStart") != null &&
+                                   audioType.GetMethod("SetFeverMode") != null,
+                            "AudioManager exposes feverStartClip, PlayFeverStart, and SetFeverMode");
+                        AssertTrue(AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_fever_start.wav") != null,
+                            "sfx_fever_start.wav loads cleanly as a valid AudioClip asset");
+
+                        GameObject hudTestGo = new GameObject("TestFeverHUD", typeof(RectTransform));
+                        hudTestGo.transform.SetParent(tempHost.transform, false);
+                        MyProject.UI.GameplayHUDUI hudTest = hudTestGo.AddComponent<MyProject.UI.GameplayHUDUI>();
+                        hudTest.EnsureFeverGauge();
+                        AssertTrue(hudTestGo.transform.Find("FeverGaugeCard") != null && hudTestGo.transform.Find("FeverEdgeGlow") != null,
+                            "GameplayHUDUI EnsureFeverGauge creates FeverGaugeCard and FeverEdgeGlow");
+
+                        // I) Moving + Fragile Platform Crumble Halts Movement & Preserves Child Item
+                        GameObject mfPlatGo = new GameObject("TestMovingFragilePlatform");
+                        mfPlatGo.transform.SetParent(tempHost.transform, false);
+                        BoxCollider2D mfCol = mfPlatGo.AddComponent<BoxCollider2D>();
+                        SpriteRenderer mfSr = mfPlatGo.AddComponent<SpriteRenderer>();
+                        // Add MovingPlatform before FragilePlatform to mirror PlatformManager.InitializePool()
+                        MovingPlatform mfMp = mfPlatGo.AddComponent<MovingPlatform>();
+                        FragilePlatform mfFp = mfPlatGo.AddComponent<FragilePlatform>();
+
+                        GameObject mfFishGo = new GameObject("TestChildFish");
+                        mfFishGo.transform.SetParent(mfPlatGo.transform, false);
+                        mfFishGo.AddComponent<SpriteRenderer>();
+                        FishTreat childFish = mfFishGo.AddComponent<FishTreat>();
+
+                        mfMp.ConfigureMovement(2, MoveAxis.Horizontal, 1f, -2f, 2f);
+                        mfFp.ConfigureFragile(true);
+                        AssertTrue(
+                            mfMp.IsMoving && mfMp.CanStepMovement() && !mfFp.IsTriggered && !mfFp.IsCrumbled,
+                            "Moving fragile platform starts moving cleanly before trigger or crumble");
+
+                        mfFp.NotifyPlayerContact(false);
+                        AssertTrue(
+                            mfFp.IsTriggered && !mfMp.CanStepMovement(),
+                            "Triggered fragile platform pauses MovingPlatform stepping during crumble wobble");
+
+                        mfFp.CompleteCrumble();
+                        AssertTrue(
+                            mfFp.IsCrumbled && !mfMp.IsMoving && !mfMp.CanStepMovement() &&
+                            !mfCol.enabled && !mfSr.enabled && childFish.gameObject.activeSelf,
+                            "Crumbled moving platform halts MovingPlatform while keeping child FishTreat active in place");
+
+                        mfMp.ConfigureMovement(2, MoveAxis.Vertical, 1f);
+                        mfFp.ResetFragile();
+                        AssertTrue(
+                            !mfFp.IsTriggered && !mfFp.IsCrumbled &&
+                            mfCol.enabled && mfSr.enabled &&
+                            mfMp.IsMoving && mfMp.CanStepMovement(),
+                            "Recycling resets FragilePlatform without overriding newly configured MovingPlatform movement");
+                    }
+                    finally
+                    {
+                        if (!hadFxManager)
+                        {
+                            FXManager createdFx = Object.FindFirstObjectByType<FXManager>();
+                            if (createdFx != null)
+                            {
+                                Object.DestroyImmediate(createdFx.gameObject);
+                            }
+                        }
+                    }
                 }
                 finally
                 {

@@ -158,8 +158,8 @@ namespace MyProject
                 return;
             }
 
-            // 2. Self-detect active magnet power-up on player within suction radius
-            if (player != null && player.IsMagnetActive)
+            // 2. Self-detect active magnet power-up on player within suction radius (paused during Fever)
+            if (player != null && player.IsMagnetActive && !player.IsFeverActive)
             {
                 float magnetRadius = player.MagnetRadius;
                 float distSq = (player.transform.position - transform.position).sqrMagnitude;
@@ -221,24 +221,39 @@ namespace MyProject
 
         public void Collect()
         {
+            PlayerController player = PlayerController.Instance;
+            bool wasFever = player != null && player.IsFeverActive;
+            int multiplier = wasFever ? player.CoinMultiplier : 1;
+            int awardedCoins = coinValue * multiplier;
+
             if (GameManager.Instance != null)
             {
-                GameManager.Instance.AddCoins(coinValue);
+                GameManager.Instance.AddCoins(awardedCoins);
             }
 
             if (isGolden)
             {
-                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.35f, "+5 GOLD!", new Color(1f, 0.88f, 0.2f), 1.35f);
+                string label = multiplier > 1 ? $"2x +{awardedCoins} GOLD!" : $"+{awardedCoins} GOLD!";
+                float scale = multiplier > 1 ? 1.48f : 1.35f;
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.35f, label, new Color(1f, 0.88f, 0.2f), scale);
                 FXManager.Instance?.EmitCoinSparkle(transform.position);
                 AudioManager.Instance?.PlayGoldenFish();
                 Haptics.Medium();
             }
             else
             {
-                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.35f, "+1", new Color(0.45f, 0.95f, 1f), 1.0f);
+                string label = multiplier > 1 ? $"2x +{awardedCoins}!" : $"+{awardedCoins}";
+                Color col = multiplier > 1 ? new Color(1f, 0.88f, 0.22f, 1f) : new Color(0.45f, 0.95f, 1f);
+                float scale = multiplier > 1 ? 1.22f : 1.0f;
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.35f, label, col, scale);
                 FXManager.Instance?.EmitCoinSparkle(transform.position);
                 AudioManager.Instance?.PlayCoin();
                 Haptics.Light();
+            }
+
+            if (!wasFever && player != null)
+            {
+                player.AddFeverFromFish(isGolden);
             }
 
             // Deactivate and return to pool without allocations

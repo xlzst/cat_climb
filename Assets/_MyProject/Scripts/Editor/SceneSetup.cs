@@ -917,6 +917,7 @@ namespace MyProject.Editor
             audioManager.equipClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_equip.wav");
             audioManager.errorClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_error.wav");
             audioManager.newRecordClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_new_record.wav");
+            audioManager.feverStartClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/sfx_fever_start.wav");
             audioManager.bgmAlley = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_alley.wav");
             audioManager.bgmRooftops = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_rooftops.wav");
             audioManager.bgmStratosphere = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_MyProject/Audio/bgm_stratosphere.wav");
