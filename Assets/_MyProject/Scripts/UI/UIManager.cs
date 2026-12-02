@@ -426,6 +426,15 @@ namespace MyProject.UI
             }
         }
 
+        public void ShowShopCategory(CosmeticCategory category)
+        {
+            ShowShop();
+            if (shopUI != null)
+            {
+                shopUI.SwitchCategory(category);
+            }
+        }
+
         public void HideShop()
         {
             if (shopUI != null) shopUI.Hide();

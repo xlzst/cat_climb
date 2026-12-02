@@ -105,7 +105,7 @@ namespace MyProject
         {
             if (player != null)
             {
-                player.ActivateMagnet(duration);
+                player.ActivateMagnet(PermanentUpgrades.GetMagnetDuration(duration));
             }
 
             AudioManager.Instance?.PlayMagnet();
@@ -263,7 +263,7 @@ namespace MyProject
         {
             if (player != null)
             {
-                player.ActivateShield(duration);
+                player.ActivateShield(PermanentUpgrades.GetShieldDuration(duration));
             }
 
             AudioManager.Instance?.PlayShieldUp();

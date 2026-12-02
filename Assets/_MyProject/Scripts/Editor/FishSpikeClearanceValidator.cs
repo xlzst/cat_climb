@@ -500,6 +500,7 @@ namespace MyProject.Editor
                 SaveData.EnsureLoaded();
                 string snapshotJson = JsonUtility.ToJson(SaveData.Current);
                 int prevBestPref = PlayerPrefs.GetInt("BestMeters", 0);
+                int prevCoinsPref = PlayerPrefs.GetInt(GameManager.COINS_KEY, 0);
                 try
                 {
                     SaveData.Current.personalBestRuns.Clear();
@@ -688,6 +689,110 @@ namespace MyProject.Editor
                             mfCol.enabled && mfSr.enabled &&
                             mfMp.IsMoving && mfMp.CanStepMovement(),
                             "Recycling resets FragilePlatform without overriding newly configured MovingPlatform movement");
+
+                        // J) Permanent Fish Coin Upgrades (Persistence, Gameplay Multipliers & ShopUI POWER Tab)
+                        var upgSave = SaveData.Current;
+                        upgSave.magnetUpgradeLevel = 0;
+                        upgSave.shieldUpgradeLevel = 0;
+                        upgSave.goldenFishUpgradeLevel = 0;
+                        upgSave.feverUpgradeLevel = 0;
+                        upgSave.totalCoins = 500;
+                        PlayerPrefs.SetInt(GameManager.COINS_KEY, 500);
+                        SaveData.MarkDirty();
+                        SaveData.Flush();
+
+                        AssertTrue(
+                            Mathf.Approximately(PermanentUpgrades.GetMagnetDuration(), 8.0f) &&
+                            Mathf.Approximately(PermanentUpgrades.GetShieldDuration(), 8.0f) &&
+                            Mathf.Approximately(PermanentUpgrades.GetPreRunShieldDuration(15f), 15.0f) &&
+                            Mathf.Approximately(PermanentUpgrades.GetGoldenFishChance(0.35f), 0.35f) &&
+                            Mathf.Approximately(PermanentUpgrades.GetFeverDuration(), 5.0f),
+                            "PermanentUpgrades Lv.0 base values match default durations and golden fish chance");
+
+                        bool pMag1 = PermanentUpgrades.TryPurchaseUpgrade(UpgradeType.Magnet);
+                        bool pShd1 = PermanentUpgrades.TryPurchaseUpgrade(UpgradeType.Shield);
+                        bool pGold1 = PermanentUpgrades.TryPurchaseUpgrade(UpgradeType.GoldenFish);
+                        bool pFev1 = PermanentUpgrades.TryPurchaseUpgrade(UpgradeType.Fever);
+                        AssertTrue(
+                            pMag1 && pShd1 && pGold1 && pFev1 && SaveData.Current.totalCoins == 310,
+                            "Purchasing Lv.1 of all 4 permanent upgrades deducts 190 coins (500 -> 310)");
+
+                        SaveData.Reload();
+                        AssertTrue(
+                            PermanentUpgrades.GetLevel(UpgradeType.Magnet) == 1 &&
+                            PermanentUpgrades.GetLevel(UpgradeType.Shield) == 1 &&
+                            PermanentUpgrades.GetLevel(UpgradeType.GoldenFish) == 1 &&
+                            PermanentUpgrades.GetLevel(UpgradeType.Fever) == 1 &&
+                            SaveData.Current.totalCoins == 310 &&
+                            Mathf.Approximately(PermanentUpgrades.GetMagnetDuration(), 9.5f) &&
+                            Mathf.Approximately(PermanentUpgrades.GetShieldDuration(), 9.5f) &&
+                            Mathf.Approximately(PermanentUpgrades.GetPreRunShieldDuration(15f), 16.5f) &&
+                            Mathf.Approximately(PermanentUpgrades.GetGoldenFishChance(0.35f), 0.43f) &&
+                            Mathf.Approximately(PermanentUpgrades.GetFeverDuration(), 5.8f),
+                            "Permanent upgrade levels, coin deduction, and Lv.1 stat boosts persist across SaveData.Reload()");
+
+                        SaveData.Current.totalCoins = 2000;
+                        PlayerPrefs.SetInt(GameManager.COINS_KEY, 2000);
+                        bool fevToMaxOk = true;
+                        for (int step = 0; step < 4; step++)
+                        {
+                            fevToMaxOk &= PermanentUpgrades.TryPurchaseUpgrade(UpgradeType.Fever);
+                        }
+                        int coinsAfterFeverMax = SaveData.Current.totalCoins;
+                        bool overMaxBlocked = !PermanentUpgrades.TryPurchaseUpgrade(UpgradeType.Fever);
+
+                        GameObject upgCatGo = new GameObject("TestUpgradedFeverPlayer");
+                        upgCatGo.transform.SetParent(tempHost.transform, false);
+                        PlayerController upgPlayer = upgCatGo.AddComponent<PlayerController>();
+
+                        AssertTrue(
+                            fevToMaxOk &&
+                            overMaxBlocked &&
+                            SaveData.Current.totalCoins == coinsAfterFeverMax &&
+                            PermanentUpgrades.GetLevel(UpgradeType.Fever) == PermanentUpgrades.MAX_LEVEL &&
+                            PermanentUpgrades.IsMaxLevel(UpgradeType.Fever) &&
+                            PermanentUpgrades.GetNextCost(UpgradeType.Fever) == -1 &&
+                            Mathf.Approximately(upgPlayer.FeverDuration, 9.0f),
+                            "Fever upgrade caps at Lv.5 MAX, blocks extra purchases, and extends PlayerController.FeverDuration to 9.0s");
+
+                        SaveData.Current.totalCoins = 0;
+                        PlayerPrefs.SetInt(GameManager.COINS_KEY, 0);
+                        AssertTrue(
+                            !PermanentUpgrades.TryPurchaseUpgrade(UpgradeType.Magnet) &&
+                            PermanentUpgrades.GetLevel(UpgradeType.Magnet) == 1,
+                            "TryPurchaseUpgrade rejects purchase and leaves level unchanged when coins are insufficient");
+
+                        AssertTrue(
+                            MyProject.UI.UIStyleKit.GetMagnetIcon() != null &&
+                            MyProject.UI.UIStyleKit.GetGoldenFishIcon() != null &&
+                            MyProject.UI.UIStyleKit.GetFeverIcon() != null &&
+                            MyProject.UI.UIStyleKit.GetUpgradeIcon() != null,
+                            "UIStyleKit builds Magnet, GoldenFish, Fever, and Upgrade sprites cleanly");
+
+                        GameObject shopTestGo = new GameObject("TestUpgradesShopUI", typeof(RectTransform));
+                        shopTestGo.transform.SetParent(tempHost.transform, false);
+                        MyProject.UI.ShopUI shopTest = shopTestGo.AddComponent<MyProject.UI.ShopUI>();
+                        shopTest.EnsureShopLayoutForTest(shopTestGo);
+                        shopTest.SwitchCategory(MyProject.UI.CosmeticCategory.Upgrades);
+                        Transform tabUpgTr = shopTestGo.transform.Find("WardrobeCabinet/CosmeticTabsBar/TabUpgrades");
+                        Transform upgListRoot = shopTestGo.transform.Find("WardrobeCabinet/CabinetInnerTray/WardrobeScrollView/Viewport/UpgradesContent");
+                        UnityEngine.UI.VerticalLayoutGroup upgVlg = upgListRoot != null
+                            ? upgListRoot.GetComponent<UnityEngine.UI.VerticalLayoutGroup>()
+                            : null;
+                        Transform magCardTr = upgListRoot != null ? upgListRoot.Find("UpgradeCard_magnet") : null;
+                        UnityEngine.UI.LayoutElement magCardLe = magCardTr != null
+                            ? magCardTr.GetComponent<UnityEngine.UI.LayoutElement>()
+                            : null;
+                        AssertTrue(
+                            tabUpgTr != null &&
+                            upgListRoot != null &&
+                            upgVlg != null && upgVlg.childControlHeight &&
+                            magCardLe != null && magCardLe.preferredHeight >= 260f &&
+                            magCardTr != null &&
+                            upgListRoot.Find("UpgradeCard_shield") != null &&
+                            upgListRoot.Find("UpgradeCard_golden_fish") != null &&
+                            upgListRoot.Find("UpgradeCard_fever") != null,
+                            "ShopUI POWER tab builds TabUpgrades, childControlHeight=true, >=260px cards, and all 4 UpgradeCard rows cleanly");
                     }
                     finally
                     {
@@ -705,6 +810,7 @@ namespace MyProject.Editor
                 {
                     PlayerPrefs.SetString(SaveData.SAVE_PREF_KEY, snapshotJson);
                     PlayerPrefs.SetInt("BestMeters", prevBestPref);
+                    PlayerPrefs.SetInt(GameManager.COINS_KEY, prevCoinsPref);
                     PlayerPrefs.Save();
                     SaveData.Reload();
                 }

@@ -249,7 +249,7 @@ namespace MyProject
 
         public bool IsFeverActive => feverRemainingTime > 0f;
         public float FeverRemainingTime => feverRemainingTime;
-        public float FeverDuration => Mathf.Max(0.1f, feverDuration);
+        public float FeverDuration => PermanentUpgrades.GetFeverDuration(feverDuration);
         public float FeverRemainingNormalized => IsFeverActive ? Mathf.Clamp01(feverRemainingTime / FeverDuration) : 0f;
         public float FeverChargePoints => feverChargePoints;
         public float FeverMaxCharge => Mathf.Max(1f, feverMaxCharge);
@@ -1670,7 +1670,7 @@ namespace MyProject
 
         public void ApplyPreRunShieldBooster()
         {
-            ActivateShield(15f);
+            ActivateShield(PermanentUpgrades.GetPreRunShieldDuration(15f));
             AudioManager.Instance?.PlayShieldUp();
         }
 

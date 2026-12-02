@@ -245,6 +245,10 @@ namespace MyProject.UI
         private static Sprite cachedFishIcon;
         private static Sprite cachedShieldIcon;
         private static Sprite cachedSpringIcon;
+        private static Sprite cachedMagnetIcon;
+        private static Sprite cachedGoldenFishIcon;
+        private static Sprite cachedFeverIcon;
+        private static Sprite cachedUpgradeIcon;
         private static Sprite cachedTitleLogoSprite;
 
         private static readonly Dictionary<string, Sprite> cachedTrailIcons = new Dictionary<string, Sprite>();
@@ -293,6 +297,7 @@ namespace MyProject.UI
         public static readonly Color TabHoneyGold = Hex(232, 171, 80);     // #E8AB50
         public static readonly Color TabPeriwinkle = Hex(141, 155, 217);   // #8D9BD9
         public static readonly Color TabCerulean = Hex(122, 196, 236);     // #7AC4EC
+        public static readonly Color TabMintGreen = Hex(112, 198, 158);    // #70C69E
 
         // Legacy Palette Aliases (mapped cleanly to Warm Cozy Palette so no cold navy leaks)
         public static readonly Color PanelBgDark = WoodFrameBase;
@@ -2476,6 +2481,132 @@ namespace MyProject.UI
                 cachedSpringIcon = BuildIconFromAscii(pattern, Hex(255, 178, 168), AccentCoral);
             }
             return cachedSpringIcon;
+        }
+
+        public static Sprite GetMagnetIcon()
+        {
+            if (cachedMagnetIcon != null) return cachedMagnetIcon;
+
+            cachedMagnetIcon = Resources.Load<Sprite>("MagnetItem");
+#if UNITY_EDITOR
+            if (cachedMagnetIcon == null)
+            {
+                cachedMagnetIcon = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/MagnetItem.png");
+            }
+#endif
+            if (cachedMagnetIcon == null)
+            {
+                string[] pattern =
+                {
+                    "................",
+                    "..OOOO....OOOO..",
+                    ".OWWWWO..OWWWWO.",
+                    ".OWWWWO..OWWWWO.",
+                    ".OSSSSO..OSSSSO.",
+                    ".OYYYYO..OYYYYO.",
+                    ".OYYYYO..OYYYYO.",
+                    ".OYYYYO..OYYYYO.",
+                    ".OYYYYOOOOYYYYO.",
+                    ".OYYYYYYYYYYYYO.",
+                    "..OYYYYYYYYYYO..",
+                    "..OSSSSSSSSSSO..",
+                    "...OSSSSSSSSO...",
+                    ".....OOOOOO.....",
+                    "................",
+                    "................"
+                };
+                cachedMagnetIcon = BuildIconFromAscii(pattern, AccentSilver, AccentCoral);
+            }
+            return cachedMagnetIcon;
+        }
+
+        public static Sprite GetGoldenFishIcon()
+        {
+            if (cachedGoldenFishIcon != null) return cachedGoldenFishIcon;
+
+            cachedGoldenFishIcon = Resources.Load<Sprite>("FishTreat_Gold");
+#if UNITY_EDITOR
+            if (cachedGoldenFishIcon == null)
+            {
+                cachedGoldenFishIcon = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_MyProject/Sprites/FishTreat_Gold.png");
+            }
+#endif
+            if (cachedGoldenFishIcon == null)
+            {
+                string[] pattern =
+                {
+                    "................",
+                    ".....W..........",
+                    "....W.OOOOOO....",
+                    "...OOYYYYYYOO...",
+                    "..OYYYYYYYYYYOOO",
+                    ".OYYOYYYYYYYYWWO",
+                    ".OYYYYYYYYYYWWWO",
+                    ".OYYYYYYYYYYWWWO",
+                    "..OYYYYYYYYYYOOO",
+                    "...OOYYYYYYOO...",
+                    ".....OOOOOO..W..",
+                    "................",
+                    "................",
+                    "................",
+                    "................",
+                    "................"
+                };
+                cachedGoldenFishIcon = BuildIconFromAscii(pattern, CreamCardBg, AccentGold);
+            }
+            return cachedGoldenFishIcon;
+        }
+
+        public static Sprite GetFeverIcon()
+        {
+            if (cachedFeverIcon != null) return cachedFeverIcon;
+            string[] pattern =
+            {
+                ".......OO.......",
+                "......OWWO......",
+                ".....OYYYYO.....",
+                "..O..OYYYYO..O..",
+                ".OWOOYYYYYYOOWO.",
+                ".OYYYYWWWWYYYYO.",
+                "..OYYWWWWWWYYO..",
+                "OOYYWWWWWWWWYYOO",
+                "OWYWWWWWWWWWWYWO",
+                "OOYYWWWWWWWWYYOO",
+                "..OYYWWWWWWYYO..",
+                ".OYYYYWWWWYYYYO.",
+                ".OSSOYYYYYYOSSO.",
+                "..O..OSSSSO..O..",
+                ".....OSSSSO.....",
+                ".......OO......."
+            };
+            cachedFeverIcon = BuildIconFromAscii(pattern, CreamCardBg, AccentGold);
+            return cachedFeverIcon;
+        }
+
+        public static Sprite GetUpgradeIcon()
+        {
+            if (cachedUpgradeIcon != null) return cachedUpgradeIcon;
+            string[] pattern =
+            {
+                ".......OO.......",
+                "......OWWO......",
+                ".....OWWWWO.....",
+                "....OWWWWWWO....",
+                "...OWWYYYYWWO...",
+                "..OOYYYYYYYYOO..",
+                "....OOYYYYOO....",
+                ".....OYYYYO.....",
+                "...OOOWWWWOOO...",
+                "..OWWWWWWWWWWO..",
+                "..OYYYYYYYYYYO..",
+                "...OOOYYYYOOO...",
+                ".....OYYYYO.....",
+                ".....OSSSSO.....",
+                ".....OOOOOO.....",
+                "................"
+            };
+            cachedUpgradeIcon = BuildIconFromAscii(pattern, CreamCardBg, AccentGold);
+            return cachedUpgradeIcon;
         }
 
         /// <summary>

@@ -49,6 +49,8 @@ namespace MyProject.UI
         private Text menuCoinText;
         private GameObject missionAlertBadge;
         private Text missionAlertText;
+        private GameObject shopUpgradeBadge;
+        private Text shopUpgradeBadgeText;
         private bool layoutInitialized = false;
 
         private void Awake()
@@ -325,9 +327,48 @@ namespace MyProject.UI
             }
 
             // 8. Bottom 3-Button Warm Wood Navigation Dock with Corner Ribbons (Y = 0.115)
-            ConfigureDockButton(skinsButton, new Vector2(0.195f, 0.115f), UIStyleKit.GetWardrobeIcon(), "WARDROBE", UIStyleKit.AccentCoral);
+            ConfigureDockButton(skinsButton, new Vector2(0.195f, 0.115f), UIStyleKit.GetWardrobeIcon(), "SHOP", UIStyleKit.AccentCoral);
             ConfigureDockButton(missionButton, new Vector2(0.500f, 0.115f), UIStyleKit.GetScrollIcon(), "MISSIONS", UIStyleKit.AccentMint);
             ConfigureDockButton(rankingButton, new Vector2(0.805f, 0.115f), UIStyleKit.GetTrophyIcon(), "RANKING", UIStyleKit.AccentMint);
+
+            // Notification badge on Shop dock button when any permanent upgrade is affordable
+            if (skinsButton != null && shopUpgradeBadge == null)
+            {
+                Transform existingUpBadge = skinsButton.transform.Find("ShopUpgradeBadge");
+                if (existingUpBadge != null)
+                {
+                    shopUpgradeBadge = existingUpBadge.gameObject;
+                    shopUpgradeBadgeText = existingUpBadge.GetComponentInChildren<Text>(true);
+                }
+                else
+                {
+                    shopUpgradeBadge = new GameObject("ShopUpgradeBadge", typeof(RectTransform), typeof(Image));
+                    shopUpgradeBadge.transform.SetParent(skinsButton.transform, false);
+                    RectTransform ubRt = shopUpgradeBadge.GetComponent<RectTransform>();
+                    ubRt.anchorMin = new Vector2(0.84f, 0.87f);
+                    ubRt.anchorMax = new Vector2(0.84f, 0.87f);
+                    ubRt.pivot = new Vector2(0.5f, 0.5f);
+                    ubRt.sizeDelta = new Vector2(68f, 40f);
+
+                    Image ubImg = shopUpgradeBadge.GetComponent<Image>();
+                    ubImg.sprite = UIStyleKit.GetColoredButtonSprite(UIStyleKit.AccentGold);
+                    ubImg.type = Image.Type.Sliced;
+                    ubImg.color = Color.white;
+                    ubImg.raycastTarget = false;
+
+                    GameObject ubTxtGo = new GameObject("BadgeText", typeof(RectTransform), typeof(Text));
+                    ubTxtGo.transform.SetParent(shopUpgradeBadge.transform, false);
+                    RectTransform ubtRt = ubTxtGo.GetComponent<RectTransform>();
+                    ubtRt.anchorMin = Vector2.zero;
+                    ubtRt.anchorMax = Vector2.one;
+                    ubtRt.sizeDelta = Vector2.zero;
+
+                    shopUpgradeBadgeText = ubTxtGo.GetComponent<Text>();
+                    shopUpgradeBadgeText.text = "UP!";
+                    shopUpgradeBadgeText.raycastTarget = false;
+                    UIStyleKit.StyleNumberText(shopUpgradeBadgeText, 21, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                }
+            }
 
             // Notification badge on Mission dock button
             if (missionButton != null && missionAlertBadge == null)
@@ -516,6 +557,13 @@ namespace MyProject.UI
                 float badgeScale = 1f + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4.2f)) * 0.12f;
                 missionAlertBadge.transform.localScale = new Vector3(badgeScale, badgeScale, 1f);
             }
+
+            // Playful bounce on Shop UP! badge when an upgrade is affordable
+            if (shopUpgradeBadge != null && shopUpgradeBadge.activeSelf)
+            {
+                float upScale = 1f + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4.2f + 0.8f)) * 0.12f;
+                shopUpgradeBadge.transform.localScale = new Vector3(upScale, upScale, 1f);
+            }
         }
 
         public void Show(int highScore)
@@ -531,12 +579,14 @@ namespace MyProject.UI
             UpdateCoinPill();
             UpdateSoundButtonVisual();
             UpdateMissionButtonBadge();
+            UpdateShopUpgradeBadge();
             UpdateBoosterPillsVisual();
         }
 
         public void RefreshCoinPill()
         {
             UpdateCoinPill();
+            UpdateShopUpgradeBadge();
         }
 
         private void EnsureBoosterTray()
@@ -827,6 +877,20 @@ namespace MyProject.UI
             }
         }
 
+        private void UpdateShopUpgradeBadge()
+        {
+            if (shopUpgradeBadge == null) return;
+            int totalCoins = GameManager.Instance != null
+                ? GameManager.Instance.TotalCoins
+                : SaveData.Current.totalCoins;
+            bool canAfford = PermanentUpgrades.CanAffordAnyUpgrade(totalCoins);
+            shopUpgradeBadge.SetActive(canAfford);
+            if (canAfford && shopUpgradeBadgeText != null)
+            {
+                shopUpgradeBadgeText.text = "UP!";
+            }
+        }
+
         public void Hide()
         {
             if (menuPanel != null)
@@ -842,6 +906,7 @@ namespace MyProject.UI
                 highScoreText.text = $"BEST: {highScore}m";
             }
             UpdateCoinPill();
+            UpdateShopUpgradeBadge();
         }
 
         private void OnPlayClicked()

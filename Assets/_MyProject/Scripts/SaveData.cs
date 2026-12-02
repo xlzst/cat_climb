@@ -100,6 +100,12 @@ namespace MyProject
 
             // Active control mode (0 = VirtualJoystick, 1 = TouchDrag, 2 = Tilt)
             public int controlScheme = 0;
+
+            // Permanent Fish Coin Upgrades (Lv.0 = Base, Lv.1..5 = Upgraded)
+            public int magnetUpgradeLevel = 0;
+            public int shieldUpgradeLevel = 0;
+            public int goldenFishUpgradeLevel = 0;
+            public int feverUpgradeLevel = 0;
         }
 
         public static ControlScheme GetControlScheme()
@@ -582,6 +588,283 @@ namespace MyProject
             }
 
             PlayerPrefs.Save();
+        }
+    }
+
+    public enum UpgradeType
+    {
+        Magnet = 0,
+        Shield = 1,
+        GoldenFish = 2,
+        Fever = 3
+    }
+
+    public sealed class UpgradeDefinition
+    {
+        public UpgradeType type;
+        public string id;
+        public string displayName;
+        public string shortName;
+        public string description;
+        public string statLabel;
+        public float baseValue;
+        public float stepPerLevel;
+        public bool isPercent;
+        public int[] costs;
+        public Color accentColor;
+    }
+
+    /// <summary>
+    /// Central catalog and purchase API for Permanent Fish Coin Upgrades (Lv.0 base through Lv.5 MAX).
+    /// </summary>
+    public static class PermanentUpgrades
+    {
+        public const int MAX_LEVEL = 5;
+
+        public const float BASE_MAGNET_DURATION = 8.0f;
+        public const float MAGNET_STEP_SECONDS = 1.5f;
+
+        public const float BASE_SHIELD_DURATION = 8.0f;
+        public const float SHIELD_STEP_SECONDS = 1.5f;
+
+        public const float BASE_GOLDEN_FISH_CHANCE = 0.35f;
+        public const float GOLDEN_FISH_STEP_CHANCE = 0.08f;
+
+        public const float BASE_FEVER_DURATION = 5.0f;
+        public const float FEVER_STEP_SECONDS = 0.8f;
+
+        public static event Action<UpgradeType, int> OnUpgradePurchased;
+
+        public static readonly UpgradeDefinition[] All = new UpgradeDefinition[]
+        {
+            new UpgradeDefinition
+            {
+                type = UpgradeType.Magnet,
+                id = "magnet",
+                displayName = "FISH MAGNET",
+                shortName = "MAGNET",
+                description = "Pulls distant Fish Treats toward your cat for longer after each pickup.",
+                statLabel = "DURATION",
+                baseValue = BASE_MAGNET_DURATION,
+                stepPerLevel = MAGNET_STEP_SECONDS,
+                isPercent = false,
+                costs = new[] { 40, 80, 140, 220, 340 },
+                accentColor = new Color(0.91f, 0.42f, 0.35f, 1f)
+            },
+            new UpgradeDefinition
+            {
+                type = UpgradeType.Shield,
+                id = "shield",
+                displayName = "CATNIP SHIELD",
+                shortName = "SHIELD",
+                description = "Extends protective Shield bubbles from pickups and pre-run boosters.",
+                statLabel = "DURATION",
+                baseValue = BASE_SHIELD_DURATION,
+                stepPerLevel = SHIELD_STEP_SECONDS,
+                isPercent = false,
+                costs = new[] { 40, 80, 140, 220, 340 },
+                accentColor = new Color(0.33f, 0.78f, 0.61f, 1f)
+            },
+            new UpgradeDefinition
+            {
+                type = UpgradeType.GoldenFish,
+                id = "golden_fish",
+                displayName = "GOLDEN FISH LUCK",
+                shortName = "GOLD LUCK",
+                description = "Increases 5x Golden Fish spawn rate on risky moving and fragile platforms.",
+                statLabel = "SPAWN RATE",
+                baseValue = BASE_GOLDEN_FISH_CHANCE,
+                stepPerLevel = GOLDEN_FISH_STEP_CHANCE,
+                isPercent = true,
+                costs = new[] { 50, 100, 175, 275, 420 },
+                accentColor = new Color(0.96f, 0.71f, 0.10f, 1f)
+            },
+            new UpgradeDefinition
+            {
+                type = UpgradeType.Fever,
+                id = "fever",
+                displayName = "CATNIP RUSH",
+                shortName = "FEVER",
+                description = "Extends invincible 2x Fish Fever Mode duration once the gauge fills.",
+                statLabel = "DURATION",
+                baseValue = BASE_FEVER_DURATION,
+                stepPerLevel = FEVER_STEP_SECONDS,
+                isPercent = false,
+                costs = new[] { 60, 120, 200, 320, 480 },
+                accentColor = new Color(0.95f, 0.56f, 0.14f, 1f)
+            }
+        };
+
+        public static UpgradeDefinition GetDefinition(UpgradeType type)
+        {
+            for (int i = 0; i < All.Length; i++)
+            {
+                if (All[i].type == type)
+                {
+                    return All[i];
+                }
+            }
+            return All[0];
+        }
+
+        public static int GetLevel(UpgradeType type)
+        {
+            var save = SaveData.Current;
+            int raw = 0;
+            switch (type)
+            {
+                case UpgradeType.Magnet: raw = save.magnetUpgradeLevel; break;
+                case UpgradeType.Shield: raw = save.shieldUpgradeLevel; break;
+                case UpgradeType.GoldenFish: raw = save.goldenFishUpgradeLevel; break;
+                case UpgradeType.Fever: raw = save.feverUpgradeLevel; break;
+            }
+            return Mathf.Clamp(raw, 0, MAX_LEVEL);
+        }
+
+        private static void SetLevel(UpgradeType type, int level)
+        {
+            var save = SaveData.Current;
+            int clamped = Mathf.Clamp(level, 0, MAX_LEVEL);
+            switch (type)
+            {
+                case UpgradeType.Magnet: save.magnetUpgradeLevel = clamped; break;
+                case UpgradeType.Shield: save.shieldUpgradeLevel = clamped; break;
+                case UpgradeType.GoldenFish: save.goldenFishUpgradeLevel = clamped; break;
+                case UpgradeType.Fever: save.feverUpgradeLevel = clamped; break;
+            }
+        }
+
+        public static bool IsMaxLevel(UpgradeType type)
+        {
+            return GetLevel(type) >= MAX_LEVEL;
+        }
+
+        public static int GetNextCost(UpgradeType type)
+        {
+            int level = GetLevel(type);
+            if (level >= MAX_LEVEL) return -1;
+            UpgradeDefinition def = GetDefinition(type);
+            if (def.costs == null || level < 0 || level >= def.costs.Length) return -1;
+            return def.costs[level];
+        }
+
+        public static float GetValueAtLevel(UpgradeType type, int level)
+        {
+            UpgradeDefinition def = GetDefinition(type);
+            int clamped = Mathf.Clamp(level, 0, MAX_LEVEL);
+            float val = def.baseValue + clamped * def.stepPerLevel;
+            return def.isPercent ? Mathf.Clamp01(val) : val;
+        }
+
+        public static float GetCurrentValue(UpgradeType type)
+        {
+            return GetValueAtLevel(type, GetLevel(type));
+        }
+
+        public static float GetNextValue(UpgradeType type)
+        {
+            int nextLvl = Mathf.Min(MAX_LEVEL, GetLevel(type) + 1);
+            return GetValueAtLevel(type, nextLvl);
+        }
+
+        public static string FormatValue(UpgradeType type, int level)
+        {
+            UpgradeDefinition def = GetDefinition(type);
+            float val = GetValueAtLevel(type, level);
+            if (def.isPercent)
+            {
+                return $"{Mathf.RoundToInt(val * 100f)}%";
+            }
+            return $"{val.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}s";
+        }
+
+        public static string FormatDelta(UpgradeType type)
+        {
+            UpgradeDefinition def = GetDefinition(type);
+            if (def.isPercent)
+            {
+                return $"+{Mathf.RoundToInt(def.stepPerLevel * 100f)}%";
+            }
+            return $"+{def.stepPerLevel.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}s";
+        }
+
+        public static float GetMagnetDuration(float baseDuration = BASE_MAGNET_DURATION)
+        {
+            return Mathf.Max(0.1f, baseDuration + GetLevel(UpgradeType.Magnet) * MAGNET_STEP_SECONDS);
+        }
+
+        public static float GetShieldDuration(float baseDuration = BASE_SHIELD_DURATION)
+        {
+            return Mathf.Max(0.1f, baseDuration + GetLevel(UpgradeType.Shield) * SHIELD_STEP_SECONDS);
+        }
+
+        public static float GetPreRunShieldDuration(float baseBoosterDuration = 15.0f)
+        {
+            return Mathf.Max(0.1f, baseBoosterDuration + GetLevel(UpgradeType.Shield) * SHIELD_STEP_SECONDS);
+        }
+
+        public static float GetGoldenFishChance(float baseChance = BASE_GOLDEN_FISH_CHANCE)
+        {
+            return Mathf.Clamp01(baseChance + GetLevel(UpgradeType.GoldenFish) * GOLDEN_FISH_STEP_CHANCE);
+        }
+
+        public static float GetFeverDuration(float baseDuration = BASE_FEVER_DURATION)
+        {
+            return Mathf.Max(0.1f, baseDuration + GetLevel(UpgradeType.Fever) * FEVER_STEP_SECONDS);
+        }
+
+        public static int GetAffordableUpgradeCount(int availableCoins)
+        {
+            int count = 0;
+            for (int i = 0; i < All.Length; i++)
+            {
+                int cost = GetNextCost(All[i].type);
+                if (cost > 0 && availableCoins >= cost)
+                {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        public static bool CanAffordAnyUpgrade(int availableCoins)
+        {
+            return GetAffordableUpgradeCount(availableCoins) > 0;
+        }
+
+        public static bool TryPurchaseUpgrade(UpgradeType type)
+        {
+            int currentLevel = GetLevel(type);
+            if (currentLevel >= MAX_LEVEL) return false;
+
+            int cost = GetNextCost(type);
+            if (cost <= 0) return false;
+
+            if (GameManager.Instance != null)
+            {
+                if (!GameManager.Instance.TrySpendCoins(cost))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                var save = SaveData.Current;
+                if (save.totalCoins < cost)
+                {
+                    return false;
+                }
+                save.totalCoins -= cost;
+                PlayerPrefs.SetInt(GameManager.COINS_KEY, save.totalCoins);
+            }
+
+            int newLevel = Mathf.Min(MAX_LEVEL, currentLevel + 1);
+            SetLevel(type, newLevel);
+            SaveData.MarkDirty();
+            SaveData.Flush();
+
+            OnUpgradePurchased?.Invoke(type, newLevel);
+            return true;
         }
     }
 }

@@ -26,6 +26,7 @@ namespace MyProject
         [SerializeField] private float fishTreatSpawnChance = 0.35f;
         [Tooltip("Probability for fish treat to become golden when placed on risky platforms.")]
         [SerializeField] private float goldenFishSpawnChance = 0.35f;
+        public float EffectiveGoldenFishSpawnChance => PermanentUpgrades.GetGoldenFishChance(goldenFishSpawnChance);
         [Tooltip("The target world scale for the fish treat sprite.")]
         [SerializeField] private float fishTreatScale = 0.45f;
 
@@ -1384,7 +1385,7 @@ namespace MyProject
                 {
                     MovingPlatform movingComp = platformInstance.GetComponent<MovingPlatform>();
                     bool isRisky = isFragile || (movingComp != null && movingComp.IsMoving);
-                    bool isGolden = isRisky && (Random.value <= goldenFishSpawnChance);
+                    bool isGolden = isRisky && (Random.value <= EffectiveGoldenFishSpawnChance);
                     FishTreat ft = platformInstance.GetComponentInChildren<FishTreat>(true);
                     if (ft != null)
                     {
@@ -1923,7 +1924,7 @@ namespace MyProject
                     {
                         MovingPlatform movingComp = platform.GetComponent<MovingPlatform>();
                         bool isRisky = isFragile || (movingComp != null && movingComp.IsMoving);
-                        bool isGolden = isRisky && (Random.value <= goldenFishSpawnChance);
+                        bool isGolden = isRisky && (Random.value <= EffectiveGoldenFishSpawnChance);
                         fishTreat.SetGolden(isGolden, fishTreatSprite, fishTreatGoldSprite);
                         fishTreat.SetBasePosition(chosenFishTreatLocalPos);
                     }

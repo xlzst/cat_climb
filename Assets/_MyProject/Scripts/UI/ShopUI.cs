@@ -9,7 +9,8 @@ namespace MyProject.UI
         Skins = 0,
         Hats = 1,
         Trails = 2,
-        Sky = 3
+        Sky = 3,
+        Upgrades = 4
     }
 
     [System.Serializable]
@@ -94,12 +95,32 @@ namespace MyProject.UI
             public Text statusText;
         }
 
+        private class UpgradeRowView
+        {
+            public GameObject root;
+            public Image cardBg;
+            public Image iconImg;
+            public Text titleText;
+            public Text levelText;
+            public Text statText;
+            public Image[] pipImages;
+            public Button buyButton;
+            public Text buyBtnTopText;
+            public Text buyBtnCostText;
+            public Image buyBtnFishIcon;
+            public Image buyBtnCheckIcon;
+        }
+
+        private const float UPGRADE_CARD_HEIGHT = 270f;
+
         private readonly List<Button> skinEquipButtons = new List<Button>();
         private readonly List<Text> skinStatusTexts = new List<Text>();
         private readonly List<CardView> cardViews = new List<CardView>();
+        private readonly List<UpgradeRowView> upgradeRowViews = new List<UpgradeRowView>();
 
         private CosmeticCategory activeCategory = CosmeticCategory.Skins;
         private int selectedSlotIndex = 0;
+        private int selectedUpgradeIndex = 0;
 
         private string previewOverrideSkinId;
         private string previewOverrideHatId;
@@ -110,6 +131,7 @@ namespace MyProject.UI
         private Transform cabinetInnerTrayTr;
         private ScrollRect wardrobeScrollRect;
         private RectTransform gridContentRt;
+        private RectTransform upgradesContentRt;
         private GridLayoutGroup gridLayoutGroup;
         private ResponsiveGridSizer gridSizer;
 
@@ -117,6 +139,9 @@ namespace MyProject.UI
         private Button tabHatsBtn;
         private Button tabTrailsBtn;
         private Button tabSkyBtn;
+        private Button tabUpgradesBtn;
+        private GameObject upgradeTabBadgeGo;
+        private Text upgradeTabBadgeText;
 
         private Text headerCoinPillText;
         private RectTransform stageCatRoot;
@@ -126,6 +151,11 @@ namespace MyProject.UI
         private Image stageCatHatImg;
         private GameObject stageLockedOverlayGo;
         private Text stageLockedReqText;
+        private GameObject stageUpgradeViewGo;
+        private RectTransform stageUpgradeIconRt;
+        private Image stageUpgradeIconImg;
+        private Image stageUpgradeGlowImg;
+        private Text stageUpgradeLevelText;
         private Text stageCategoryTagText;
         private Text stageItemTitleText;
         private Text stageItemDescText;
@@ -145,10 +175,17 @@ namespace MyProject.UI
 
         private void Update()
         {
-            if (shopPanel != null && shopPanel.activeInHierarchy && stageCatRoot != null)
+            if (shopPanel != null && shopPanel.activeInHierarchy)
             {
                 float bobY = Mathf.Sin(Time.unscaledTime * 3.4f) * 5.5f;
-                stageCatRoot.anchoredPosition = new Vector2(0f, bobY);
+                if (activeCategory == CosmeticCategory.Upgrades && stageUpgradeIconRt != null)
+                {
+                    stageUpgradeIconRt.anchoredPosition = new Vector2(0f, bobY);
+                }
+                else if (stageCatRoot != null)
+                {
+                    stageCatRoot.anchoredPosition = new Vector2(0f, bobY);
+                }
             }
         }
 
@@ -165,7 +202,10 @@ namespace MyProject.UI
             previewOverrideSkyId = null;
 
             EnsureCosmeticTabsAndCards();
-            SyncSelectedSlotToEquipped();
+            if (activeCategory != CosmeticCategory.Upgrades)
+            {
+                SyncSelectedSlotToEquipped();
+            }
             RefreshUI();
             if (wardrobeScrollRect != null)
             {
@@ -184,20 +224,30 @@ namespace MyProject.UI
             {
                 stageCatRoot.localScale = Vector3.one;
             }
+            if (stageUpgradeIconRt != null)
+            {
+                stageUpgradeIconRt.localScale = Vector3.one;
+            }
             if (shopPanel != null)
             {
                 shopPanel.SetActive(false);
             }
         }
 
-        private void TriggerStageCatBounce()
+        private RectTransform GetActiveStageBounceTarget()
         {
-            if (stageCatRoot == null || !gameObject.activeInHierarchy) return;
-            if (stageBounceCoroutine != null) StopCoroutine(stageBounceCoroutine);
-            stageBounceCoroutine = StartCoroutine(StageCatBounceRoutine());
+            return activeCategory == CosmeticCategory.Upgrades ? stageUpgradeIconRt : stageCatRoot;
         }
 
-        private System.Collections.IEnumerator StageCatBounceRoutine()
+        private void TriggerStageCatBounce()
+        {
+            RectTransform target = GetActiveStageBounceTarget();
+            if (target == null || !gameObject.activeInHierarchy) return;
+            if (stageBounceCoroutine != null) StopCoroutine(stageBounceCoroutine);
+            stageBounceCoroutine = StartCoroutine(StageCatBounceRoutine(target));
+        }
+
+        private System.Collections.IEnumerator StageCatBounceRoutine(RectTransform target)
         {
             float elapsed = 0f;
             float p1 = 0.08f;
@@ -205,24 +255,24 @@ namespace MyProject.UI
             Vector3 squash = new Vector3(1.20f, 0.84f, 1f);
             Vector3 stretch = new Vector3(0.92f, 1.12f, 1f);
 
-            while (elapsed < p1 && stageCatRoot != null)
+            while (elapsed < p1 && target != null)
             {
                 elapsed += Time.unscaledDeltaTime;
                 float t = Mathf.Clamp01(elapsed / p1);
-                stageCatRoot.localScale = Vector3.Lerp(squash, stretch, t);
+                target.localScale = Vector3.Lerp(squash, stretch, t);
                 yield return null;
             }
 
             elapsed = 0f;
-            while (elapsed < p2 && stageCatRoot != null)
+            while (elapsed < p2 && target != null)
             {
                 elapsed += Time.unscaledDeltaTime;
                 float t = Mathf.Clamp01(elapsed / p2);
-                stageCatRoot.localScale = Vector3.Lerp(stretch, Vector3.one, Mathf.Sin(t * Mathf.PI * 0.5f));
+                target.localScale = Vector3.Lerp(stretch, Vector3.one, Mathf.Sin(t * Mathf.PI * 0.5f));
                 yield return null;
             }
 
-            if (stageCatRoot != null) stageCatRoot.localScale = Vector3.one;
+            if (target != null) target.localScale = Vector3.one;
             stageBounceCoroutine = null;
         }
 
@@ -232,6 +282,16 @@ namespace MyProject.UI
             string equippedId = GetSelectedId(activeCategory);
             int idx = items.FindIndex(it => it.id == equippedId);
             selectedSlotIndex = idx >= 0 ? idx : 0;
+        }
+
+        public void EnsureShopLayoutForTest(GameObject panelOverride = null)
+        {
+            if (shopPanel == null)
+            {
+                shopPanel = panelOverride != null ? panelOverride : gameObject;
+            }
+            EnsureCosmeticTabsAndCards();
+            RefreshUI();
         }
 
         private void EnsureCosmeticTabsAndCards()
@@ -250,13 +310,15 @@ namespace MyProject.UI
             // 3. Central Wood-Framed Wardrobe Cabinet Box, Recessed Tray & ScrollRect
             EnsureWardrobeCabinet();
 
-            // 4. Pastel Folder Tabs attached to top rim of WardrobeCabinet
             EnsureCategoryTabsBar();
 
             // 5. Responsive 3-Column Scrollable Grid Cards inside GridContent
             EnsureWardrobeGridCards();
 
-            // 6. Bottom Chunky Mint/Gold Primary Action Button
+            // 6. Scrollable Permanent Power Upgrade Cards inside UpgradesContent
+            EnsureUpgradeRows();
+
+            // 7. Bottom Chunky Mint/Gold Primary Action Button
             EnsurePrimaryActionButton();
         }
 
@@ -397,8 +459,36 @@ namespace MyProject.UI
             gridSizer = contentTr.GetComponent<ResponsiveGridSizer>() ?? contentTr.gameObject.AddComponent<ResponsiveGridSizer>();
             gridSizer.Configure(vpRt, gridLayoutGroup, 3, 1.18f);
 
+            Transform upgTr = viewportTr.Find("UpgradesContent");
+            if (upgTr == null)
+            {
+                GameObject upgGo = new GameObject("UpgradesContent", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+                upgGo.transform.SetParent(viewportTr, false);
+                upgTr = upgGo.transform;
+            }
+
+            upgradesContentRt = upgTr.GetComponent<RectTransform>();
+            upgradesContentRt.anchorMin = new Vector2(0f, 1f);
+            upgradesContentRt.anchorMax = new Vector2(1f, 1f);
+            upgradesContentRt.pivot = new Vector2(0.5f, 1f);
+            upgradesContentRt.anchoredPosition = Vector2.zero;
+            upgradesContentRt.sizeDelta = Vector2.zero;
+
+            VerticalLayoutGroup vlg = upgTr.GetComponent<VerticalLayoutGroup>() ?? upgTr.gameObject.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(12, 12, 14, 18);
+            vlg.spacing = 18f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+            vlg.childAlignment = TextAnchor.UpperCenter;
+
+            ContentSizeFitter upgFitter = upgTr.GetComponent<ContentSizeFitter>() ?? upgTr.gameObject.AddComponent<ContentSizeFitter>();
+            upgFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            upgFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
             wardrobeScrollRect.viewport = vpRt;
-            wardrobeScrollRect.content = gridContentRt;
+            wardrobeScrollRect.content = activeCategory == CosmeticCategory.Upgrades ? upgradesContentRt : gridContentRt;
         }
 
         private void EnsureHeaderBar()
@@ -454,7 +544,8 @@ namespace MyProject.UI
 
             RectTransform pillRt = coinPillTr.GetComponent<RectTransform>();
             pillRt.sizeDelta = new Vector2(236f, 68f);
-            UIStyleKit.ConfigureSubscreenHeader(shopPanel.transform, backButton, titleText, "CAT WARDROBE", pillRt);
+            string headerTitle = activeCategory == CosmeticCategory.Upgrades ? "POWER UPGRADES" : "CAT WARDROBE";
+            UIStyleKit.ConfigureSubscreenHeader(shopPanel.transform, backButton, titleText, headerTitle, pillRt);
         }
 
         private void EnsurePreviewStage()
@@ -478,7 +569,7 @@ namespace MyProject.UI
             UIStyleKit.StyleCreamCard(stageImg, goldHighlight: false);
             stageImg.raycastTarget = false;
 
-            if (stageCatBreedImg != null && stageLockedOverlayGo != null)
+            if (stageCatBreedImg != null && stageLockedOverlayGo != null && stageUpgradeViewGo != null)
             {
                 return;
             }
@@ -500,6 +591,12 @@ namespace MyProject.UI
 
             Image vpImg = viewportTr.GetComponent<Image>();
             UIStyleKit.StyleWoodCubby(vpImg);
+
+            if (stageCatBreedImg != null && stageLockedOverlayGo != null)
+            {
+                EnsureStageUpgradeView(viewportTr);
+                return;
+            }
 
             // Sky Backdrop framed inside the wooden viewport border
             stageSkyBackdropImg = UIStyleKit.EnsureIconChild(
@@ -617,6 +714,8 @@ namespace MyProject.UI
             stageLockedOverlayGo = lockOverlayTr.gameObject;
             stageLockedOverlayGo.SetActive(false);
 
+            EnsureStageUpgradeView(viewportTr);
+
             // Right Info Column inside Cream PreviewStage (crisp dark brown readable text, zero harsh outlines!)
             stageCategoryTagText = EnsureStageText(stageTr, "CategoryTag", new Vector2(0.405f, 0.78f), new Vector2(0.975f, 0.92f), 18, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
             stageItemTitleText = EnsureStageText(stageTr, "ItemTitle", new Vector2(0.405f, 0.56f), new Vector2(0.975f, 0.76f), 32, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -632,6 +731,114 @@ namespace MyProject.UI
             loadoutSummaryText.resizeTextForBestFit = true;
             loadoutSummaryText.resizeTextMinSize = 13;
             loadoutSummaryText.resizeTextMaxSize = 17;
+        }
+
+        private void EnsureStageUpgradeView(Transform viewportTr)
+        {
+            if (viewportTr == null) return;
+
+            Transform upgViewTr = viewportTr.Find("StageUpgradeView");
+            if (upgViewTr == null)
+            {
+                GameObject upgViewGo = new GameObject("StageUpgradeView", typeof(RectTransform), typeof(Image));
+                upgViewGo.transform.SetParent(viewportTr, false);
+                upgViewTr = upgViewGo.transform;
+            }
+            stageUpgradeViewGo = upgViewTr.gameObject;
+
+            RectTransform uvRt = upgViewTr.GetComponent<RectTransform>();
+            uvRt.anchorMin = new Vector2(0.055f, 0.055f);
+            uvRt.anchorMax = new Vector2(0.945f, 0.945f);
+            uvRt.offsetMin = Vector2.zero;
+            uvRt.offsetMax = Vector2.zero;
+
+            Image uvBg = upgViewTr.GetComponent<Image>();
+            UIStyleKit.StyleInsetSlot(uvBg, new Color(0.24f, 0.14f, 0.08f, 1f));
+            uvBg.raycastTarget = false;
+
+            Transform glowTr = upgViewTr.Find("StageUpgradeGlow");
+            if (glowTr == null)
+            {
+                GameObject glowGo = new GameObject("StageUpgradeGlow", typeof(RectTransform), typeof(Image));
+                glowGo.transform.SetParent(upgViewTr, false);
+                glowTr = glowGo.transform;
+            }
+            RectTransform glowRt = glowTr.GetComponent<RectTransform>();
+            glowRt.anchorMin = new Vector2(0.5f, 0.58f);
+            glowRt.anchorMax = new Vector2(0.5f, 0.58f);
+            glowRt.pivot = new Vector2(0.5f, 0.5f);
+            glowRt.anchoredPosition = Vector2.zero;
+            glowRt.sizeDelta = new Vector2(142f, 142f);
+
+            stageUpgradeGlowImg = glowTr.GetComponent<Image>();
+            stageUpgradeGlowImg.sprite = UIStyleKit.GetCreamPillSprite();
+            stageUpgradeGlowImg.type = Image.Type.Sliced;
+            stageUpgradeGlowImg.color = Color.Lerp(UIStyleKit.WoodCubbyBg, UIStyleKit.AccentGold, 0.35f);
+            stageUpgradeGlowImg.raycastTarget = false;
+
+            Transform iconAnchorTr = upgViewTr.Find("StageUpgradeIconAnchor");
+            if (iconAnchorTr == null)
+            {
+                GameObject iaGo = new GameObject("StageUpgradeIconAnchor", typeof(RectTransform));
+                iaGo.transform.SetParent(upgViewTr, false);
+                iconAnchorTr = iaGo.transform;
+            }
+            RectTransform iaRt = iconAnchorTr.GetComponent<RectTransform>();
+            iaRt.anchorMin = new Vector2(0.5f, 0.58f);
+            iaRt.anchorMax = new Vector2(0.5f, 0.58f);
+            iaRt.pivot = new Vector2(0.5f, 0.5f);
+            iaRt.anchoredPosition = Vector2.zero;
+            iaRt.sizeDelta = new Vector2(116f, 116f);
+
+            stageUpgradeIconImg = UIStyleKit.EnsureIconChild(
+                iconAnchorTr,
+                "StageUpgradeIcon",
+                UIStyleKit.GetUpgradeIcon(),
+                new Vector2(0.5f, 0.5f),
+                new Vector2(112f, 112f),
+                Color.white);
+            stageUpgradeIconRt = stageUpgradeIconImg != null ? stageUpgradeIconImg.rectTransform : null;
+
+            Transform lvlPillTr = upgViewTr.Find("StageUpgradeLevelPill");
+            if (lvlPillTr == null)
+            {
+                GameObject pillGo = new GameObject("StageUpgradeLevelPill", typeof(RectTransform), typeof(Image));
+                pillGo.transform.SetParent(upgViewTr, false);
+                lvlPillTr = pillGo.transform;
+
+                GameObject lvlTxtGo = new GameObject("LevelText", typeof(RectTransform), typeof(Text));
+                lvlTxtGo.transform.SetParent(lvlPillTr, false);
+                RectTransform ltRt = lvlTxtGo.GetComponent<RectTransform>();
+                ltRt.anchorMin = Vector2.zero;
+                ltRt.anchorMax = Vector2.one;
+                ltRt.offsetMin = new Vector2(6f, 0f);
+                ltRt.offsetMax = new Vector2(-6f, 0f);
+                stageUpgradeLevelText = lvlTxtGo.GetComponent<Text>();
+            }
+            else if (stageUpgradeLevelText == null)
+            {
+                stageUpgradeLevelText = lvlPillTr.Find("LevelText")?.GetComponent<Text>();
+            }
+
+            RectTransform lvlPillRt = lvlPillTr.GetComponent<RectTransform>();
+            lvlPillRt.anchorMin = new Vector2(0.10f, 0.06f);
+            lvlPillRt.anchorMax = new Vector2(0.90f, 0.25f);
+            lvlPillRt.offsetMin = Vector2.zero;
+            lvlPillRt.offsetMax = Vector2.zero;
+
+            Image lvlPillImg = lvlPillTr.GetComponent<Image>();
+            UIStyleKit.StyleCreamPill(lvlPillImg);
+            lvlPillImg.raycastTarget = false;
+
+            if (stageUpgradeLevelText != null)
+            {
+                UIStyleKit.StyleNumberText(stageUpgradeLevelText, 19, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                stageUpgradeLevelText.resizeTextForBestFit = true;
+                stageUpgradeLevelText.resizeTextMinSize = 13;
+                stageUpgradeLevelText.resizeTextMaxSize = 20;
+            }
+
+            stageUpgradeViewGo.SetActive(false);
         }
 
         private Text EnsureStageText(Transform parent, string name, Vector2 minAnchor, Vector2 maxAnchor, int fontSize, Color color, TextAnchor align, FontStyle style)
@@ -680,18 +887,76 @@ namespace MyProject.UI
             barRt.anchoredPosition = new Vector2(0f, -6f);
             barRt.sizeDelta = new Vector2(0f, 74f);
 
-            if (tabSkinsBtn == null)
-            {
-                Font font = UIStyleKit.GetReadableFont();
-                tabSkinsBtn = CreateTabButton(existingTabs, font, "TabSkins", "BREEDS", UIStyleKit.GetWardrobeIcon(), 0, UIStyleKit.TabSkyBlue);
-                tabHatsBtn = CreateTabButton(existingTabs, font, "TabHats", "HATS", UIStyleKit.GetHatIcon(), 1, UIStyleKit.TabHoneyGold);
-                tabTrailsBtn = CreateTabButton(existingTabs, font, "TabTrails", "TRAILS", UIStyleKit.GetSparkleIcon(), 2, UIStyleKit.TabPeriwinkle);
-                tabSkyBtn = CreateTabButton(existingTabs, font, "TabSky", "SKY", BiomeManager.GetOrCreateSkyPreviewSprite("day"), 3, UIStyleKit.TabCerulean);
+            Font font = UIStyleKit.GetReadableFont();
+            bool bindListeners = (tabSkinsBtn == null);
+            tabSkinsBtn = CreateTabButton(existingTabs, font, "TabSkins", "BREEDS", UIStyleKit.GetWardrobeIcon(), 0, UIStyleKit.TabSkyBlue);
+            tabHatsBtn = CreateTabButton(existingTabs, font, "TabHats", "HATS", UIStyleKit.GetHatIcon(), 1, UIStyleKit.TabHoneyGold);
+            tabTrailsBtn = CreateTabButton(existingTabs, font, "TabTrails", "TRAILS", UIStyleKit.GetSparkleIcon(), 2, UIStyleKit.TabPeriwinkle);
+            tabSkyBtn = CreateTabButton(existingTabs, font, "TabSky", "SKY", BiomeManager.GetOrCreateSkyPreviewSprite("day"), 3, UIStyleKit.TabCerulean);
+            bool bindUpgradesListener = (tabUpgradesBtn == null);
+            tabUpgradesBtn = CreateTabButton(existingTabs, font, "TabUpgrades", "POWER", UIStyleKit.GetUpgradeIcon(), 4, UIStyleKit.TabMintGreen);
 
+            if (bindListeners)
+            {
+                tabSkinsBtn.onClick.RemoveAllListeners();
                 tabSkinsBtn.onClick.AddListener(() => SwitchCategory(CosmeticCategory.Skins));
+                tabHatsBtn.onClick.RemoveAllListeners();
                 tabHatsBtn.onClick.AddListener(() => SwitchCategory(CosmeticCategory.Hats));
+                tabTrailsBtn.onClick.RemoveAllListeners();
                 tabTrailsBtn.onClick.AddListener(() => SwitchCategory(CosmeticCategory.Trails));
+                tabSkyBtn.onClick.RemoveAllListeners();
                 tabSkyBtn.onClick.AddListener(() => SwitchCategory(CosmeticCategory.Sky));
+            }
+            if (bindUpgradesListener && tabUpgradesBtn != null)
+            {
+                tabUpgradesBtn.onClick.RemoveAllListeners();
+                tabUpgradesBtn.onClick.AddListener(() => SwitchCategory(CosmeticCategory.Upgrades));
+            }
+
+            if (tabUpgradesBtn != null)
+            {
+                Transform badgeTr = tabUpgradesBtn.transform.Find("UpgradeTabBadge");
+                if (badgeTr == null)
+                {
+                    GameObject bGo = new GameObject("UpgradeTabBadge", typeof(RectTransform), typeof(Image));
+                    bGo.transform.SetParent(tabUpgradesBtn.transform, false);
+                    badgeTr = bGo.transform;
+
+                    GameObject bTxtGo = new GameObject("BadgeText", typeof(RectTransform), typeof(Text));
+                    bTxtGo.transform.SetParent(badgeTr, false);
+                    RectTransform btRt = bTxtGo.GetComponent<RectTransform>();
+                    btRt.anchorMin = Vector2.zero;
+                    btRt.anchorMax = Vector2.one;
+                    btRt.offsetMin = Vector2.zero;
+                    btRt.offsetMax = Vector2.zero;
+                    upgradeTabBadgeText = bTxtGo.GetComponent<Text>();
+                }
+                else if (upgradeTabBadgeText == null)
+                {
+                    upgradeTabBadgeText = badgeTr.Find("BadgeText")?.GetComponent<Text>();
+                }
+
+                RectTransform brt = badgeTr.GetComponent<RectTransform>();
+                brt.anchorMin = new Vector2(0.86f, 0.86f);
+                brt.anchorMax = new Vector2(0.86f, 0.86f);
+                brt.pivot = new Vector2(0.5f, 0.5f);
+                brt.anchoredPosition = Vector2.zero;
+                brt.sizeDelta = new Vector2(28f, 28f);
+
+                Image bImg = badgeTr.GetComponent<Image>();
+                bImg.sprite = UIStyleKit.GetColoredButtonSprite(UIStyleKit.AccentCoral);
+                bImg.type = Image.Type.Sliced;
+                bImg.color = Color.white;
+                bImg.raycastTarget = false;
+
+                if (upgradeTabBadgeText != null)
+                {
+                    upgradeTabBadgeText.text = "!";
+                    upgradeTabBadgeText.raycastTarget = false;
+                    UIStyleKit.StyleNumberText(upgradeTabBadgeText, 18, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
+                }
+
+                upgradeTabBadgeGo = badgeTr.gameObject;
             }
         }
 
@@ -704,13 +969,14 @@ namespace MyProject.UI
             go.transform.SetParent(parent, false);
 
             RectTransform rt = go.GetComponent<RectTransform>();
-            float minX = tabIndex * 0.25f;
-            float maxX = (tabIndex + 1) * 0.25f;
+            const float tabWidth = 0.20f;
+            float minX = tabIndex * tabWidth;
+            float maxX = (tabIndex + 1) * tabWidth;
             rt.anchorMin = new Vector2(minX, 0f);
             rt.anchorMax = new Vector2(maxX, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
-            rt.offsetMin = new Vector2(4f, 0f);
-            rt.offsetMax = new Vector2(-4f, 0f);
+            rt.offsetMin = new Vector2(3f, 0f);
+            rt.offsetMax = new Vector2(-3f, 0f);
             rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 68f);
 
             Image img = go.GetComponent<Image>();
@@ -721,24 +987,27 @@ namespace MyProject.UI
                 go.transform,
                 "TabIcon",
                 iconSprite,
-                new Vector2(0.20f, 0.52f),
-                new Vector2(32f, 32f),
+                new Vector2(0.17f, 0.52f),
+                new Vector2(26f, 26f),
                 Color.white);
 
             Transform lblTr = go.transform.Find("Label");
             GameObject txtGo = lblTr != null ? lblTr.gameObject : new GameObject("Label", typeof(RectTransform), typeof(Text));
             txtGo.transform.SetParent(go.transform, false);
             RectTransform txtRt = txtGo.GetComponent<RectTransform>();
-            txtRt.anchorMin = new Vector2(0.35f, 0.10f);
-            txtRt.anchorMax = new Vector2(0.95f, 0.92f);
+            txtRt.anchorMin = new Vector2(0.30f, 0.08f);
+            txtRt.anchorMax = new Vector2(0.96f, 0.92f);
             txtRt.offsetMin = Vector2.zero;
             txtRt.offsetMax = Vector2.zero;
 
             Text txt = txtGo.GetComponent<Text>();
             txt.font = font;
             txt.text = label;
-            UIStyleKit.StyleButtonText(txt, 21, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
+            UIStyleKit.StyleButtonText(txt, 18, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
             txt.alignment = TextAnchor.MiddleLeft;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = 12;
+            txt.resizeTextMaxSize = 19;
 
             UIStyleKit.StyleTabButton(btn, false, tabColor);
             return btn;
@@ -1002,6 +1271,376 @@ namespace MyProject.UI
             }
         }
 
+        private void EnsureUpgradeRows()
+        {
+            if (upgradesContentRt == null) return;
+
+            for (int i = 0; i < PermanentUpgrades.All.Length; i++)
+            {
+                UpgradeDefinition def = PermanentUpgrades.All[i];
+                if (i < upgradeRowViews.Count && upgradeRowViews[i] != null && upgradeRowViews[i].root != null)
+                {
+                    if (upgradeRowViews[i].root.transform.parent != upgradesContentRt)
+                    {
+                        upgradeRowViews[i].root.transform.SetParent(upgradesContentRt, false);
+                    }
+                    continue;
+                }
+
+                Transform existing = upgradesContentRt.Find($"UpgradeCard_{def.id}");
+                UpgradeRowView rowView = existing != null
+                    ? BindExistingUpgradeRow(existing, i)
+                    : CreateUpgradeRow(upgradesContentRt, def, i);
+
+                if (i < upgradeRowViews.Count)
+                {
+                    upgradeRowViews[i] = rowView;
+                }
+                else
+                {
+                    upgradeRowViews.Add(rowView);
+                }
+            }
+        }
+
+        private UpgradeRowView BindExistingUpgradeRow(Transform cardTr, int rowIndex)
+        {
+            UpgradeRowView rv = new UpgradeRowView
+            {
+                root = cardTr.gameObject,
+                cardBg = cardTr.GetComponent<Image>(),
+                iconImg = cardTr.Find("IconCubby/UpgradeIcon")?.GetComponent<Image>(),
+                titleText = cardTr.Find("UpgradeTitle")?.GetComponent<Text>(),
+                levelText = cardTr.Find("UpgradeLevel")?.GetComponent<Text>(),
+                statText = cardTr.Find("UpgradeStat")?.GetComponent<Text>(),
+                pipImages = new Image[PermanentUpgrades.MAX_LEVEL],
+                buyButton = cardTr.Find("BuyUpgradeBtn")?.GetComponent<Button>(),
+                buyBtnTopText = cardTr.Find("BuyUpgradeBtn/TopLabel")?.GetComponent<Text>(),
+                buyBtnCostText = cardTr.Find("BuyUpgradeBtn/CostLabel")?.GetComponent<Text>(),
+                buyBtnFishIcon = cardTr.Find("BuyUpgradeBtn/FishIcon")?.GetComponent<Image>(),
+                buyBtnCheckIcon = cardTr.Find("BuyUpgradeBtn/CheckIcon")?.GetComponent<Image>()
+            };
+            Transform pipsTr = cardTr.Find("LevelPipsBar");
+            if (pipsTr != null)
+            {
+                for (int p = 0; p < PermanentUpgrades.MAX_LEVEL; p++)
+                {
+                    rv.pipImages[p] = pipsTr.Find($"Pip_{p}")?.GetComponent<Image>();
+                }
+            }
+
+            Button rowBtn = cardTr.GetComponent<Button>();
+            if (rowBtn != null)
+            {
+                int capturedIdx = rowIndex;
+                rowBtn.onClick.RemoveAllListeners();
+                rowBtn.onClick.AddListener(() => OnUpgradeRowSelected(capturedIdx));
+            }
+            if (rv.buyButton != null)
+            {
+                int capturedIdx = rowIndex;
+                rv.buyButton.onClick.RemoveAllListeners();
+                rv.buyButton.onClick.AddListener(() => TryPurchaseUpgradeAt(capturedIdx));
+            }
+            ApplyUpgradeRowLayout(rv);
+            return rv;
+        }
+
+        private void ApplyUpgradeRowLayout(UpgradeRowView rv)
+        {
+            if (rv == null || rv.root == null) return;
+
+            RectTransform cardRt = rv.root.GetComponent<RectTransform>();
+            if (cardRt != null)
+            {
+                cardRt.sizeDelta = new Vector2(cardRt.sizeDelta.x, UPGRADE_CARD_HEIGHT);
+            }
+
+            LayoutElement le = rv.root.GetComponent<LayoutElement>() ?? rv.root.AddComponent<LayoutElement>();
+            le.preferredHeight = UPGRADE_CARD_HEIGHT;
+            le.minHeight = UPGRADE_CARD_HEIGHT;
+
+            Transform cubbyTr = rv.root.transform.Find("IconCubby");
+            if (cubbyTr != null)
+            {
+                RectTransform cubbyRt = cubbyTr.GetComponent<RectTransform>();
+                if (cubbyRt != null)
+                {
+                    cubbyRt.anchorMin = new Vector2(0.025f, 0.12f);
+                    cubbyRt.anchorMax = new Vector2(0.225f, 0.88f);
+                    cubbyRt.offsetMin = Vector2.zero;
+                    cubbyRt.offsetMax = Vector2.zero;
+                }
+            }
+
+            if (rv.iconImg != null)
+            {
+                rv.iconImg.rectTransform.anchorMin = new Vector2(0.5f, 0.5f);
+                rv.iconImg.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                rv.iconImg.rectTransform.anchoredPosition = Vector2.zero;
+                rv.iconImg.rectTransform.sizeDelta = new Vector2(128f, 128f);
+            }
+
+            ConfigureUpgradeTextBox(rv.titleText, new Vector2(0.245f, 0.65f), new Vector2(0.565f, 0.90f), 20, 34);
+            if (rv.titleText != null)
+            {
+                UIStyleKit.StyleBodyText(rv.titleText, 32, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+            }
+
+            ConfigureUpgradeTextBox(rv.levelText, new Vector2(0.565f, 0.65f), new Vector2(0.695f, 0.90f), 18, 28);
+            if (rv.levelText != null)
+            {
+                UIStyleKit.StyleNumberText(rv.levelText, 27, UIStyleKit.TextMutedBrown, TextAnchor.MiddleRight);
+            }
+
+            ConfigureUpgradeTextBox(rv.statText, new Vector2(0.245f, 0.40f), new Vector2(0.695f, 0.63f), 17, 28);
+            if (rv.statText != null)
+            {
+                UIStyleKit.StyleNumberText(rv.statText, 27, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft);
+            }
+
+            Transform pipsTr = rv.root.transform.Find("LevelPipsBar");
+            if (pipsTr != null)
+            {
+                RectTransform pipsRt = pipsTr.GetComponent<RectTransform>();
+                if (pipsRt != null)
+                {
+                    pipsRt.anchorMin = new Vector2(0.245f, 0.12f);
+                    pipsRt.anchorMax = new Vector2(0.695f, 0.35f);
+                    pipsRt.offsetMin = Vector2.zero;
+                    pipsRt.offsetMax = Vector2.zero;
+                }
+            }
+
+            if (rv.buyButton != null)
+            {
+                RectTransform buyRt = rv.buyButton.GetComponent<RectTransform>();
+                if (buyRt != null)
+                {
+                    buyRt.anchorMin = new Vector2(0.715f, 0.14f);
+                    buyRt.anchorMax = new Vector2(0.975f, 0.86f);
+                    buyRt.offsetMin = Vector2.zero;
+                    buyRt.offsetMax = Vector2.zero;
+                }
+            }
+
+            ConfigureUpgradeTextBox(rv.buyBtnTopText, new Vector2(0.06f, 0.54f), new Vector2(0.94f, 0.90f), 18, 29);
+            if (rv.buyBtnTopText != null)
+            {
+                UIStyleKit.StyleButtonText(rv.buyBtnTopText, 27, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+            }
+
+            if (rv.buyBtnFishIcon != null)
+            {
+                rv.buyBtnFishIcon.rectTransform.anchorMin = new Vector2(0.26f, 0.30f);
+                rv.buyBtnFishIcon.rectTransform.anchorMax = new Vector2(0.26f, 0.30f);
+                rv.buyBtnFishIcon.rectTransform.anchoredPosition = Vector2.zero;
+                rv.buyBtnFishIcon.rectTransform.sizeDelta = new Vector2(42f, 42f);
+            }
+
+            if (rv.buyBtnCheckIcon != null)
+            {
+                rv.buyBtnCheckIcon.rectTransform.anchorMin = new Vector2(0.50f, 0.68f);
+                rv.buyBtnCheckIcon.rectTransform.anchorMax = new Vector2(0.50f, 0.68f);
+                rv.buyBtnCheckIcon.rectTransform.anchoredPosition = Vector2.zero;
+                rv.buyBtnCheckIcon.rectTransform.sizeDelta = new Vector2(48f, 48f);
+            }
+
+            ConfigureUpgradeTextBox(rv.buyBtnCostText, new Vector2(0.43f, 0.12f), new Vector2(0.93f, 0.48f), 20, 33);
+            if (rv.buyBtnCostText != null)
+            {
+                UIStyleKit.StyleNumberText(rv.buyBtnCostText, 31, UIStyleKit.TextOnDark, TextAnchor.MiddleLeft, onDarkBg: true);
+            }
+        }
+
+        private static void ConfigureUpgradeTextBox(Text txt, Vector2 minAnchor, Vector2 maxAnchor, int minSize, int maxSize)
+        {
+            if (txt == null) return;
+            RectTransform rt = txt.rectTransform;
+            rt.anchorMin = minAnchor;
+            rt.anchorMax = maxAnchor;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = minSize;
+            txt.resizeTextMaxSize = maxSize;
+        }
+
+        private UpgradeRowView CreateUpgradeRow(Transform parent, UpgradeDefinition def, int rowIndex)
+        {
+            GameObject cardGo = new GameObject(
+                $"UpgradeCard_{def.id}",
+                typeof(RectTransform),
+                typeof(Image),
+                typeof(Button),
+                typeof(ButtonPressFeedback),
+                typeof(LayoutElement));
+            cardGo.transform.SetParent(parent, false);
+
+            LayoutElement le = cardGo.GetComponent<LayoutElement>();
+            le.preferredHeight = UPGRADE_CARD_HEIGHT;
+            le.minHeight = UPGRADE_CARD_HEIGHT;
+
+            Image cardBg = cardGo.GetComponent<Image>();
+            UIStyleKit.StyleCreamCard(cardBg, goldHighlight: false);
+
+            Button rowBtn = cardGo.GetComponent<Button>();
+            rowBtn.targetGraphic = cardBg;
+            int capturedIdx = rowIndex;
+            rowBtn.onClick.AddListener(() => OnUpgradeRowSelected(capturedIdx));
+
+            // Left Wooden Cubby + Icon
+            GameObject cubbyGo = new GameObject("IconCubby", typeof(RectTransform), typeof(Image));
+            cubbyGo.transform.SetParent(cardGo.transform, false);
+            Image cubbyImg = cubbyGo.GetComponent<Image>();
+            UIStyleKit.StyleWoodCubby(cubbyImg);
+            cubbyImg.raycastTarget = false;
+
+            Image iconImg = UIStyleKit.EnsureIconChild(
+                cubbyGo.transform,
+                "UpgradeIcon",
+                GetUpgradeIconSprite(def.type),
+                new Vector2(0.5f, 0.5f),
+                new Vector2(128f, 128f),
+                Color.white);
+
+            // Title & Level Text
+            Text titleTxt = EnsureStageText(
+                cardGo.transform,
+                "UpgradeTitle",
+                new Vector2(0.245f, 0.65f),
+                new Vector2(0.565f, 0.90f),
+                32,
+                UIStyleKit.TextDarkBrown,
+                TextAnchor.MiddleLeft,
+                FontStyle.Bold);
+            titleTxt.raycastTarget = false;
+
+            Text levelTxt = EnsureStageText(
+                cardGo.transform,
+                "UpgradeLevel",
+                new Vector2(0.565f, 0.65f),
+                new Vector2(0.695f, 0.90f),
+                27,
+                UIStyleKit.TextMutedBrown,
+                TextAnchor.MiddleRight,
+                FontStyle.Bold);
+            levelTxt.raycastTarget = false;
+
+            // Stat Progression Line
+            Text statTxt = EnsureStageText(
+                cardGo.transform,
+                "UpgradeStat",
+                new Vector2(0.245f, 0.40f),
+                new Vector2(0.695f, 0.63f),
+                27,
+                UIStyleKit.TextDarkBrown,
+                TextAnchor.MiddleLeft,
+                FontStyle.Bold);
+            statTxt.raycastTarget = false;
+
+            // 5-Pip Level Progress Bar
+            GameObject pipsGo = new GameObject("LevelPipsBar", typeof(RectTransform));
+            pipsGo.transform.SetParent(cardGo.transform, false);
+
+            Image[] pipImages = new Image[PermanentUpgrades.MAX_LEVEL];
+            for (int p = 0; p < PermanentUpgrades.MAX_LEVEL; p++)
+            {
+                GameObject pipGo = new GameObject($"Pip_{p}", typeof(RectTransform), typeof(Image));
+                pipGo.transform.SetParent(pipsGo.transform, false);
+                RectTransform pipRt = pipGo.GetComponent<RectTransform>();
+                pipRt.anchorMin = new Vector2(p * 0.20f + 0.008f, 0f);
+                pipRt.anchorMax = new Vector2((p + 1) * 0.20f - 0.008f, 1f);
+                pipRt.offsetMin = Vector2.zero;
+                pipRt.offsetMax = Vector2.zero;
+                Image pipImg = pipGo.GetComponent<Image>();
+                pipImg.sprite = UIStyleKit.GetProgressTrackSprite();
+                pipImg.type = Image.Type.Sliced;
+                pipImg.color = Color.white;
+                pipImg.raycastTarget = false;
+                pipImages[p] = pipImg;
+            }
+
+            // Right Inline Upgrade CTA Button
+            GameObject buyGo = new GameObject("BuyUpgradeBtn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(ButtonPressFeedback));
+            buyGo.transform.SetParent(cardGo.transform, false);
+
+            Button buyBtn = buyGo.GetComponent<Button>();
+            Image buyBg = buyGo.GetComponent<Image>();
+            buyBtn.targetGraphic = buyBg;
+            UIStyleKit.StyleButton(buyBtn, UIStyleKit.AccentMint);
+            buyBtn.onClick.AddListener(() => TryPurchaseUpgradeAt(capturedIdx));
+
+            Text topLbl = EnsureStageText(
+                buyGo.transform,
+                "TopLabel",
+                new Vector2(0.06f, 0.54f),
+                new Vector2(0.94f, 0.90f),
+                27,
+                UIStyleKit.TextOnDark,
+                TextAnchor.MiddleCenter,
+                FontStyle.Bold);
+            topLbl.raycastTarget = false;
+
+            Image fishImg = UIStyleKit.EnsureIconChild(
+                buyGo.transform,
+                "FishIcon",
+                UIStyleKit.GetFishIcon(),
+                new Vector2(0.26f, 0.30f),
+                new Vector2(42f, 42f),
+                Color.white);
+
+            Image checkImg = UIStyleKit.EnsureIconChild(
+                buyGo.transform,
+                "CheckIcon",
+                UIStyleKit.GetCheckIcon(),
+                new Vector2(0.50f, 0.68f),
+                new Vector2(48f, 48f),
+                Color.white);
+            if (checkImg != null) checkImg.gameObject.SetActive(false);
+
+            Text costLbl = EnsureStageText(
+                buyGo.transform,
+                "CostLabel",
+                new Vector2(0.43f, 0.12f),
+                new Vector2(0.93f, 0.48f),
+                31,
+                UIStyleKit.TextOnDark,
+                TextAnchor.MiddleLeft,
+                FontStyle.Bold);
+            costLbl.raycastTarget = false;
+
+            UpgradeRowView rv = new UpgradeRowView
+            {
+                root = cardGo,
+                cardBg = cardBg,
+                iconImg = iconImg,
+                titleText = titleTxt,
+                levelText = levelTxt,
+                statText = statTxt,
+                pipImages = pipImages,
+                buyButton = buyBtn,
+                buyBtnTopText = topLbl,
+                buyBtnCostText = costLbl,
+                buyBtnFishIcon = fishImg,
+                buyBtnCheckIcon = checkImg
+            };
+            ApplyUpgradeRowLayout(rv);
+            return rv;
+        }
+
+        private static Sprite GetUpgradeIconSprite(UpgradeType type)
+        {
+            switch (type)
+            {
+                case UpgradeType.Magnet: return UIStyleKit.GetMagnetIcon();
+                case UpgradeType.Shield: return UIStyleKit.GetShieldIcon();
+                case UpgradeType.GoldenFish: return UIStyleKit.GetGoldenFishIcon();
+                case UpgradeType.Fever: return UIStyleKit.GetFeverIcon();
+                default: return UIStyleKit.GetUpgradeIcon();
+            }
+        }
+
         private void EnsurePrimaryActionButton()
         {
             Transform actionTr = shopPanel.transform.Find("PrimaryActionButton");
@@ -1043,7 +1682,33 @@ namespace MyProject.UI
         public void SwitchCategory(CosmeticCategory category)
         {
             activeCategory = category;
-            SyncSelectedSlotToEquipped();
+            if (category == CosmeticCategory.Upgrades)
+            {
+                int totalCoins = GameManager.Instance != null ? GameManager.Instance.TotalCoins : SaveData.Current.totalCoins;
+                int firstAffordable = -1;
+                for (int i = 0; i < PermanentUpgrades.All.Length; i++)
+                {
+                    int cost = PermanentUpgrades.GetNextCost(PermanentUpgrades.All[i].type);
+                    if (cost > 0 && totalCoins >= cost)
+                    {
+                        firstAffordable = i;
+                        break;
+                    }
+                }
+                if (firstAffordable >= 0)
+                {
+                    selectedUpgradeIndex = firstAffordable;
+                }
+                else
+                {
+                    selectedUpgradeIndex = Mathf.Clamp(selectedUpgradeIndex, 0, PermanentUpgrades.All.Length - 1);
+                }
+            }
+            else
+            {
+                SyncSelectedSlotToEquipped();
+            }
+
             AudioManager.Instance?.PlayClick();
             Haptics.Light();
             RefreshUI();
@@ -1051,7 +1716,8 @@ namespace MyProject.UI
             {
                 wardrobeScrollRect.verticalNormalizedPosition = 1f;
             }
-            if (stageCatBreedImg != null && stageCatBreedImg.gameObject.activeSelf)
+            RectTransform bounceTarget = GetActiveStageBounceTarget();
+            if (bounceTarget != null && bounceTarget.gameObject.activeInHierarchy)
             {
                 TriggerStageCatBounce();
             }
@@ -1155,6 +1821,37 @@ namespace MyProject.UI
             UpdateTabHighlight(tabHatsBtn, activeCategory == CosmeticCategory.Hats, UIStyleKit.TabHoneyGold);
             UpdateTabHighlight(tabTrailsBtn, activeCategory == CosmeticCategory.Trails, UIStyleKit.TabPeriwinkle);
             UpdateTabHighlight(tabSkyBtn, activeCategory == CosmeticCategory.Sky, UIStyleKit.TabCerulean);
+            UpdateTabHighlight(tabUpgradesBtn, activeCategory == CosmeticCategory.Upgrades, UIStyleKit.TabMintGreen);
+
+            if (upgradeTabBadgeGo != null)
+            {
+                upgradeTabBadgeGo.SetActive(PermanentUpgrades.CanAffordAnyUpgrade(totalCoins));
+            }
+
+            bool isUpgrades = activeCategory == CosmeticCategory.Upgrades;
+            if (gridContentRt != null)
+            {
+                gridContentRt.gameObject.SetActive(!isUpgrades);
+            }
+            if (upgradesContentRt != null)
+            {
+                upgradesContentRt.gameObject.SetActive(isUpgrades);
+            }
+            if (wardrobeScrollRect != null)
+            {
+                wardrobeScrollRect.content = isUpgrades ? upgradesContentRt : gridContentRt;
+            }
+
+            if (isUpgrades)
+            {
+                RefreshUpgradesUI(totalCoins);
+                return;
+            }
+
+            if (stageUpgradeViewGo != null)
+            {
+                stageUpgradeViewGo.SetActive(false);
+            }
 
             List<CatSkinItem> items = GetActiveItemList();
             EnsureWardrobeCardPoolCount(items.Count);
@@ -1515,8 +2212,297 @@ namespace MyProject.UI
             }
         }
 
+        private void RefreshUpgradesUI(int totalCoins)
+        {
+            if (stageSkyBackdropImg != null) stageSkyBackdropImg.gameObject.SetActive(false);
+            if (stageTrailPreviewImg != null) stageTrailPreviewImg.gameObject.SetActive(false);
+            if (stageCatBreedImg != null) stageCatBreedImg.gameObject.SetActive(false);
+            if (stageCatHatImg != null) stageCatHatImg.gameObject.SetActive(false);
+            if (stageLockedOverlayGo != null) stageLockedOverlayGo.SetActive(false);
+            if (stageUpgradeViewGo != null) stageUpgradeViewGo.SetActive(true);
+
+            selectedUpgradeIndex = Mathf.Clamp(selectedUpgradeIndex, 0, PermanentUpgrades.All.Length - 1);
+
+            for (int i = 0; i < PermanentUpgrades.All.Length && i < upgradeRowViews.Count; i++)
+            {
+                UpgradeDefinition def = PermanentUpgrades.All[i];
+                UpgradeRowView rv = upgradeRowViews[i];
+                if (rv == null || rv.root == null) continue;
+
+                int lvl = PermanentUpgrades.GetLevel(def.type);
+                bool isMaxed = lvl >= PermanentUpgrades.MAX_LEVEL;
+                int nextCost = PermanentUpgrades.GetNextCost(def.type);
+                bool isSelected = i == selectedUpgradeIndex;
+                string curVal = PermanentUpgrades.FormatValue(def.type, lvl);
+                string nextVal = PermanentUpgrades.FormatValue(def.type, Mathf.Min(PermanentUpgrades.MAX_LEVEL, lvl + 1));
+                string deltaStr = PermanentUpgrades.FormatDelta(def.type);
+
+                if (rv.cardBg != null)
+                {
+                    if (isSelected)
+                    {
+                        rv.cardBg.sprite = UIStyleKit.GetSelectedCreamCardSprite();
+                    }
+                    else if (isMaxed)
+                    {
+                        rv.cardBg.sprite = UIStyleKit.GetGoldCreamCardSprite();
+                    }
+                    else
+                    {
+                        rv.cardBg.sprite = UIStyleKit.GetCreamCardSprite();
+                    }
+                    rv.cardBg.type = Image.Type.Sliced;
+                    rv.cardBg.color = Color.white;
+                }
+
+                if (rv.iconImg != null)
+                {
+                    rv.iconImg.sprite = GetUpgradeIconSprite(def.type);
+                }
+
+                if (rv.titleText != null)
+                {
+                    rv.titleText.text = def.displayName;
+                }
+
+                if (rv.levelText != null)
+                {
+                    rv.levelText.text = isMaxed ? "MAX" : $"LV. {lvl}/{PermanentUpgrades.MAX_LEVEL}";
+                    rv.levelText.color = isMaxed ? UIStyleKit.AccentGoldDark : UIStyleKit.TextMutedBrown;
+                }
+
+                if (rv.statText != null)
+                {
+                    rv.statText.text = isMaxed
+                        ? $"{def.statLabel}: {curVal} (MAX)"
+                        : $"{curVal} -> {nextVal} ({deltaStr})";
+                    rv.statText.color = isMaxed ? UIStyleKit.AccentMintDark : UIStyleKit.TextDarkBrown;
+                }
+
+                if (rv.pipImages != null)
+                {
+                    for (int p = 0; p < rv.pipImages.Length; p++)
+                    {
+                        Image pip = rv.pipImages[p];
+                        if (pip == null) continue;
+                        if (p < lvl)
+                        {
+                            pip.sprite = UIStyleKit.GetBevelBarFillSprite(isMaxed ? UIStyleKit.AccentGold : UIStyleKit.AccentMint);
+                        }
+                        else
+                        {
+                            pip.sprite = UIStyleKit.GetProgressTrackSprite();
+                        }
+                        pip.type = Image.Type.Sliced;
+                        pip.color = Color.white;
+                    }
+                }
+
+                if (rv.buyButton != null)
+                {
+                    if (isMaxed)
+                    {
+                        UIStyleKit.StyleButton(rv.buyButton, UIStyleKit.AccentGold);
+                        ColorBlock cb = rv.buyButton.colors;
+                        cb.disabledColor = Color.white;
+                        rv.buyButton.colors = cb;
+                        rv.buyButton.interactable = false;
+
+                        if (rv.buyBtnCheckIcon != null) rv.buyBtnCheckIcon.gameObject.SetActive(true);
+                        if (rv.buyBtnFishIcon != null) rv.buyBtnFishIcon.gameObject.SetActive(false);
+                        if (rv.buyBtnTopText != null)
+                        {
+                            rv.buyBtnTopText.text = "";
+                        }
+                        if (rv.buyBtnCostText != null)
+                        {
+                            RectTransform crt = rv.buyBtnCostText.rectTransform;
+                            crt.anchorMin = new Vector2(0.08f, 0.12f);
+                            crt.anchorMax = new Vector2(0.92f, 0.46f);
+                            rv.buyBtnCostText.text = "MAXED";
+                            UIStyleKit.StyleNumberText(rv.buyBtnCostText, 29, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                            rv.buyBtnCostText.resizeTextForBestFit = true;
+                            rv.buyBtnCostText.resizeTextMinSize = 18;
+                            rv.buyBtnCostText.resizeTextMaxSize = 31;
+                        }
+                    }
+                    else if (totalCoins >= nextCost)
+                    {
+                        UIStyleKit.StyleButton(rv.buyButton, UIStyleKit.AccentMint);
+                        rv.buyButton.interactable = true;
+
+                        if (rv.buyBtnCheckIcon != null) rv.buyBtnCheckIcon.gameObject.SetActive(false);
+                        if (rv.buyBtnFishIcon != null) rv.buyBtnFishIcon.gameObject.SetActive(true);
+                        if (rv.buyBtnTopText != null)
+                        {
+                            rv.buyBtnTopText.text = "UPGRADE";
+                            UIStyleKit.StyleButtonText(rv.buyBtnTopText, 27, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                            rv.buyBtnTopText.resizeTextForBestFit = true;
+                            rv.buyBtnTopText.resizeTextMinSize = 18;
+                            rv.buyBtnTopText.resizeTextMaxSize = 29;
+                        }
+                        if (rv.buyBtnCostText != null)
+                        {
+                            RectTransform crt = rv.buyBtnCostText.rectTransform;
+                            crt.anchorMin = new Vector2(0.43f, 0.12f);
+                            crt.anchorMax = new Vector2(0.93f, 0.48f);
+                            rv.buyBtnCostText.text = nextCost.ToString();
+                            UIStyleKit.StyleNumberText(rv.buyBtnCostText, 31, UIStyleKit.TextOnDark, TextAnchor.MiddleLeft, onDarkBg: true);
+                            rv.buyBtnCostText.resizeTextForBestFit = true;
+                            rv.buyBtnCostText.resizeTextMinSize = 20;
+                            rv.buyBtnCostText.resizeTextMaxSize = 33;
+                        }
+                    }
+                    else
+                    {
+                        UIStyleKit.StyleButton(rv.buyButton, UIStyleKit.BtnDisabled);
+                        ColorBlock cb = rv.buyButton.colors;
+                        cb.disabledColor = new Color(0.85f, 0.85f, 0.85f, 1f);
+                        rv.buyButton.colors = cb;
+                        rv.buyButton.interactable = false;
+
+                        if (rv.buyBtnCheckIcon != null) rv.buyBtnCheckIcon.gameObject.SetActive(false);
+                        if (rv.buyBtnFishIcon != null) rv.buyBtnFishIcon.gameObject.SetActive(true);
+                        if (rv.buyBtnTopText != null)
+                        {
+                            rv.buyBtnTopText.text = "NEED";
+                            UIStyleKit.StyleButtonText(rv.buyBtnTopText, 27, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                            rv.buyBtnTopText.resizeTextForBestFit = true;
+                            rv.buyBtnTopText.resizeTextMinSize = 18;
+                            rv.buyBtnTopText.resizeTextMaxSize = 29;
+                        }
+                        if (rv.buyBtnCostText != null)
+                        {
+                            RectTransform crt = rv.buyBtnCostText.rectTransform;
+                            crt.anchorMin = new Vector2(0.43f, 0.12f);
+                            crt.anchorMax = new Vector2(0.93f, 0.48f);
+                            rv.buyBtnCostText.text = nextCost.ToString();
+                            UIStyleKit.StyleNumberText(rv.buyBtnCostText, 31, UIStyleKit.TextOnDark, TextAnchor.MiddleLeft, onDarkBg: true);
+                            rv.buyBtnCostText.resizeTextForBestFit = true;
+                            rv.buyBtnCostText.resizeTextMinSize = 20;
+                            rv.buyBtnCostText.resizeTextMaxSize = 33;
+                        }
+                    }
+                }
+            }
+
+            if (upgradesContentRt != null)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(upgradesContentRt);
+            }
+
+            UpgradeDefinition focusedDef = PermanentUpgrades.All[selectedUpgradeIndex];
+            int focusedLevel = PermanentUpgrades.GetLevel(focusedDef.type);
+            bool focusedMaxed = focusedLevel >= PermanentUpgrades.MAX_LEVEL;
+            int focusedCost = PermanentUpgrades.GetNextCost(focusedDef.type);
+            string focusedCur = PermanentUpgrades.FormatValue(focusedDef.type, focusedLevel);
+            string focusedNext = PermanentUpgrades.FormatValue(focusedDef.type, Mathf.Min(PermanentUpgrades.MAX_LEVEL, focusedLevel + 1));
+            string focusedDelta = PermanentUpgrades.FormatDelta(focusedDef.type);
+
+            if (stageUpgradeGlowImg != null)
+            {
+                stageUpgradeGlowImg.color = Color.Lerp(UIStyleKit.WoodCubbyBg, focusedDef.accentColor, 0.35f);
+            }
+            if (stageUpgradeIconImg != null)
+            {
+                stageUpgradeIconImg.sprite = GetUpgradeIconSprite(focusedDef.type);
+                stageUpgradeIconImg.color = Color.white;
+            }
+            if (stageUpgradeLevelText != null)
+            {
+                stageUpgradeLevelText.text = focusedMaxed
+                    ? $"MAX LV. {PermanentUpgrades.MAX_LEVEL}"
+                    : $"LV. {focusedLevel} / {PermanentUpgrades.MAX_LEVEL}";
+                stageUpgradeLevelText.color = focusedMaxed ? UIStyleKit.AccentGoldDark : UIStyleKit.TextDarkBrown;
+            }
+            if (stageCategoryTagText != null)
+            {
+                stageCategoryTagText.text = $"POWER UPGRADE  -  LV. {focusedLevel}/{PermanentUpgrades.MAX_LEVEL}";
+            }
+            if (stageItemTitleText != null)
+            {
+                stageItemTitleText.text = focusedDef.displayName;
+            }
+            if (stageItemDescText != null)
+            {
+                stageItemDescText.text = focusedDef.description;
+            }
+            if (loadoutSummaryText != null)
+            {
+                loadoutSummaryText.text = focusedMaxed
+                    ? $"{focusedDef.statLabel}: {focusedCur} (MAXED OUT)"
+                    : $"NEXT: {focusedCur} -> {focusedNext} ({focusedDelta})";
+            }
+
+            if (primaryActionButton != null && primaryActionText != null)
+            {
+                if (focusedMaxed)
+                {
+                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.AccentGold);
+                    ColorBlock cb = primaryActionButton.colors;
+                    cb.disabledColor = Color.white;
+                    primaryActionButton.colors = cb;
+                    primaryActionText.text = "MAX LEVEL REACHED";
+                    UIStyleKit.StyleButtonText(primaryActionText, 30, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
+                    primaryActionButton.interactable = false;
+                }
+                else if (totalCoins >= focusedCost)
+                {
+                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.AccentMint);
+                    primaryActionText.text = $"UPGRADE TO LV. {focusedLevel + 1} - {focusedCost} FISH";
+                    UIStyleKit.StyleButtonText(primaryActionText, 28, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                    primaryActionButton.interactable = true;
+                }
+                else
+                {
+                    UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.BtnDisabled);
+                    primaryActionText.text = $"NEED {focusedCost} FISH FOR LV. {focusedLevel + 1}";
+                    UIStyleKit.StyleButtonText(primaryActionText, 24, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                    primaryActionButton.interactable = false;
+                }
+            }
+        }
+
+        private void OnUpgradeRowSelected(int index)
+        {
+            if (index < 0 || index >= PermanentUpgrades.All.Length) return;
+            selectedUpgradeIndex = index;
+            AudioManager.Instance?.PlayClick();
+            Haptics.Light();
+            RefreshUI();
+            TriggerStageCatBounce();
+        }
+
+        private void TryPurchaseUpgradeAt(int index)
+        {
+            if (index < 0 || index >= PermanentUpgrades.All.Length) return;
+            selectedUpgradeIndex = index;
+            UpgradeDefinition def = PermanentUpgrades.All[index];
+
+            if (PermanentUpgrades.TryPurchaseUpgrade(def.type))
+            {
+                int newLevel = PermanentUpgrades.GetLevel(def.type);
+                AudioManager.Instance?.PlayPurchase();
+                Haptics.DoublePulse();
+                UIManager.Instance?.ShowToast($"{def.shortName} LV.{newLevel}!", UIStyleKit.AccentGold);
+                RefreshUI();
+                TriggerStageCatBounce();
+            }
+            else
+            {
+                AudioManager.Instance?.PlayError();
+                Haptics.Warning();
+                RefreshUI();
+            }
+        }
+
         private void OnPrimaryActionClicked()
         {
+            if (activeCategory == CosmeticCategory.Upgrades)
+            {
+                TryPurchaseUpgradeAt(selectedUpgradeIndex);
+                return;
+            }
             List<CatSkinItem> items = GetActiveItemList();
             if (selectedSlotIndex < 0 || selectedSlotIndex >= items.Count) return;
             OnCosmeticItemClicked(items[selectedSlotIndex]);
