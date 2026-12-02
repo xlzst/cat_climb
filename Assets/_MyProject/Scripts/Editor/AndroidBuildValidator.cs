@@ -47,6 +47,7 @@ namespace MyProject.Editor
             {
                 "BouncePad",
                 "FishTreat_Gold",
+                "EnemyCrow_Up", "EnemyCrow_Down",
                 "GroundSquare", "GroundSquare_V1", "GroundSquare_V2", "GroundSquare_V3",
                 "GroundSquare_Fragile", "GroundSquare_Fragile_Break",
                 "GroundHorizontal", "GroundHorizontal_V1", "GroundHorizontal_V2", "GroundHorizontal_V3",

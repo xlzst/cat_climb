@@ -143,6 +143,38 @@ namespace MyProject
         public bool IsDayMode => isDayMode;
         public bool IsSunsetMode => isSunsetMode;
 
+        public const float CROW_MIN_ALTITUDE = 50.0f;
+        public const float UPDRAFT_MIN_ALTITUDE = 150.0f;
+        public const float LOW_GRAVITY_MIN_ALTITUDE = 300.0f;
+        public const float UPDRAFT_CYCLE_COOLDOWN = 4.8f;
+        public const float UPDRAFT_TELEGRAPH_DURATION = 1.1f;
+        public const float UPDRAFT_ACTIVE_DURATION = 2.6f;
+        private const int CROW_POOL_SIZE = 3;
+        private const int UPDRAFT_STREAK_COUNT = 6;
+
+        private enum UpdraftPhase
+        {
+            Calm,
+            Telegraph,
+            Active
+        }
+
+        private float currentAltitudeMeters = 0f;
+        private UpdraftPhase updraftPhase = UpdraftPhase.Calm;
+        private float updraftTimer = 0f;
+        private readonly FlyingCrow[] crowPool = new FlyingCrow[CROW_POOL_SIZE];
+        private float nextCrowSpawnWorldY = float.NegativeInfinity;
+        private readonly SpriteRenderer[] updraftStreaks = new SpriteRenderer[UPDRAFT_STREAK_COUNT];
+        private readonly float[] updraftStreakOffsets = new float[UPDRAFT_STREAK_COUNT];
+        private static Sprite sharedWindStreakSprite;
+
+        public float CurrentAltitudeMeters => currentAltitudeMeters;
+        public bool IsCrowZoneActive => currentAltitudeMeters >= CROW_MIN_ALTITUDE;
+        public bool IsUpdraftZoneActive => currentAltitudeMeters >= UPDRAFT_MIN_ALTITUDE && currentAltitudeMeters < LOW_GRAVITY_MIN_ALTITUDE;
+        public bool IsUpdraftTelegraphing => IsUpdraftZoneActive && updraftPhase == UpdraftPhase.Telegraph;
+        public bool IsUpdraftActive => IsUpdraftZoneActive && updraftPhase == UpdraftPhase.Active;
+        public bool IsLowGravityActive => currentAltitudeMeters >= LOW_GRAVITY_MIN_ALTITUDE;
+
         private void Awake()
         {
             if (Instance == null)
@@ -182,6 +214,12 @@ namespace MyProject
             EnsureAmbientParticleSystem();
             EnsureConnectedPanoramaStack();
             EnsureMidgroundParallaxProps();
+            if (Application.isPlaying)
+            {
+                EnsureCrowPool();
+                EnsureUpdraftVisuals();
+            }
+            ResetBiomeGimmicks();
             ApplySelectedSkyTheme();
 
             if (GameManager.Instance != null)
@@ -1042,6 +1080,7 @@ namespace MyProject
             {
                 currentBiomeIndex = 0;
                 highestReachedBiomeIndex = 0;
+                ResetBiomeGimmicks();
                 if (biomes.Length > 0)
                 {
                     if (targetCamera != null)
@@ -1066,6 +1105,242 @@ namespace MyProject
                 UpdateParallaxBackground(camY);
                 AudioManager.Instance?.PlayBiomeMusic(0);
             }
+            else if (state == GameState.Playing && (GameManager.Instance == null || GameManager.Instance.CurrentAltitude < 2f))
+            {
+                ResetBiomeGimmicks();
+            }
+        }
+
+        public void SetAltitudeForTest(float meters)
+        {
+            currentAltitudeMeters = Mathf.Max(0f, meters);
+            int activeIndex = 0;
+            for (int i = biomes.Length - 1; i >= 0; i--)
+            {
+                if (currentAltitudeMeters >= biomes[i].minAltitude)
+                {
+                    activeIndex = i;
+                    break;
+                }
+            }
+            currentBiomeIndex = activeIndex;
+            if (!IsUpdraftZoneActive)
+            {
+                updraftPhase = UpdraftPhase.Calm;
+                updraftTimer = 0f;
+            }
+        }
+
+        public void ResetBiomeGimmicks()
+        {
+            currentAltitudeMeters = 0f;
+            updraftPhase = UpdraftPhase.Calm;
+            updraftTimer = 0f;
+            nextCrowSpawnWorldY = float.NegativeInfinity;
+
+            for (int i = 0; i < crowPool.Length; i++)
+            {
+                if (crowPool[i] != null && crowPool[i].gameObject.activeSelf)
+                {
+                    crowPool[i].gameObject.SetActive(false);
+                }
+            }
+
+            for (int i = 0; i < updraftStreaks.Length; i++)
+            {
+                if (updraftStreaks[i] != null)
+                {
+                    updraftStreaks[i].enabled = false;
+                }
+            }
+        }
+
+        public void AdvanceUpdraftCycle(float dt)
+        {
+            if (dt <= 0f) return;
+
+            if (!IsUpdraftZoneActive)
+            {
+                updraftPhase = UpdraftPhase.Calm;
+                updraftTimer = 0f;
+                return;
+            }
+
+            updraftTimer += dt;
+            switch (updraftPhase)
+            {
+                case UpdraftPhase.Calm:
+                    if (updraftTimer >= UPDRAFT_CYCLE_COOLDOWN)
+                    {
+                        updraftPhase = UpdraftPhase.Telegraph;
+                        updraftTimer = 0f;
+                    }
+                    break;
+
+                case UpdraftPhase.Telegraph:
+                    if (updraftTimer >= UPDRAFT_TELEGRAPH_DURATION)
+                    {
+                        updraftPhase = UpdraftPhase.Active;
+                        updraftTimer = 0f;
+                        if (Application.isPlaying)
+                        {
+                            AudioManager.Instance?.PlayJump();
+                        }
+                    }
+                    break;
+
+                case UpdraftPhase.Active:
+                    if (updraftTimer >= UPDRAFT_ACTIVE_DURATION)
+                    {
+                        updraftPhase = UpdraftPhase.Calm;
+                        updraftTimer = 0f;
+                    }
+                    break;
+            }
+        }
+
+        private void EnsureCrowPool()
+        {
+            for (int i = 0; i < crowPool.Length; i++)
+            {
+                if (crowPool[i] != null) continue;
+                Transform existing = transform.Find($"FlyingCrow_{i}");
+                GameObject crowGo = existing != null ? existing.gameObject : new GameObject($"FlyingCrow_{i}");
+                crowGo.transform.SetParent(transform, false);
+                FlyingCrow crow = crowGo.GetComponent<FlyingCrow>() ?? crowGo.AddComponent<FlyingCrow>();
+                crowGo.SetActive(false);
+                crowPool[i] = crow;
+            }
+        }
+
+        private void UpdateCrowSpawning(float camY)
+        {
+            for (int i = 0; i < crowPool.Length; i++)
+            {
+                FlyingCrow crow = crowPool[i];
+                if (crow != null && crow.gameObject.activeSelf && crow.transform.position.y < camY - 8.5f)
+                {
+                    crow.gameObject.SetActive(false);
+                }
+            }
+
+            if (!IsCrowZoneActive) return;
+
+            if (float.IsNegativeInfinity(nextCrowSpawnWorldY) || nextCrowSpawnWorldY < camY + 5.0f)
+            {
+                nextCrowSpawnWorldY = camY + Random.Range(7.5f, 11.0f);
+            }
+
+            float minX = WallLanes.LeftWallX + 0.55f;
+            float maxX = WallLanes.RightWallX - 0.55f;
+            float t = Mathf.InverseLerp(CROW_MIN_ALTITUDE, 350f, currentAltitudeMeters);
+            float minGap = Mathf.Lerp(14f, 11f, t);
+            float maxGap = Mathf.Lerp(20f, 16f, t);
+            float speed = Mathf.Lerp(1.55f, 2.35f, t);
+
+            while (nextCrowSpawnWorldY <= camY + 12.0f)
+            {
+                FlyingCrow freeCrow = null;
+                for (int i = 0; i < crowPool.Length; i++)
+                {
+                    if (crowPool[i] != null && !crowPool[i].gameObject.activeSelf)
+                    {
+                        freeCrow = crowPool[i];
+                        break;
+                    }
+                }
+
+                if (freeCrow == null) break;
+
+                int startDir = Random.value < 0.5f ? 1 : -1;
+                freeCrow.ConfigurePatrol(nextCrowSpawnWorldY, minX, maxX, speed, startDir);
+                nextCrowSpawnWorldY += Random.Range(minGap, maxGap);
+            }
+        }
+
+        private static Sprite GetOrCreateWindStreakSprite()
+        {
+            if (sharedWindStreakSprite != null) return sharedWindStreakSprite;
+
+            const int w = 8;
+            const int h = 48;
+            Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            for (int y = 0; y < h; y++)
+            {
+                float ny = y / (float)(h - 1);
+                float verticalFade = Mathf.Sin(ny * Mathf.PI);
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = Mathf.Abs((x - (w - 1) * 0.5f) / ((w - 1) * 0.5f));
+                    float horizontalFade = Mathf.Clamp01(1f - nx * 0.85f);
+                    float alpha = verticalFade * verticalFade * horizontalFade;
+                    tex.SetPixel(x, y, new Color(0.86f, 0.97f, 1.0f, alpha));
+                }
+            }
+
+            tex.Apply(false, false);
+            sharedWindStreakSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 32f);
+            return sharedWindStreakSprite;
+        }
+
+        private void EnsureUpdraftVisuals()
+        {
+            Sprite streakSprite = GetOrCreateWindStreakSprite();
+            for (int i = 0; i < UPDRAFT_STREAK_COUNT; i++)
+            {
+                if (updraftStreaks[i] != null) continue;
+                Transform existing = transform.Find($"UpdraftStreak_{i}");
+                GameObject go = existing != null ? existing.gameObject : new GameObject($"UpdraftStreak_{i}");
+                go.transform.SetParent(transform, false);
+                SpriteRenderer sr = go.GetComponent<SpriteRenderer>() ?? go.AddComponent<SpriteRenderer>();
+                sr.sprite = streakSprite;
+                sr.sortingOrder = 1;
+                sr.enabled = false;
+                updraftStreaks[i] = sr;
+                updraftStreakOffsets[i] = (i * 2.15f) % 13.0f;
+            }
+        }
+
+        private void UpdateUpdraftVisuals(float camY, float dt)
+        {
+            bool visible = IsUpdraftZoneActive && updraftPhase != UpdraftPhase.Calm;
+            if (!visible)
+            {
+                for (int i = 0; i < updraftStreaks.Length; i++)
+                {
+                    if (updraftStreaks[i] != null && updraftStreaks[i].enabled)
+                    {
+                        updraftStreaks[i].enabled = false;
+                    }
+                }
+                return;
+            }
+
+            bool isActivePhase = updraftPhase == UpdraftPhase.Active;
+            float speed = isActivePhase ? 13.5f : 4.5f;
+            float alpha = isActivePhase ? 0.72f : 0.24f;
+            Color col = isSunsetMode
+                ? new Color(1.0f, 0.85f, 0.95f, alpha)
+                : new Color(0.76f, 0.95f, 1.0f, alpha);
+            float scaleY = isActivePhase ? 1.25f : 0.85f;
+            float[] lanesX = { -1.90f, -1.15f, -0.40f, 0.40f, 1.15f, 1.90f };
+
+            for (int i = 0; i < updraftStreaks.Length; i++)
+            {
+                SpriteRenderer sr = updraftStreaks[i];
+                if (sr == null) continue;
+                updraftStreakOffsets[i] = (updraftStreakOffsets[i] + speed * dt) % 13.0f;
+                float yPos = camY - 6.5f + updraftStreakOffsets[i];
+                sr.transform.position = new Vector3(lanesX[i % lanesX.Length], yPos, 0f);
+                sr.transform.localScale = new Vector3(1f, scaleY, 1f);
+                sr.color = col;
+                sr.enabled = true;
+            }
         }
 
         private void LateUpdate()
@@ -1078,6 +1353,7 @@ namespace MyProject
 
             float altitude = GameManager.Instance != null ? GameManager.Instance.CurrentAltitude : targetCamera.transform.position.y;
             if (altitude < 0f) altitude = 0f;
+            currentAltitudeMeters = altitude;
 
             int activeIndex = 0;
             for (int i = biomes.Length - 1; i >= 0; i--)
@@ -1097,7 +1373,14 @@ namespace MyProject
                 if (GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.Playing)
                 {
                     string reachedTitle = GetTierDisplayName(activeIndex);
-                    UI.UIManager.Instance?.ShowToast($"BIOME: {reachedTitle}!", new Color(0.9f, 0.7f, 1f, 1f));
+                    string toastMsg = activeIndex switch
+                    {
+                        1 => $"{reachedTitle}! SLASH CROWS!",
+                        2 => $"{reachedTitle}! CATCH UPDRAFTS!",
+                        3 => $"{reachedTitle}! LOW GRAVITY!",
+                        _ => $"BIOME: {reachedTitle}!"
+                    };
+                    UI.UIManager.Instance?.ShowToast(toastMsg, new Color(0.9f, 0.7f, 1f, 1f));
                     AudioManager.Instance?.PlayStreak();
                     AudioManager.Instance?.PlayBiomeMusic(activeIndex);
                     FXManager.Instance?.EmitBiomeBurst(new Vector3(0f, targetCamera.transform.position.y + 1.5f, 0f), GetTierAmbientColor(activeIndex));
@@ -1108,6 +1391,17 @@ namespace MyProject
             {
                 currentBiomeIndex = activeIndex;
                 AudioManager.Instance?.PlayBiomeMusic(currentBiomeIndex);
+            }
+
+            if (Application.isPlaying && GameManager.Instance != null && GameManager.Instance.CurrentState == GameState.Playing)
+            {
+                AdvanceUpdraftCycle(Time.deltaTime);
+                UpdateCrowSpawning(targetCamera.transform.position.y);
+                UpdateUpdraftVisuals(targetCamera.transform.position.y, Time.deltaTime);
+            }
+            else
+            {
+                UpdateUpdraftVisuals(targetCamera.transform.position.y, 0f);
             }
 
             float lerpStep = Time.deltaTime * colorTransitionSpeed;

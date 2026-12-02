@@ -501,6 +501,7 @@ namespace MyProject.Editor
                 string snapshotJson = JsonUtility.ToJson(SaveData.Current);
                 int prevBestPref = PlayerPrefs.GetInt("BestMeters", 0);
                 int prevCoinsPref = PlayerPrefs.GetInt(GameManager.COINS_KEY, 0);
+                int prevDefeatedPref = PlayerPrefs.GetInt("CatClimb_DefeatedEnemies", 0);
                 try
                 {
                     SaveData.Current.personalBestRuns.Clear();
@@ -793,6 +794,98 @@ namespace MyProject.Editor
                             upgListRoot.Find("UpgradeCard_golden_fish") != null &&
                             upgListRoot.Find("UpgradeCard_fever") != null,
                             "ShopUI POWER tab builds TabUpgrades, childControlHeight=true, >=260px cards, and all 4 UpgradeCard rows cleanly");
+
+                        // K) Altitude Biome Gimmicks & FlyingCrow Enemy Validation
+                        GameObject bmTestGo = new GameObject("TestBiomeManager");
+                        bmTestGo.transform.SetParent(tempHost.transform, false);
+                        BiomeManager bmTest = bmTestGo.AddComponent<BiomeManager>();
+
+                        bmTest.SetAltitudeForTest(25f);
+                        AssertTrue(
+                            !bmTest.IsCrowZoneActive && !bmTest.IsUpdraftZoneActive && !bmTest.IsLowGravityActive,
+                            "25m Alley zone keeps Crow, Updraft, and Low Gravity gimmicks inactive");
+
+                        bmTest.SetAltitudeForTest(75f);
+                        bmTest.AdvanceUpdraftCycle(BiomeManager.UPDRAFT_CYCLE_COOLDOWN);
+                        AssertTrue(
+                            bmTest.IsCrowZoneActive && !bmTest.IsUpdraftZoneActive && !bmTest.IsUpdraftTelegraphing && !bmTest.IsUpdraftActive && !bmTest.IsLowGravityActive,
+                            "75m Rooftop zone unlocks FlyingCrow without activating Stratosphere Updrafts or Deep Space Low Gravity");
+
+                        bmTest.SetAltitudeForTest(180f);
+                        bmTest.AdvanceUpdraftCycle(BiomeManager.UPDRAFT_CYCLE_COOLDOWN);
+                        bool enteredTelegraph = bmTest.IsUpdraftZoneActive && bmTest.IsUpdraftTelegraphing && !bmTest.IsUpdraftActive;
+                        bmTest.AdvanceUpdraftCycle(BiomeManager.UPDRAFT_TELEGRAPH_DURATION);
+                        bool enteredActive = bmTest.IsUpdraftActive && !bmTest.IsUpdraftTelegraphing;
+                        bmTest.AdvanceUpdraftCycle(BiomeManager.UPDRAFT_ACTIVE_DURATION);
+                        bool returnedCalm = !bmTest.IsUpdraftActive && !bmTest.IsUpdraftTelegraphing;
+                        AssertTrue(
+                            enteredTelegraph && enteredActive && returnedCalm,
+                            "180m Stratosphere Updraft cycles cleanly through Calm -> Telegraph -> Active -> Calm");
+
+                        bmTest.SetAltitudeForTest(320f);
+                        bmTest.AdvanceUpdraftCycle(BiomeManager.UPDRAFT_CYCLE_COOLDOWN);
+                        AssertTrue(
+                            bmTest.IsCrowZoneActive && !bmTest.IsUpdraftZoneActive && !bmTest.IsUpdraftActive && bmTest.IsLowGravityActive,
+                            "320m Deep Space zone activates Low Gravity and disables Stratosphere Updrafts");
+
+                        GameObject crowTestGo = new GameObject("TestFlyingCrow");
+                        crowTestGo.transform.SetParent(tempHost.transform, false);
+                        FlyingCrow crowTest = crowTestGo.AddComponent<FlyingCrow>();
+                        Sprite crowWingUp = FlyingCrow.GetOrCreateWingUpSprite();
+                        Sprite crowWingDown = FlyingCrow.GetOrCreateWingDownSprite();
+                        AssertTrue(
+                            crowTest is Enemy && crowWingUp != null && crowWingDown != null && crowWingUp != crowWingDown &&
+                            crowWingUp.texture != null && crowWingUp.texture.width == 128 && crowWingUp.texture.height == 128 &&
+                            crowWingDown.texture != null && crowWingDown.texture.width == 128 && crowWingDown.texture.height == 128,
+                            "FlyingCrow subclasses Enemy and loads 2 distinct 128x128 pixel wing-flap sprites");
+
+                        crowTest.ConfigurePatrol(60f, -2.0f, 2.0f, 2.0f, 1);
+                        crowTest.StepPatrol(2.5f);
+                        SpriteRenderer crowSr = crowTestGo.GetComponent<SpriteRenderer>();
+                        CircleCollider2D crowCol = crowTestGo.GetComponent<CircleCollider2D>();
+                        float crowVisualWidth = crowWingUp.bounds.size.x * crowTestGo.transform.localScale.x;
+                        float crowWorldRadius = crowCol != null ? crowCol.radius * crowTestGo.transform.localScale.x : 0f;
+                        AssertTrue(
+                            Mathf.Approximately(crowTestGo.transform.localScale.x, FlyingCrow.CROW_WORLD_SCALE) &&
+                            crowVisualWidth >= 0.60f && crowVisualWidth <= 0.72f &&
+                            crowWorldRadius >= 0.22f && crowWorldRadius <= 0.28f &&
+                            crowTest.MoveDirection == -1 && crowSr != null && crowSr.flipX && crowTestGo.transform.position.x <= 2.0f,
+                            "FlyingCrow matches ~0.67u Cat/Mouse scale, aligns hitbox (~0.25u radius), bounces at patrol boundary, and flips facing direction");
+
+                        int prevDefeatedCount = SaveData.Current.lifetimeDefeatedEnemies;
+                        crowTest.TakeDamage();
+                        AssertTrue(
+                            !crowTestGo.activeSelf && SaveData.Current.lifetimeDefeatedEnemies == prevDefeatedCount + 1,
+                            "Slashing FlyingCrow deactivates crow and increments lifetimeDefeatedEnemies");
+
+                        GameObject biomeCatGo = new GameObject("TestBiomePhysicsPlayer");
+                        biomeCatGo.transform.SetParent(tempHost.transform, false);
+                        PlayerController biomeCat = biomeCatGo.AddComponent<PlayerController>();
+                        biomeCat.ApplyBiomePhysicsStep(1.0f, lowGravity: true, updraftActive: false);
+                        bool lowGravApplied = Mathf.Approximately(biomeCat.CurrentGravityScale, PlayerController.LOW_GRAVITY_SCALE);
+                        biomeCat.ApplyBiomePhysicsStep(1.0f, lowGravity: false, updraftActive: false);
+                        bool normalGravRestored = Mathf.Approximately(biomeCat.CurrentGravityScale, PlayerController.DEFAULT_GRAVITY_SCALE);
+
+                        Rigidbody2D biomeRb = biomeCatGo.GetComponent<Rigidbody2D>();
+                        biomeRb.linearVelocity = new Vector2(0f, -1.0f);
+                        biomeCat.ApplyBiomePhysicsStep(0.5f, lowGravity: false, updraftActive: true);
+                        bool updraftLifted = biomeRb.linearVelocity.y > 0f;
+                        biomeCat.ApplyBiomePhysicsStep(1.0f, lowGravity: false, updraftActive: true);
+                        bool updraftCapped = Mathf.Approximately(biomeRb.linearVelocity.y, PlayerController.UPDRAFT_MAX_RISE_SPEED);
+                        AssertTrue(
+                            lowGravApplied && normalGravRestored && updraftLifted && updraftCapped,
+                            "PlayerController applies 0.62x Low Gravity, restores 1.0x normal gravity, and caps Stratosphere Updraft lift");
+
+                        biomeCat.ResetFeverState();
+                        biomeCat.OnFlyingCrowSlashed(false);
+                        AssertTrue(
+                            Mathf.Approximately(biomeCat.FeverChargePoints, PlayerController.FEVER_CHARGE_PER_CROW),
+                            "Slashing a FlyingCrow adds +10% Fever charge when Fever is inactive");
+
+                        hudTest.EnsureBiomeGimmickBadge();
+                        AssertTrue(
+                            hudTestGo.transform.Find("BiomeGimmickBadge") != null,
+                            "GameplayHUDUI EnsureBiomeGimmickBadge creates BiomeGimmickBadge");
                     }
                     finally
                     {
@@ -811,6 +904,7 @@ namespace MyProject.Editor
                     PlayerPrefs.SetString(SaveData.SAVE_PREF_KEY, snapshotJson);
                     PlayerPrefs.SetInt("BestMeters", prevBestPref);
                     PlayerPrefs.SetInt(GameManager.COINS_KEY, prevCoinsPref);
+                    PlayerPrefs.SetInt("CatClimb_DefeatedEnemies", prevDefeatedPref);
                     PlayerPrefs.Save();
                     SaveData.Reload();
                 }

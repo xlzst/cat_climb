@@ -262,6 +262,19 @@ namespace MyProject
         public event System.Action<float, float, bool> OnFeverChargeProgressChanged;
         public event System.Action<bool> OnFeverStateChanged;
 
+        public const float DEFAULT_GRAVITY_SCALE = 1.0f;
+        public const float LOW_GRAVITY_SCALE = 0.62f;
+        public const float LOW_GRAVITY_WALL_SLIDE_MULT = 0.78f;
+        public const float UPDRAFT_ACCELERATION = 14.5f;
+        public const float UPDRAFT_MAX_RISE_SPEED = 9.2f;
+        public const float FEVER_CHARGE_PER_CROW = 10.0f;
+        public const int CROW_BASE_COIN_REWARD = 2;
+
+        private float updraftDustTimer = 0f;
+        public bool IsLowGravityActive => BiomeManager.Instance != null && BiomeManager.Instance.IsLowGravityActive;
+        public bool IsInUpdraft => BiomeManager.Instance != null && BiomeManager.Instance.IsUpdraftActive;
+        public float CurrentGravityScale => rb != null ? rb.gravityScale : DEFAULT_GRAVITY_SCALE;
+
         // Zero-GC caches
         private PointerEventData cachedPointerEventData;
         private readonly System.Collections.Generic.List<RaycastResult> uiRaycastResults = new System.Collections.Generic.List<RaycastResult>(16);
@@ -2527,6 +2540,65 @@ namespace MyProject
             AddFeverCharge(Mathf.Max(0f, pts), fromFish: true);
         }
 
+        public void AddFeverFromCrow()
+        {
+            if (IsFeverActive) return;
+            AddFeverCharge(FEVER_CHARGE_PER_CROW, fromFish: true);
+        }
+
+        public void OnFlyingCrowSlashed(bool applyAirBounce)
+        {
+            bool wasFever = IsFeverActive;
+            int coins = CROW_BASE_COIN_REWARD * CoinMultiplier;
+            GameManager.Instance?.AddCoins(coins);
+
+            if (!wasFever)
+            {
+                AddFeverFromCrow();
+            }
+
+            if (applyAirBounce && !isGrounded && !isClimbing && !isDying && rb != null)
+            {
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, Mathf.Max(rb.linearVelocity.y, 6.4f));
+                ApplySquashAndStretch(0.84f, 1.22f);
+            }
+        }
+
+        /// <summary>
+        /// Updates gravity scaling for Deep Space and upward wind lift during Stratosphere updrafts.
+        /// </summary>
+        public void ApplyBiomePhysicsStep(float dt, bool lowGravity, bool updraftActive, ref float targetVerticalVelocity)
+        {
+            if (dt <= 0f) return;
+
+            if (rb != null)
+            {
+                float targetGravity = lowGravity ? LOW_GRAVITY_SCALE : DEFAULT_GRAVITY_SCALE;
+                rb.gravityScale = Mathf.MoveTowards(rb.gravityScale, targetGravity, 1.2f * dt);
+            }
+
+            if (updraftActive && !isGrounded && !isClimbing && !isDying)
+            {
+                if (targetVerticalVelocity < UPDRAFT_MAX_RISE_SPEED)
+                {
+                    targetVerticalVelocity = Mathf.Min(
+                        UPDRAFT_MAX_RISE_SPEED,
+                        targetVerticalVelocity + UPDRAFT_ACCELERATION * dt);
+                }
+            }
+        }
+
+        public void ApplyBiomePhysicsStep(float dt, bool lowGravity, bool updraftActive)
+        {
+            if (rb == null) rb = GetComponent<Rigidbody2D>();
+            float vy = rb != null ? rb.linearVelocity.y : 0f;
+            ApplyBiomePhysicsStep(dt, lowGravity, updraftActive, ref vy);
+            if (rb != null && rb.bodyType != RigidbodyType2D.Static)
+            {
+                rb.linearVelocity = new Vector2(rb.linearVelocity.x, vy);
+            }
+        }
+
         private void AddFeverCharge(float points, bool fromFish)
         {
             if (points <= 0f || IsFeverActive) return;
@@ -2678,6 +2750,11 @@ namespace MyProject
             feverRemainingTime = 0f;
             wasFeverActive = false;
             feverSparkleTimer = 0f;
+            updraftDustTimer = 0f;
+            if (rb != null)
+            {
+                rb.gravityScale = DEFAULT_GRAVITY_SCALE;
+            }
             if (feverAuraRenderer != null)
             {
                 feverAuraRenderer.gameObject.SetActive(false);
@@ -2895,10 +2972,29 @@ namespace MyProject
             }
             else if (isTouchingWall && !isGrounded && rb.linearVelocity.y < 0f)
             {
-                // Wall slide: clamp downward fall speed
+                // Wall slide: clamp downward fall speed (softer in Deep Space low gravity)
                 isWallSliding = true;
-                targetVerticalVelocity = Mathf.Max(rb.linearVelocity.y, wallSlideSpeed);
+                float effectiveWallSlideSpeed = IsLowGravityActive
+                    ? wallSlideSpeed * LOW_GRAVITY_WALL_SLIDE_MULT
+                    : wallSlideSpeed;
+                targetVerticalVelocity = Mathf.Max(rb.linearVelocity.y, effectiveWallSlideSpeed);
                 NotifySideClimbingFragilePlatform();
+            }
+
+            ApplyBiomePhysicsStep(Time.fixedDeltaTime, IsLowGravityActive, IsInUpdraft, ref targetVerticalVelocity);
+
+            if (IsInUpdraft && !isGrounded && !isClimbing)
+            {
+                updraftDustTimer += Time.fixedDeltaTime;
+                if (updraftDustTimer >= 0.20f)
+                {
+                    updraftDustTimer = 0f;
+                    FXManager.Instance?.EmitJumpDust(transform.position + Vector3.down * 0.22f, Vector2.up);
+                }
+            }
+            else
+            {
+                updraftDustTimer = 0f;
             }
 
             // Emit subtle wall-friction dust wisps while climbing or sliding
@@ -3318,6 +3414,11 @@ namespace MyProject
             if (meleeHitStopCoroutine != null) { StopCoroutine(meleeHitStopCoroutine); meleeHitStopCoroutine = null; }
             isInvulnerable = false;
             ResetFeverState();
+            updraftDustTimer = 0f;
+            if (rb != null)
+            {
+                rb.gravityScale = DEFAULT_GRAVITY_SCALE;
+            }
 
             if (magnetAuraRenderer != null) magnetAuraRenderer.gameObject.SetActive(false);
 

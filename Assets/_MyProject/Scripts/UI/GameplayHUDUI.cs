@@ -39,6 +39,9 @@ namespace MyProject.UI
         private int lastPulsedMilestone = 0;
         private int lastDisplayedMagnetTenths = -1;
         private int lastDisplayedShieldTenths = -1;
+        private GameObject biomeGimmickBadge;
+        private Text biomeGimmickBadgeText;
+        private int lastDisplayedBiomeGimmickState = 0;
 
         [Header("Combo Fever HUD")]
         private GameObject feverGaugeCardGo;
@@ -639,12 +642,145 @@ namespace MyProject.UI
                 lastDisplayedShieldTenths = -1;
             }
 
+            int gimmickState = 0;
+            BiomeManager bm = BiomeManager.Instance;
+            if (bm != null)
+            {
+                if (bm.IsLowGravityActive) gimmickState = 3;
+                else if (bm.IsUpdraftActive) gimmickState = 2;
+                else if (bm.IsUpdraftTelegraphing) gimmickState = 1;
+            }
+            UpdateBiomeGimmickBadge(gimmickState);
+
             // Pack visible left-side badges cleanly below CoinCard without gaps or overlaps
             float nextBadgeY = -250f;
             const float badgeStepY = 64f;
             nextBadgeY = StackLeftBadge(magnetBadge, nextBadgeY, badgeStepY);
             nextBadgeY = StackLeftBadge(shieldBadge, nextBadgeY, badgeStepY);
-            StackLeftBadge(comboBadgeGo, nextBadgeY, badgeStepY);
+            nextBadgeY = StackLeftBadge(comboBadgeGo, nextBadgeY, badgeStepY);
+            StackLeftBadge(biomeGimmickBadge, nextBadgeY, badgeStepY);
+        }
+
+        public void EnsureBiomeGimmickBadge()
+        {
+            if (biomeGimmickBadge == null)
+            {
+                Transform found = transform.Find("BiomeGimmickBadge");
+                if (found != null)
+                {
+                    biomeGimmickBadge = found.gameObject;
+                    biomeGimmickBadgeText = found.Find("BiomeGimmickText")?.GetComponent<Text>();
+                }
+            }
+
+            if (biomeGimmickBadge == null)
+            {
+                biomeGimmickBadge = new GameObject("BiomeGimmickBadge", typeof(RectTransform), typeof(Image));
+                biomeGimmickBadge.transform.SetParent(transform, false);
+                RectTransform rect = biomeGimmickBadge.GetComponent<RectTransform>();
+                rect.anchorMin = new Vector2(0f, 1f);
+                rect.anchorMax = new Vector2(0f, 1f);
+                rect.pivot = new Vector2(0f, 1f);
+                rect.anchoredPosition = new Vector2(26f, -442f);
+                rect.sizeDelta = new Vector2(286f, 54f);
+
+                Image img = biomeGimmickBadge.GetComponent<Image>();
+                img.sprite = UIStyleKit.GetColoredButtonSprite(UIStyleKit.TabSkyBlue);
+                img.type = Image.Type.Sliced;
+                img.color = Color.white;
+                img.raycastTarget = false;
+
+                GameObject textGo = new GameObject("BiomeGimmickText", typeof(RectTransform), typeof(Text));
+                textGo.transform.SetParent(biomeGimmickBadge.transform, false);
+                RectTransform textRect = textGo.GetComponent<RectTransform>();
+                textRect.anchorMin = Vector2.zero;
+                textRect.anchorMax = Vector2.one;
+                textRect.sizeDelta = Vector2.zero;
+
+                biomeGimmickBadgeText = textGo.GetComponent<Text>();
+                biomeGimmickBadgeText.text = "";
+                UIStyleKit.StyleNumberText(biomeGimmickBadgeText, 21, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                biomeGimmickBadgeText.raycastTarget = false;
+
+                biomeGimmickBadge.SetActive(false);
+            }
+        }
+
+        private void UpdateBiomeGimmickBadge(int gimmickState)
+        {
+            if (gimmickState == 0)
+            {
+                if (biomeGimmickBadge != null && biomeGimmickBadge.activeSelf)
+                {
+                    biomeGimmickBadge.transform.localScale = Vector3.one;
+                    biomeGimmickBadge.SetActive(false);
+                }
+                lastDisplayedBiomeGimmickState = 0;
+                return;
+            }
+
+            if (biomeGimmickBadge == null) EnsureBiomeGimmickBadge();
+            if (biomeGimmickBadge == null) return;
+
+            if (!biomeGimmickBadge.activeSelf)
+            {
+                biomeGimmickBadge.SetActive(true);
+            }
+
+            if (gimmickState != lastDisplayedBiomeGimmickState)
+            {
+                lastDisplayedBiomeGimmickState = gimmickState;
+
+                Color bgCol;
+                string label;
+                Color txtCol;
+                bool onDark;
+
+                switch (gimmickState)
+                {
+                    case 1:
+                        bgCol = UIStyleKit.TabSkyBlue;
+                        label = "UPDRAFT SOON";
+                        txtCol = UIStyleKit.TextDarkBrown;
+                        onDark = false;
+                        break;
+                    case 2:
+                        bgCol = UIStyleKit.TabCerulean;
+                        label = "UPDRAFT! +LIFT";
+                        txtCol = UIStyleKit.TextDarkBrown;
+                        onDark = false;
+                        break;
+                    default:
+                        bgCol = UIStyleKit.TabPeriwinkle;
+                        label = "LOW GRAVITY";
+                        txtCol = UIStyleKit.TextOnDark;
+                        onDark = true;
+                        break;
+                }
+
+                Image bgImg = biomeGimmickBadge.GetComponent<Image>();
+                if (bgImg != null)
+                {
+                    bgImg.sprite = UIStyleKit.GetColoredButtonSprite(bgCol);
+                    bgImg.type = Image.Type.Sliced;
+                    bgImg.color = Color.white;
+                }
+                if (biomeGimmickBadgeText != null)
+                {
+                    biomeGimmickBadgeText.text = label;
+                    UIStyleKit.StyleNumberText(biomeGimmickBadgeText, 21, txtCol, TextAnchor.MiddleCenter, onDarkBg: onDark);
+                }
+            }
+
+            if (gimmickState == 2)
+            {
+                float pulse = 1f + Mathf.Sin(Time.unscaledTime * 10f) * 0.05f;
+                biomeGimmickBadge.transform.localScale = new Vector3(pulse, pulse, 1f);
+            }
+            else if (biomeGimmickBadge.transform.localScale != Vector3.one)
+            {
+                biomeGimmickBadge.transform.localScale = Vector3.one;
+            }
         }
 
         private static void UpdateTimedPowerupBadge(
@@ -737,6 +873,8 @@ namespace MyProject.UI
             lastDisplayedFeverPercent = -1;
             lastPoppedFeverMilestone = 0;
             lastDisplayedFeverActive = false;
+            lastDisplayedBiomeGimmickState = 0;
+            if (biomeGimmickBadge != null) biomeGimmickBadge.SetActive(false);
             if (feverEdgeGlowGo != null) feverEdgeGlowGo.SetActive(false);
             if (feverCardBgImg != null) UIStyleKit.StyleCreamCard(feverCardBgImg, goldHighlight: false);
             if (feverTitleText != null)
@@ -760,6 +898,11 @@ namespace MyProject.UI
 
         public void Hide()
         {
+            lastDisplayedBiomeGimmickState = 0;
+            if (biomeGimmickBadge != null && biomeGimmickBadge.activeSelf)
+            {
+                biomeGimmickBadge.SetActive(false);
+            }
             if (feverEdgeGlowGo != null && feverEdgeGlowGo.activeSelf)
             {
                 feverEdgeGlowGo.SetActive(false);
