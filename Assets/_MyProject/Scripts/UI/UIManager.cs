@@ -1,6 +1,8 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
 
 namespace MyProject.UI
 {
@@ -18,6 +20,15 @@ namespace MyProject.UI
         [SerializeField] private RankingUI rankingUI;
         [SerializeField] private ReviveUI reviveUI;
         [SerializeField] private CountdownUI countdownUI;
+
+        // Android Back Key Exit Confirmation Modal
+        private GameObject exitConfirmModalGo;
+        private Text exitTitleText;
+        private Text exitDescText;
+        private Text exitStayText;
+        private Text exitQuitText;
+
+        public bool IsExitConfirmModalOpen => exitConfirmModalGo != null && exitConfirmModalGo.activeSelf;
 
         private void Awake()
         {
@@ -58,6 +69,7 @@ namespace MyProject.UI
             TutorialUI.Instance?.RefreshLocalizedUI();
             SettingsUI.Instance?.RefreshLocalizedUI();
             BestHeightMarker.Instance?.RefreshLocalizedLabel();
+            RefreshExitConfirmModalLocalizedUI();
         }
 
         private void EnsureVirtualJoystickUI()
@@ -334,6 +346,277 @@ namespace MyProject.UI
             VirtualJoystickUI.Instance?.RefreshVisibility();
         }
 
+        private void Update()
+        {
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                HandleBackKeyPressed();
+            }
+        }
+
+        /// <summary>
+        /// Handles Android hardware Back button / Escape key with modal -> subscreen -> state priority.
+        /// </summary>
+        public void HandleBackKeyPressed()
+        {
+            if (IsExitConfirmModalOpen)
+            {
+                HideExitConfirmModal();
+                AudioManager.Instance?.PlayClick();
+                Haptics.Light();
+                return;
+            }
+
+            if (SettingsUI.Instance != null && SettingsUI.Instance.IsOpen)
+            {
+                SettingsUI.Instance.Hide();
+                AudioManager.Instance?.PlayClick();
+                Haptics.Light();
+                return;
+            }
+
+            if (DailyRewardUI.Instance != null && DailyRewardUI.Instance.IsOpen)
+            {
+                DailyRewardUI.Instance.Hide();
+                AudioManager.Instance?.PlayClick();
+                Haptics.Light();
+                return;
+            }
+
+            if (shopUI != null && shopUI.IsOpen)
+            {
+                HideShop();
+                AudioManager.Instance?.PlayClick();
+                Haptics.Light();
+                return;
+            }
+
+            if (missionUI != null && missionUI.IsOpen)
+            {
+                HideMissions();
+                AudioManager.Instance?.PlayClick();
+                Haptics.Light();
+                return;
+            }
+
+            if (rankingUI != null && rankingUI.IsOpen)
+            {
+                if (rankingUI.IsNameModalOpen)
+                {
+                    rankingUI.CloseNameModal();
+                }
+                else
+                {
+                    HideRanking();
+                }
+                AudioManager.Instance?.PlayClick();
+                Haptics.Light();
+                return;
+            }
+
+            if (gameOverUI != null && gameOverUI.IsPosterModalOpen)
+            {
+                gameOverUI.ClosePosterModal();
+                AudioManager.Instance?.PlayClick();
+                Haptics.Light();
+                return;
+            }
+
+            GameState state = GameManager.Instance != null ? GameManager.Instance.CurrentState : GameState.MainMenu;
+            switch (state)
+            {
+                case GameState.Playing:
+                    GameManager.Instance?.PauseGame();
+                    break;
+                case GameState.Paused:
+                    GameManager.Instance?.ResumeGame();
+                    break;
+                case GameState.Revive:
+                    // Ignore Back during active revive countdown so players do not forfeit revive accidentally.
+                    return;
+                case GameState.GameOver:
+                    GameManager.Instance?.ReturnToMainMenu();
+                    break;
+                case GameState.MainMenu:
+                default:
+                    ShowExitConfirmModal();
+                    AudioManager.Instance?.PlayClick();
+                    Haptics.Light();
+                    break;
+            }
+        }
+
+        public void ShowExitConfirmModal()
+        {
+            EnsureExitConfirmModal();
+            RefreshExitConfirmModalLocalizedUI();
+            if (exitConfirmModalGo != null)
+            {
+                exitConfirmModalGo.SetActive(true);
+                exitConfirmModalGo.transform.SetAsLastSibling();
+            }
+        }
+
+        public void HideExitConfirmModal()
+        {
+            if (exitConfirmModalGo != null && exitConfirmModalGo.activeSelf)
+            {
+                exitConfirmModalGo.SetActive(false);
+            }
+        }
+
+        private void OnConfirmExitClicked()
+        {
+            AudioManager.Instance?.PlayClick();
+            Haptics.Light();
+            SaveData.Flush();
+            PlayerPrefs.Save();
+            Application.Quit();
+        }
+
+        private void EnsureExitConfirmModal()
+        {
+            if (exitConfirmModalGo != null) return;
+
+            Transform existing = transform.Find("ExitConfirmModal");
+            if (existing != null)
+            {
+                exitConfirmModalGo = existing.gameObject;
+                Transform cardTr = existing.Find("ExitConfirmCard");
+                exitTitleText = cardTr?.Find("Title")?.GetComponent<Text>();
+                exitDescText = cardTr?.Find("Description")?.GetComponent<Text>();
+                exitStayText = cardTr?.Find("StayBtn")?.GetComponentInChildren<Text>(true);
+                exitQuitText = cardTr?.Find("QuitBtn")?.GetComponentInChildren<Text>(true);
+                return;
+            }
+
+            exitConfirmModalGo = new GameObject("ExitConfirmModal", typeof(RectTransform), typeof(Image), typeof(SafeAreaFitter));
+            exitConfirmModalGo.transform.SetParent(transform, false);
+            RectTransform overlayRt = exitConfirmModalGo.GetComponent<RectTransform>();
+            overlayRt.anchorMin = Vector2.zero;
+            overlayRt.anchorMax = Vector2.one;
+            overlayRt.offsetMin = Vector2.zero;
+            overlayRt.offsetMax = Vector2.zero;
+            exitConfirmModalGo.GetComponent<Image>().color = UIStyleKit.DimOverlayWarm;
+
+            GameObject cardGo = new GameObject("ExitConfirmCard", typeof(RectTransform), typeof(Image));
+            cardGo.transform.SetParent(exitConfirmModalGo.transform, false);
+            RectTransform cardRt = cardGo.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(780f, 460f);
+            UIStyleKit.StyleCreamCard(cardGo.GetComponent<Image>(), goldHighlight: true);
+
+            GameObject titleGo = new GameObject("Title", typeof(RectTransform), typeof(Text));
+            titleGo.transform.SetParent(cardGo.transform, false);
+            RectTransform titleRt = titleGo.GetComponent<RectTransform>();
+            titleRt.anchorMin = new Vector2(0.5f, 0.78f);
+            titleRt.anchorMax = new Vector2(0.5f, 0.78f);
+            titleRt.pivot = new Vector2(0.5f, 0.5f);
+            titleRt.sizeDelta = new Vector2(680f, 70f);
+            exitTitleText = titleGo.GetComponent<Text>();
+
+            GameObject descGo = new GameObject("Description", typeof(RectTransform), typeof(Text));
+            descGo.transform.SetParent(cardGo.transform, false);
+            RectTransform descRt = descGo.GetComponent<RectTransform>();
+            descRt.anchorMin = new Vector2(0.5f, 0.52f);
+            descRt.anchorMax = new Vector2(0.5f, 0.52f);
+            descRt.pivot = new Vector2(0.5f, 0.5f);
+            descRt.sizeDelta = new Vector2(680f, 110f);
+            exitDescText = descGo.GetComponent<Text>();
+
+            Button stayBtn = CreateExitModalButton(
+                cardGo.transform,
+                "StayBtn",
+                new Vector2(0.295f, 0.21f),
+                new Vector2(300f, 92f),
+                UIStyleKit.AccentMint,
+                out exitStayText);
+            stayBtn.onClick.AddListener(() =>
+            {
+                AudioManager.Instance?.PlayClick();
+                Haptics.Light();
+                HideExitConfirmModal();
+            });
+
+            Button quitBtn = CreateExitModalButton(
+                cardGo.transform,
+                "QuitBtn",
+                new Vector2(0.705f, 0.21f),
+                new Vector2(300f, 92f),
+                UIStyleKit.AccentCoral,
+                out exitQuitText);
+            quitBtn.onClick.AddListener(OnConfirmExitClicked);
+
+            RefreshExitConfirmModalLocalizedUI();
+            exitConfirmModalGo.SetActive(false);
+        }
+
+        private static Button CreateExitModalButton(Transform parent, string name, Vector2 anchor, Vector2 size, Color bgColor, out Text labelText)
+        {
+            GameObject btnGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(ButtonPressFeedback));
+            btnGo.transform.SetParent(parent, false);
+            RectTransform rt = btnGo.GetComponent<RectTransform>();
+            rt.anchorMin = anchor;
+            rt.anchorMax = anchor;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = size;
+
+            Button btn = btnGo.GetComponent<Button>();
+            UIStyleKit.StyleButton(btn, bgColor);
+
+            GameObject lblGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            lblGo.transform.SetParent(btnGo.transform, false);
+            RectTransform lblRt = lblGo.GetComponent<RectTransform>();
+            lblRt.anchorMin = Vector2.zero;
+            lblRt.anchorMax = Vector2.one;
+            lblRt.offsetMin = new Vector2(14f, 4f);
+            lblRt.offsetMax = new Vector2(-14f, -4f);
+            labelText = lblGo.GetComponent<Text>();
+            return btn;
+        }
+
+        private void RefreshExitConfirmModalLocalizedUI()
+        {
+            if (exitConfirmModalGo == null) return;
+
+            if (exitTitleText != null)
+            {
+                exitTitleText.text = Loc.Get("exit_title");
+                UIStyleKit.StyleHeaderText(exitTitleText, 44, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
+                ApplyBestFit(exitTitleText, 24, 44);
+            }
+            if (exitDescText != null)
+            {
+                exitDescText.text = Loc.Get("exit_desc");
+                UIStyleKit.StyleBodyText(exitDescText, 25, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
+                ApplyBestFit(exitDescText, 16, 25);
+            }
+            if (exitStayText != null)
+            {
+                exitStayText.text = Loc.Get("exit_stay");
+                UIStyleKit.StyleButtonText(exitStayText, 28, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
+                ApplyBestFit(exitStayText, 16, 28);
+            }
+            if (exitQuitText != null)
+            {
+                exitQuitText.text = Loc.Get("exit_quit");
+                UIStyleKit.StyleButtonText(exitQuitText, 28, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                ApplyBestFit(exitQuitText, 16, 28);
+            }
+        }
+
+        private static void ApplyBestFit(Text txt, int minSize, int maxSize)
+        {
+            if (txt == null) return;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Truncate;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = minSize;
+            txt.resizeTextMaxSize = maxSize;
+        }
+
         private void OnDestroy()
         {
             Loc.OnLanguageChanged -= HandleLanguageChanged;
@@ -348,6 +631,11 @@ namespace MyProject.UI
 
         private void HandleGameStateChanged(GameState newState)
         {
+            if (newState != GameState.MainMenu)
+            {
+                HideExitConfirmModal();
+            }
+
             int currentScore = GameManager.Instance != null ? GameManager.Instance.CurrentScore : 0;
             int highScore = GameManager.Instance != null ? GameManager.Instance.HighScore : 0;
 

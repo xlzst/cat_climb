@@ -29,6 +29,20 @@ namespace MyProject.UI
         private Button saveNameButton;
         private Text saveNameStatusText;
 
+        private Button shareRecordButton;
+        private Text shareRecordButtonText;
+        private GameObject recordPosterModalGo;
+        private RawImage posterPreviewImage;
+        private Text posterTitleText;
+        private Text posterSubtitleText;
+        private Button shareNowButton;
+        private Text shareNowButtonText;
+        private Button closePosterButton;
+        private Text closePosterButtonText;
+        private Texture2D generatedPosterTexture;
+
+        public bool IsPosterModalOpen => recordPosterModalGo != null && recordPosterModalGo.activeSelf;
+
         private Coroutine countUpCoroutine;
         private Coroutine cardPopCoroutine;
         private Transform summaryCardTransform;
@@ -48,6 +62,11 @@ namespace MyProject.UI
             {
                 originalRestartScale = restartButton.transform.localScale;
             }
+        }
+
+        private void OnDestroy()
+        {
+            ReleasePosterTexture();
         }
 
         private void Update()
@@ -71,6 +90,21 @@ namespace MyProject.UI
             {
                 homeButton.onClick.RemoveListener(OnHomeClicked);
                 homeButton.onClick.AddListener(OnHomeClicked);
+            }
+            if (shareRecordButton != null)
+            {
+                shareRecordButton.onClick.RemoveListener(OpenPosterModal);
+                shareRecordButton.onClick.AddListener(OpenPosterModal);
+            }
+            if (shareNowButton != null)
+            {
+                shareNowButton.onClick.RemoveListener(OnShareNowClicked);
+                shareNowButton.onClick.AddListener(OnShareNowClicked);
+            }
+            if (closePosterButton != null)
+            {
+                closePosterButton.onClick.RemoveListener(ClosePosterModal);
+                closePosterButton.onClick.AddListener(ClosePosterModal);
             }
         }
 
@@ -231,6 +265,47 @@ namespace MyProject.UI
                     ApplyBestFit(txt, 15, 25);
                 }
             }
+
+            if (shareRecordButtonText != null)
+            {
+                shareRecordButtonText.text = Loc.Get("gameover_share");
+                UIStyleKit.StyleButtonText(shareRecordButtonText, 25, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                ApplyBestFit(shareRecordButtonText, 15, 25);
+            }
+
+            ApplyPosterModalLocalizedTexts(isNewRecord);
+        }
+
+        private void ApplyPosterModalLocalizedTexts(bool isNewRecord)
+        {
+            if (posterTitleText != null)
+            {
+                posterTitleText.text = Loc.Get("share_preview_title");
+                UIStyleKit.StyleHeaderText(posterTitleText, 40, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
+                ApplyBestFit(posterTitleText, 22, 40);
+            }
+
+            if (posterSubtitleText != null)
+            {
+                posterSubtitleText.text = isNewRecord ? Loc.Get("share_card_new_best") : Loc.Get("share_card_subtitle");
+                Color subCol = isNewRecord ? UIStyleKit.AccentGoldDark : UIStyleKit.TextMutedBrown;
+                UIStyleKit.StyleBodyText(posterSubtitleText, 24, subCol, TextAnchor.MiddleCenter, FontStyle.Bold);
+                ApplyBestFit(posterSubtitleText, 15, 24);
+            }
+
+            if (shareNowButtonText != null)
+            {
+                shareNowButtonText.text = Loc.Get("share_now_btn");
+                UIStyleKit.StyleButtonText(shareNowButtonText, 28, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
+                ApplyBestFit(shareNowButtonText, 16, 28);
+            }
+
+            if (closePosterButtonText != null)
+            {
+                closePosterButtonText.text = Loc.Get("close");
+                UIStyleKit.StyleButtonText(closePosterButtonText, 28, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                ApplyBestFit(closePosterButtonText, 16, 28);
+            }
         }
 
         private static void ApplyBestFit(Text txt, int minSize, int maxSize)
@@ -332,9 +407,98 @@ namespace MyProject.UI
                 restartButton.transform.localScale = originalRestartScale;
             }
 
+            ClosePosterModal();
+            ReleasePosterTexture();
+
             if (gameOverPanel != null)
             {
                 gameOverPanel.SetActive(false);
+            }
+        }
+
+        public void OpenPosterModal()
+        {
+            EnsureUIReferences();
+            BindButtons();
+
+            ReleasePosterTexture();
+
+            string playerName = (SaveData.Current != null && !string.IsNullOrWhiteSpace(SaveData.Current.playerName))
+                ? SaveData.Current.playerName
+                : "CLIMBER";
+            string skinId = (SaveData.Current != null && !string.IsNullOrEmpty(SaveData.Current.selectedSkin))
+                ? SaveData.Current.selectedSkin
+                : "orange";
+            string hatId = SaveData.Current != null ? SaveData.Current.selectedHat : "none";
+            string skyId = SaveData.Current != null ? SaveData.Current.selectedSky : "night";
+
+            var stats = GameManager.Instance != null ? GameManager.Instance.CurrentRunStats : default;
+            bool isNewBest = lastFinalMeters > 0 && lastFinalMeters >= lastBestMeters;
+            int displayBest = Mathf.Max(lastBestMeters, lastFinalMeters);
+
+            generatedPosterTexture = ShareCardGenerator.GeneratePosterTexture(
+                lastFinalMeters,
+                displayBest,
+                isNewBest,
+                stats.sessionCoins,
+                stats.maxCombo,
+                playerName,
+                skinId,
+                hatId,
+                skyId);
+
+            if (posterPreviewImage != null)
+            {
+                posterPreviewImage.texture = generatedPosterTexture;
+                posterPreviewImage.color = Color.white;
+            }
+
+            ApplyPosterModalLocalizedTexts(isNewBest);
+
+            if (recordPosterModalGo != null)
+            {
+                recordPosterModalGo.SetActive(true);
+                recordPosterModalGo.transform.SetAsLastSibling();
+            }
+
+            AudioManager.Instance?.PlayClick();
+            Haptics.Light();
+        }
+
+        public void ClosePosterModal()
+        {
+            if (recordPosterModalGo != null && recordPosterModalGo.activeSelf)
+            {
+                recordPosterModalGo.SetActive(false);
+            }
+        }
+
+        private void OnShareNowClicked()
+        {
+            AudioManager.Instance?.PlayClick();
+            Haptics.Light();
+            bool isNewBest = lastFinalMeters > 0 && lastFinalMeters >= lastBestMeters;
+            ShareCardGenerator.ShareRecordCard(generatedPosterTexture, lastFinalMeters, isNewBest);
+            UIManager.Instance?.ShowToast(Loc.Get("share_card_saved_toast"), UIStyleKit.AccentMint);
+        }
+
+        private void ReleasePosterTexture()
+        {
+            if (posterPreviewImage != null)
+            {
+                posterPreviewImage.texture = null;
+            }
+            if (generatedPosterTexture != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(generatedPosterTexture);
+                }
+                else
+                {
+                    DestroyImmediate(generatedPosterTexture);
+                }
+                generatedPosterTexture = null;
             }
         }
 
@@ -666,10 +830,10 @@ namespace MyProject.UI
             if (homeButton != null)
             {
                 RectTransform rt = homeButton.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.5f, 0.095f);
-                rt.anchorMax = new Vector2(0.5f, 0.095f);
+                rt.anchorMin = new Vector2(0.305f, 0.095f);
+                rt.anchorMax = new Vector2(0.305f, 0.095f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(380f, 82f);
+                rt.sizeDelta = new Vector2(376f, 82f);
                 rt.anchoredPosition = Vector2.zero;
 
                 UIStyleKit.StyleButton(homeButton, UIStyleKit.WoodFrameBase);
@@ -679,8 +843,193 @@ namespace MyProject.UI
                 {
                     txt.text = Loc.Get("gameover_main_menu");
                     UIStyleKit.StyleButtonText(txt, 25, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                    ApplyBestFit(txt, 15, 25);
                 }
             }
+
+            // 9. Share Record Card Button ("SHARE CARD") - Right beside HomeButton
+            EnsureShareRecordButton();
+
+            // 10. Record Poster Modal Overlay (Preview + Share Now + Close)
+            EnsureRecordPosterModal();
+        }
+
+        private void EnsureShareRecordButton()
+        {
+            if (gameOverPanel == null) return;
+
+            if (shareRecordButton == null)
+            {
+                Transform existingShare = gameOverPanel.transform.Find("ShareRecordButton");
+                if (existingShare != null)
+                {
+                    shareRecordButton = existingShare.GetComponent<Button>();
+                    shareRecordButtonText = existingShare.GetComponentInChildren<Text>(true);
+                }
+            }
+
+            if (shareRecordButton == null)
+            {
+                GameObject shareGo = new GameObject("ShareRecordButton", typeof(RectTransform), typeof(Image), typeof(Button), typeof(ButtonPressFeedback));
+                shareGo.transform.SetParent(gameOverPanel.transform, false);
+                shareRecordButton = shareGo.GetComponent<Button>();
+
+                GameObject txtGo = new GameObject("ShareBtnText", typeof(RectTransform), typeof(Text));
+                txtGo.transform.SetParent(shareGo.transform, false);
+                RectTransform txtRt = txtGo.GetComponent<RectTransform>();
+                txtRt.anchorMin = Vector2.zero;
+                txtRt.anchorMax = Vector2.one;
+                txtRt.offsetMin = new Vector2(56f, 4f);
+                txtRt.offsetMax = new Vector2(-14f, -4f);
+                shareRecordButtonText = txtGo.GetComponent<Text>();
+            }
+
+            if (shareRecordButton != null)
+            {
+                RectTransform rt = shareRecordButton.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.695f, 0.095f);
+                rt.anchorMax = new Vector2(0.695f, 0.095f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(376f, 82f);
+                rt.anchoredPosition = Vector2.zero;
+
+                UIStyleKit.StyleButton(shareRecordButton, UIStyleKit.BtnBlue);
+                UIStyleKit.EnsureIconChild(
+                    shareRecordButton.transform,
+                    "ShareIcon",
+                    UIStyleKit.GetShareIcon(),
+                    new Vector2(0.14f, 0.52f),
+                    new Vector2(32f, 32f),
+                    Color.white);
+
+                if (shareRecordButtonText == null)
+                {
+                    shareRecordButtonText = shareRecordButton.GetComponentInChildren<Text>(true);
+                }
+                if (shareRecordButtonText != null)
+                {
+                    shareRecordButtonText.text = Loc.Get("gameover_share");
+                    UIStyleKit.StyleButtonText(shareRecordButtonText, 25, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                    ApplyBestFit(shareRecordButtonText, 15, 25);
+                }
+            }
+        }
+
+        private void EnsureRecordPosterModal()
+        {
+            if (gameOverPanel == null) return;
+
+            Transform existingModal = gameOverPanel.transform.Find("RecordPosterModal");
+            if (existingModal != null)
+            {
+                recordPosterModalGo = existingModal.gameObject;
+                Transform cardTr = existingModal.Find("PosterCard");
+                posterTitleText = cardTr?.Find("PosterTitle")?.GetComponent<Text>();
+                posterPreviewImage = cardTr?.Find("PosterPreview")?.GetComponent<RawImage>();
+                posterSubtitleText = cardTr?.Find("PosterSubtitle")?.GetComponent<Text>();
+                shareNowButton = cardTr?.Find("ShareNowBtn")?.GetComponent<Button>();
+                shareNowButtonText = shareNowButton != null ? shareNowButton.GetComponentInChildren<Text>(true) : null;
+                closePosterButton = cardTr?.Find("ClosePosterBtn")?.GetComponent<Button>();
+                closePosterButtonText = closePosterButton != null ? closePosterButton.GetComponentInChildren<Text>(true) : null;
+                return;
+            }
+
+            recordPosterModalGo = new GameObject("RecordPosterModal", typeof(RectTransform), typeof(Image));
+            recordPosterModalGo.transform.SetParent(gameOverPanel.transform, false);
+            RectTransform modalRt = recordPosterModalGo.GetComponent<RectTransform>();
+            modalRt.anchorMin = Vector2.zero;
+            modalRt.anchorMax = Vector2.one;
+            modalRt.offsetMin = Vector2.zero;
+            modalRt.offsetMax = Vector2.zero;
+            recordPosterModalGo.GetComponent<Image>().color = UIStyleKit.DimOverlayWarm;
+
+            GameObject cardGo = new GameObject("PosterCard", typeof(RectTransform), typeof(Image));
+            cardGo.transform.SetParent(recordPosterModalGo.transform, false);
+            RectTransform cardRt = cardGo.GetComponent<RectTransform>();
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.sizeDelta = new Vector2(760f, 1020f);
+            UIStyleKit.StyleCreamCard(cardGo.GetComponent<Image>(), goldHighlight: true);
+
+            GameObject titleGo = new GameObject("PosterTitle", typeof(RectTransform), typeof(Text));
+            titleGo.transform.SetParent(cardGo.transform, false);
+            RectTransform titleRt = titleGo.GetComponent<RectTransform>();
+            titleRt.anchorMin = new Vector2(0.5f, 0.92f);
+            titleRt.anchorMax = new Vector2(0.5f, 0.92f);
+            titleRt.pivot = new Vector2(0.5f, 0.5f);
+            titleRt.sizeDelta = new Vector2(680f, 64f);
+            posterTitleText = titleGo.GetComponent<Text>();
+
+            GameObject frameGo = new GameObject("PosterPreviewFrame", typeof(RectTransform), typeof(Image));
+            frameGo.transform.SetParent(cardGo.transform, false);
+            RectTransform frameRt = frameGo.GetComponent<RectTransform>();
+            frameRt.anchorMin = new Vector2(0.5f, 0.55f);
+            frameRt.anchorMax = new Vector2(0.5f, 0.55f);
+            frameRt.pivot = new Vector2(0.5f, 0.5f);
+            frameRt.sizeDelta = new Vector2(466f, 616f);
+            UIStyleKit.StyleInsetSlot(frameGo.GetComponent<Image>(), UIStyleKit.WoodShadow);
+
+            GameObject previewGo = new GameObject("PosterPreview", typeof(RectTransform), typeof(RawImage));
+            previewGo.transform.SetParent(cardGo.transform, false);
+            RectTransform prevRt = previewGo.GetComponent<RectTransform>();
+            prevRt.anchorMin = new Vector2(0.5f, 0.55f);
+            prevRt.anchorMax = new Vector2(0.5f, 0.55f);
+            prevRt.pivot = new Vector2(0.5f, 0.5f);
+            prevRt.sizeDelta = new Vector2(450f, 600f);
+            posterPreviewImage = previewGo.GetComponent<RawImage>();
+
+            GameObject subGo = new GameObject("PosterSubtitle", typeof(RectTransform), typeof(Text));
+            subGo.transform.SetParent(cardGo.transform, false);
+            RectTransform subRt = subGo.GetComponent<RectTransform>();
+            subRt.anchorMin = new Vector2(0.5f, 0.21f);
+            subRt.anchorMax = new Vector2(0.5f, 0.21f);
+            subRt.pivot = new Vector2(0.5f, 0.5f);
+            subRt.sizeDelta = new Vector2(680f, 44f);
+            posterSubtitleText = subGo.GetComponent<Text>();
+
+            shareNowButton = CreateModalActionButton(
+                cardGo.transform,
+                "ShareNowBtn",
+                new Vector2(0.309f, 0.095f),
+                new Vector2(360f, 88f),
+                UIStyleKit.AccentMint,
+                out shareNowButtonText);
+
+            closePosterButton = CreateModalActionButton(
+                cardGo.transform,
+                "ClosePosterBtn",
+                new Vector2(0.753f, 0.095f),
+                new Vector2(266f, 88f),
+                UIStyleKit.WoodFrameBase,
+                out closePosterButtonText);
+
+            ApplyPosterModalLocalizedTexts(lastFinalMeters > 0 && lastFinalMeters >= lastBestMeters);
+            recordPosterModalGo.SetActive(false);
+        }
+
+        private static Button CreateModalActionButton(Transform parent, string name, Vector2 anchor, Vector2 size, Color bgColor, out Text labelText)
+        {
+            GameObject btnGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button), typeof(ButtonPressFeedback));
+            btnGo.transform.SetParent(parent, false);
+            RectTransform rt = btnGo.GetComponent<RectTransform>();
+            rt.anchorMin = anchor;
+            rt.anchorMax = anchor;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = size;
+
+            Button btn = btnGo.GetComponent<Button>();
+            UIStyleKit.StyleButton(btn, bgColor);
+
+            GameObject lblGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
+            lblGo.transform.SetParent(btnGo.transform, false);
+            RectTransform lblRt = lblGo.GetComponent<RectTransform>();
+            lblRt.anchorMin = Vector2.zero;
+            lblRt.anchorMax = Vector2.one;
+            lblRt.offsetMin = new Vector2(14f, 4f);
+            lblRt.offsetMax = new Vector2(-14f, -4f);
+            labelText = lblGo.GetComponent<Text>();
+            return btn;
         }
 
         private void EnsurePerRunNicknameRow(Transform summaryCardTr)

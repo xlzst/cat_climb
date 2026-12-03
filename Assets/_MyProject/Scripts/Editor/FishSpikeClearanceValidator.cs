@@ -1052,6 +1052,81 @@ namespace MyProject.Editor
                             langRow != null && prevBtnTr != null && valBtnTr != null && nextBtnTr != null && privacyBtnTr != null && stepperCycledAllSix,
                             "SettingsUI builds 6-language < LANGUAGE > stepper + PrivacyPolicyBtn and routes LangValueLabel fonts across all 6 scripts");
                     }
+
+                    // M) Share Record Card & Android Back Key Exit Flow Self-Tests
+                    Texture2D posterTex = MyProject.UI.ShareCardGenerator.GeneratePosterTexture(
+                        245, 245, true, 32, 6, "KITTY", "orange", "crown", "night");
+                    bool posterDimsOk = posterTex != null &&
+                        posterTex.width == MyProject.UI.ShareCardGenerator.POSTER_WIDTH &&
+                        posterTex.height == MyProject.UI.ShareCardGenerator.POSTER_HEIGHT;
+                    bool posterNonUniform = false;
+                    if (posterDimsOk)
+                    {
+                        Color corner = posterTex.GetPixel(4, 4);
+                        Color center = posterTex.GetPixel(posterTex.width / 2, posterTex.height / 2);
+                        Color scoreBand = posterTex.GetPixel(posterTex.width / 2, 434);
+                        posterNonUniform = corner != center || center != scoreBand;
+                    }
+
+                    string testPngPath = MyProject.UI.ShareCardGenerator.SavePosterPng(posterTex, "cat_climb_validator_poster.png");
+                    bool pngHeaderValid = false;
+                    if (!string.IsNullOrEmpty(testPngPath) && System.IO.File.Exists(testPngPath))
+                    {
+                        byte[] bytes = System.IO.File.ReadAllBytes(testPngPath);
+                        pngHeaderValid = bytes.Length > 8 &&
+                            bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47 &&
+                            bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A;
+                        System.IO.File.Delete(testPngPath);
+                    }
+                    if (posterTex != null) Object.DestroyImmediate(posterTex);
+
+                    AssertTrue(
+                        posterDimsOk && posterNonUniform && pngHeaderValid,
+                        "ShareCardGenerator renders 540x720 non-uniform poster PNG with valid PNG signature and cleans up cleanly");
+
+                    GameObject goTestObj = new GameObject("TestGameOverShareUI", typeof(RectTransform));
+                    goTestObj.transform.SetParent(tempHost.transform, false);
+                    MyProject.UI.GameOverUI goTest = goTestObj.AddComponent<MyProject.UI.GameOverUI>();
+                    goTest.Show(245, 200);
+                    Transform shareBtnTr = goTestObj.transform.Find("ShareRecordButton");
+                    Transform posterModalTr = goTestObj.transform.Find("RecordPosterModal");
+                    goTest.OpenPosterModal();
+                    bool modalOpened = goTest.IsPosterModalOpen;
+                    UnityEngine.UI.RawImage previewRaw = posterModalTr != null
+                        ? posterModalTr.Find("PosterCard/PosterPreview")?.GetComponent<UnityEngine.UI.RawImage>()
+                        : null;
+                    bool previewHasTex = previewRaw != null && previewRaw.texture != null;
+                    goTest.ClosePosterModal();
+                    bool modalClosed = !goTest.IsPosterModalOpen;
+                    goTest.Hide();
+
+                    AssertTrue(
+                        shareBtnTr != null && posterModalTr != null && modalOpened && previewHasTex && modalClosed,
+                        "GameOverUI builds ShareRecordButton + RecordPosterModal and previews generated poster texture");
+
+                    MyProject.UI.UIManager activeUiMgr = MyProject.UI.UIManager.Instance;
+                    if (activeUiMgr == null)
+                    {
+                        GameObject uiMgrGo = new GameObject("TestUIManagerBackKey", typeof(RectTransform));
+                        uiMgrGo.transform.SetParent(tempHost.transform, false);
+                        activeUiMgr = uiMgrGo.AddComponent<MyProject.UI.UIManager>();
+                    }
+                    if (activeUiMgr != null && MyProject.UI.SettingsUI.Instance != null)
+                    {
+                        MyProject.UI.SettingsUI.Instance.Show();
+                        activeUiMgr.HandleBackKeyPressed();
+                        bool closedSettingsFirst = !MyProject.UI.SettingsUI.Instance.IsOpen && !activeUiMgr.IsExitConfirmModalOpen;
+
+                        activeUiMgr.HandleBackKeyPressed();
+                        bool openedExitModal = activeUiMgr.IsExitConfirmModalOpen;
+
+                        activeUiMgr.HandleBackKeyPressed();
+                        bool closedExitModal = !activeUiMgr.IsExitConfirmModalOpen;
+
+                        AssertTrue(
+                            closedSettingsFirst && openedExitModal && closedExitModal,
+                            "UIManager.HandleBackKeyPressed closes open SettingsUI first, then opens and closes ExitConfirmModal on MainMenu");
+                    }
                 }
                 finally
                 {
