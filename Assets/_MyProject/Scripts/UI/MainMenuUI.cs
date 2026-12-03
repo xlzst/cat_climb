@@ -308,13 +308,16 @@ namespace MyProject.UI
                 Text playLbl = playButton.GetComponentInChildren<Text>(true);
                 if (playLbl != null)
                 {
-                    playLbl.text = "TAP TO PLAY";
+                    playLbl.text = Loc.Get("menu_tap_to_play");
                     RectTransform lblRt = playLbl.GetComponent<RectTransform>();
                     lblRt.anchorMin = new Vector2(0.04f, 0.05f);
                     lblRt.anchorMax = new Vector2(0.82f, 0.95f);
                     lblRt.offsetMin = Vector2.zero;
                     lblRt.offsetMax = Vector2.zero;
                     UIStyleKit.StyleHeaderText(playLbl, 48, new Color(1f, 0.92f, 0.64f, 1f), TextAnchor.MiddleCenter, addShadow: true);
+                    playLbl.resizeTextForBestFit = true;
+                    playLbl.resizeTextMinSize = 28;
+                    playLbl.resizeTextMaxSize = 48;
                 }
 
                 UIStyleKit.EnsureIconChild(
@@ -327,9 +330,9 @@ namespace MyProject.UI
             }
 
             // 8. Bottom 3-Button Warm Wood Navigation Dock with Corner Ribbons (Y = 0.115)
-            ConfigureDockButton(skinsButton, new Vector2(0.195f, 0.115f), UIStyleKit.GetWardrobeIcon(), "SHOP", UIStyleKit.AccentCoral);
-            ConfigureDockButton(missionButton, new Vector2(0.500f, 0.115f), UIStyleKit.GetScrollIcon(), "MISSIONS", UIStyleKit.AccentMint);
-            ConfigureDockButton(rankingButton, new Vector2(0.805f, 0.115f), UIStyleKit.GetTrophyIcon(), "RANKING", UIStyleKit.AccentMint);
+            ConfigureDockButton(skinsButton, new Vector2(0.195f, 0.115f), UIStyleKit.GetWardrobeIcon(), Loc.Get("menu_shop"), UIStyleKit.AccentCoral);
+            ConfigureDockButton(missionButton, new Vector2(0.500f, 0.115f), UIStyleKit.GetScrollIcon(), Loc.Get("menu_missions"), UIStyleKit.AccentMint);
+            ConfigureDockButton(rankingButton, new Vector2(0.805f, 0.115f), UIStyleKit.GetTrophyIcon(), Loc.Get("menu_ranking"), UIStyleKit.AccentMint);
 
             // Notification badge on Shop dock button when any permanent upgrade is affordable
             if (skinsButton != null && shopUpgradeBadge == null)
@@ -364,7 +367,7 @@ namespace MyProject.UI
                     ubtRt.sizeDelta = Vector2.zero;
 
                     shopUpgradeBadgeText = ubTxtGo.GetComponent<Text>();
-                    shopUpgradeBadgeText.text = "UP!";
+                    shopUpgradeBadgeText.text = Loc.Get("menu_badge_up");
                     shopUpgradeBadgeText.raycastTarget = false;
                     UIStyleKit.StyleNumberText(shopUpgradeBadgeText, 21, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
                 }
@@ -566,6 +569,60 @@ namespace MyProject.UI
             }
         }
 
+        public void RefreshLocalizedUI()
+        {
+            if (!layoutInitialized) return;
+
+            if (playButton != null)
+            {
+                Text playLbl = playButton.GetComponentInChildren<Text>(true);
+                if (playLbl != null)
+                {
+                    playLbl.text = Loc.Get("menu_tap_to_play");
+                    UIStyleKit.StyleHeaderText(playLbl, 48, new Color(1f, 0.92f, 0.64f, 1f), TextAnchor.MiddleCenter, addShadow: true);
+                }
+            }
+
+            UpdateDockLabel(skinsButton, Loc.Get("menu_shop"));
+            UpdateDockLabel(missionButton, Loc.Get("menu_missions"));
+            UpdateDockLabel(rankingButton, Loc.Get("menu_ranking"));
+
+            if (menuCoinText != null)
+            {
+                UIStyleKit.StyleNumberText(menuCoinText, 30, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft);
+            }
+            if (highScoreText != null)
+            {
+                UIStyleKit.StyleNumberText(highScoreText, 27, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+            }
+            if (shopUpgradeBadgeText != null)
+            {
+                UIStyleKit.StyleNumberText(shopUpgradeBadgeText, 21, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+            }
+            if (missionAlertText != null)
+            {
+                UIStyleKit.StyleNumberText(missionAlertText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
+            }
+
+            int bestMeters = GameManager.Instance != null ? GameManager.Instance.HighScore : SaveData.Current.bestMeters;
+            UpdateHighScore(bestMeters);
+            UpdateCoinPill();
+            UpdateMissionButtonBadge();
+            UpdateShopUpgradeBadge();
+            UpdateBoosterPillsVisual();
+        }
+
+        private static void UpdateDockLabel(Button btn, string label)
+        {
+            if (btn == null) return;
+            Text lbl = btn.GetComponentInChildren<Text>(true);
+            if (lbl != null)
+            {
+                lbl.text = label;
+                UIStyleKit.StyleButtonText(lbl, 23, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+            }
+        }
+
         public void Show(int highScore)
         {
             EnsurePixelMenuLayout();
@@ -575,12 +632,8 @@ namespace MyProject.UI
                 menuPanel.SetActive(true);
             }
 
+            RefreshLocalizedUI();
             UpdateHighScore(highScore);
-            UpdateCoinPill();
-            UpdateSoundButtonVisual();
-            UpdateMissionButtonBadge();
-            UpdateShopUpgradeBadge();
-            UpdateBoosterPillsVisual();
         }
 
         public void RefreshCoinPill()
@@ -614,7 +667,7 @@ namespace MyProject.UI
                     trayTr,
                     "ShieldBoosterBtn",
                     new Vector2(-102f, 0f),
-                    "SHIELD",
+                    Loc.Get("booster_shield"),
                     SHIELD_BOOSTER_COST,
                     UIStyleKit.GetShieldIcon(),
                     out shieldBoosterText,
@@ -631,7 +684,7 @@ namespace MyProject.UI
                     trayTr,
                     "SpringBoosterBtn",
                     new Vector2(102f, 0f),
-                    "SPRING",
+                    Loc.Get("booster_spring"),
                     SPRING_BOOSTER_COST,
                     UIStyleKit.GetSpringIcon(),
                     out springBoosterText,
@@ -740,7 +793,7 @@ namespace MyProject.UI
                 shieldBoosterSubText,
                 shieldBoosterFishIcon,
                 isShieldBoosterSelected,
-                "SHIELD",
+                Loc.Get("booster_shield"),
                 SHIELD_BOOSTER_COST);
 
             UpdateSingleBoosterCard(
@@ -749,7 +802,7 @@ namespace MyProject.UI
                 springBoosterSubText,
                 springBoosterFishIcon,
                 isSpringBoosterSelected,
-                "SPRING",
+                Loc.Get("booster_spring"),
                 SPRING_BOOSTER_COST);
         }
 
@@ -796,7 +849,7 @@ namespace MyProject.UI
                 {
                     sRt.anchorMin = new Vector2(0.08f, 0.13f);
                     sRt.anchorMax = new Vector2(0.92f, 0.30f);
-                    subTxt.text = "READY!";
+                    subTxt.text = Loc.Get("booster_ready");
                     UIStyleKit.StyleNumberText(subTxt, 20, UIStyleKit.AccentMintDark, TextAnchor.MiddleCenter);
                 }
                 else
@@ -816,7 +869,7 @@ namespace MyProject.UI
 
             if (!isShieldBoosterSelected && totalCoins < totalNeeded)
             {
-                UIManager.Instance?.ShowToast($"NEED {SHIELD_BOOSTER_COST} FISH FOR SHIELD!", UIStyleKit.AccentCoral);
+                UIManager.Instance?.ShowToast(Loc.Format("toast_need_shield", SHIELD_BOOSTER_COST), UIStyleKit.AccentCoral);
                 AudioManager.Instance?.PlayError();
                 Haptics.Warning();
                 return;
@@ -835,7 +888,7 @@ namespace MyProject.UI
 
             if (!isSpringBoosterSelected && totalCoins < totalNeeded)
             {
-                UIManager.Instance?.ShowToast($"NEED {SPRING_BOOSTER_COST} FISH FOR SUPER-SPRING!", UIStyleKit.AccentCoral);
+                UIManager.Instance?.ShowToast(Loc.Format("toast_need_spring", SPRING_BOOSTER_COST), UIStyleKit.AccentCoral);
                 AudioManager.Instance?.PlayError();
                 Haptics.Warning();
                 return;
@@ -862,7 +915,7 @@ namespace MyProject.UI
             Text btnText = missionButton.GetComponentInChildren<Text>();
             if (btnText != null)
             {
-                btnText.text = "MISSIONS";
+                btnText.text = Loc.Get("menu_missions");
                 btnText.color = UIStyleKit.TextOnDark;
             }
 
@@ -887,7 +940,7 @@ namespace MyProject.UI
             shopUpgradeBadge.SetActive(canAfford);
             if (canAfford && shopUpgradeBadgeText != null)
             {
-                shopUpgradeBadgeText.text = "UP!";
+                shopUpgradeBadgeText.text = Loc.Get("menu_badge_up");
             }
         }
 
@@ -903,7 +956,7 @@ namespace MyProject.UI
         {
             if (highScoreText != null)
             {
-                highScoreText.text = $"BEST: {highScore}m";
+                highScoreText.text = Loc.Format("best_meters_colon", highScore);
             }
             UpdateCoinPill();
             UpdateShopUpgradeBadge();
@@ -919,7 +972,7 @@ namespace MyProject.UI
             {
                 if (GameManager.Instance != null && !GameManager.Instance.TrySpendCoins(boosterTotal))
                 {
-                    UIManager.Instance?.ShowToast($"NEED {boosterTotal} FISH COINS!", UIStyleKit.AccentCoral);
+                    UIManager.Instance?.ShowToast(Loc.Format("toast_need_fish", boosterTotal), UIStyleKit.AccentCoral);
                     AudioManager.Instance?.PlayError();
                     Haptics.Warning();
                     isShieldBoosterSelected = false;

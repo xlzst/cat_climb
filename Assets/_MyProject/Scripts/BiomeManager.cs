@@ -374,28 +374,7 @@ namespace MyProject
 
         private string GetTierDisplayName(int tierIdx)
         {
-            if (isSunsetMode)
-            {
-                return tierIdx switch
-                {
-                    0 => "SUNSET ALLEY",
-                    1 => "DUSK SKYLINE",
-                    2 => "TWILIGHT",
-                    _ => "COSMIC NIGHT"
-                };
-            }
-            if (isDayMode)
-            {
-                return tierIdx switch
-                {
-                    0 => "SUNNY ALLEY",
-                    1 => "BLUE SKYLINE",
-                    2 => "STRATOSPHERE",
-                    _ => "DEEP SPACE"
-                };
-            }
-
-            return biomes[Mathf.Clamp(tierIdx, 0, biomes.Length - 1)].name;
+            return Loc.GetBiomeName(tierIdx, isDayMode, isSunsetMode);
         }
 
         private void EnsureConnectedPanoramaStack()
@@ -1375,10 +1354,10 @@ namespace MyProject
                     string reachedTitle = GetTierDisplayName(activeIndex);
                     string toastMsg = activeIndex switch
                     {
-                        1 => $"{reachedTitle}! SLASH CROWS!",
-                        2 => $"{reachedTitle}! CATCH UPDRAFTS!",
-                        3 => $"{reachedTitle}! LOW GRAVITY!",
-                        _ => $"BIOME: {reachedTitle}!"
+                        1 => Loc.Format("biome_toast_crows", reachedTitle),
+                        2 => Loc.Format("biome_toast_updrafts", reachedTitle),
+                        3 => Loc.Format("biome_toast_lowgrav", reachedTitle),
+                        _ => Loc.Format("biome_toast_generic", reachedTitle)
                     };
                     UI.UIManager.Instance?.ShowToast(toastMsg, new Color(0.9f, 0.7f, 1f, 1f));
                     AudioManager.Instance?.PlayStreak();

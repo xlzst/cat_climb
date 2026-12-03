@@ -233,7 +233,7 @@ namespace MyProject
 
             if (isGolden)
             {
-                string label = multiplier > 1 ? $"2x +{awardedCoins} GOLD!" : $"+{awardedCoins} GOLD!";
+                string label = multiplier > 1 ? Loc.Format("floating_gold_2x", awardedCoins) : Loc.Format("floating_gold", awardedCoins);
                 float scale = multiplier > 1 ? 1.48f : 1.35f;
                 FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.35f, label, new Color(1f, 0.88f, 0.2f), scale);
                 FXManager.Instance?.EmitCoinSparkle(transform.position);
@@ -242,7 +242,7 @@ namespace MyProject
             }
             else
             {
-                string label = multiplier > 1 ? $"2x +{awardedCoins}!" : $"+{awardedCoins}";
+                string label = multiplier > 1 ? Loc.Format("floating_fish_2x", awardedCoins) : $"+{awardedCoins}";
                 Color col = multiplier > 1 ? new Color(1f, 0.88f, 0.22f, 1f) : new Color(0.45f, 0.95f, 1f);
                 float scale = multiplier > 1 ? 1.22f : 1.0f;
                 FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.35f, label, col, scale);

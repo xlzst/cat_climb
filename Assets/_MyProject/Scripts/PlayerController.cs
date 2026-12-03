@@ -1676,7 +1676,7 @@ namespace MyProject
         public void ApplySuperSpringBooster()
         {
             LaunchFromSpring(17f, 3.0f);
-            FXManager.Instance?.SpawnFloatingText(transform.position, "SUPER BOOST!", new Color(1f, 0.88f, 0.25f, 1f), 1.4f);
+            FXManager.Instance?.SpawnFloatingText(transform.position, Loc.Get("floating_super_boost"), new Color(1f, 0.88f, 0.25f, 1f), 1.4f);
             AudioManager.Instance?.PlaySpring();
             Haptics.Medium();
         }
@@ -2271,7 +2271,7 @@ namespace MyProject
             if (IsFeverActive)
             {
                 if (magnetAuraRenderer != null) magnetAuraRenderer.gameObject.SetActive(false);
-                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, "MAGNET SAVED!", new Color(1f, 0.55f, 0.35f, 1f), 1.25f);
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, Loc.Get("floating_magnet_saved"), new Color(1f, 0.55f, 0.35f, 1f), 1.25f);
             }
             else
             {
@@ -2280,7 +2280,7 @@ namespace MyProject
                 {
                     magnetAuraRenderer.gameObject.SetActive(true);
                 }
-                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, "MAGNET!", new Color(1f, 0.42f, 0.35f, 1f), 1.3f);
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, Loc.Get("floating_magnet"), new Color(1f, 0.42f, 0.35f, 1f), 1.3f);
             }
             FXManager.Instance?.EmitCoinSparkle(transform.position);
             Haptics.Light();
@@ -2293,7 +2293,7 @@ namespace MyProject
             if (IsFeverActive)
             {
                 if (shieldBubbleRenderer != null) shieldBubbleRenderer.gameObject.SetActive(false);
-                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, "SHIELD SAVED!", new Color(0.28f, 0.96f, 1.0f, 1f), 1.25f);
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, Loc.Get("floating_shield_saved"), new Color(0.28f, 0.96f, 1.0f, 1f), 1.25f);
             }
             else
             {
@@ -2302,7 +2302,7 @@ namespace MyProject
                 {
                     shieldBubbleRenderer.gameObject.SetActive(true);
                 }
-                UIManager.Instance?.ShowToast("CATNIP SHIELD!", new Color(0.25f, 0.95f, 0.98f, 1f));
+                UIManager.Instance?.ShowToast(Loc.Get("toast_catnip_shield"), new Color(0.25f, 0.95f, 0.98f, 1f));
             }
             Haptics.Light();
         }
@@ -2660,8 +2660,8 @@ namespace MyProject
             AudioManager.Instance?.PlayFeverStart();
             AudioManager.Instance?.SetFeverMode(true);
             FXManager.Instance?.EmitFeverActivation(transform.position);
-            FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.55f, "CATNIP RUSH!", new Color(1f, 0.88f, 0.22f, 1f), 1.50f);
-            UIManager.Instance?.ShowToast("CATNIP RUSH! 2x FISH!", UIStyleKit.AccentGold);
+            FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.55f, Loc.Get("floating_catnip_rush"), new Color(1f, 0.88f, 0.22f, 1f), 1.50f);
+            UIManager.Instance?.ShowToast(Loc.Get("toast_catnip_rush"), UIStyleKit.AccentGold);
             CameraFollowTarget.Instance?.AddTrauma(0.28f);
             Haptics.DoublePulse();
 
@@ -3204,16 +3204,16 @@ namespace MyProject
             string label = null;
             Color color = Color.white;
 
-            if (combo == 3) { bonusFish = 1; label = "3x COMBO!"; color = new Color(0.4f, 0.95f, 0.5f, 1f); }
-            else if (combo == 5) { bonusFish = 2; label = "5x STREAK!"; color = new Color(0.3f, 0.85f, 1f, 1f); }
-            else if (combo == 8) { bonusFish = 3; label = "ON FIRE!"; color = new Color(1f, 0.5f, 0.2f, 1f); }
-            else if (combo == 12) { bonusFish = 5; label = "UNSTOPPABLE!"; color = new Color(1f, 0.3f, 0.85f, 1f); }
-            else if (combo > 12 && (combo - 12) % 4 == 0) { bonusFish = 5; label = $"{combo}x UNSTOPPABLE!"; color = new Color(1f, 0.3f, 0.85f, 1f); }
+            if (combo == 3) { bonusFish = 1; label = Loc.Get("toast_combo_3"); color = new Color(0.4f, 0.95f, 0.5f, 1f); }
+            else if (combo == 5) { bonusFish = 2; label = Loc.Get("toast_combo_5"); color = new Color(0.3f, 0.85f, 1f, 1f); }
+            else if (combo == 8) { bonusFish = 3; label = Loc.Get("toast_combo_fire"); color = new Color(1f, 0.5f, 0.2f, 1f); }
+            else if (combo == 12) { bonusFish = 5; label = Loc.Get("toast_combo_unstoppable"); color = new Color(1f, 0.3f, 0.85f, 1f); }
+            else if (combo > 12 && (combo - 12) % 4 == 0) { bonusFish = 5; label = Loc.Format("toast_combo_unstoppable_n", combo); color = new Color(1f, 0.3f, 0.85f, 1f); }
 
             if (bonusFish <= 0) return;
 
             GameManager.Instance?.AddCoins(bonusFish);
-            UIManager.Instance?.ShowToast($"{label}  +{bonusFish} FISH", color);
+            UIManager.Instance?.ShowToast(Loc.Format("toast_combo_bonus_fish", label, bonusFish), color);
             AudioManager.Instance?.PlayStreak();
             FXManager.Instance?.EmitCoinSparkle(transform.position + Vector3.up * 0.4f);
             Haptics.Light();
@@ -3322,7 +3322,7 @@ namespace MyProject
             if (enemy != null)
             {
                 enemy.TakeDamage();
-                FXManager.Instance?.SpawnFloatingText(hazardGo.transform.position + Vector3.up * 0.52f, "FEVER SMASH!", new Color(1f, 0.88f, 0.22f, 1f), 1.35f);
+                FXManager.Instance?.SpawnFloatingText(hazardGo.transform.position + Vector3.up * 0.52f, Loc.Get("floating_fever_smash"), new Color(1f, 0.88f, 0.22f, 1f), 1.35f);
                 FXManager.Instance?.SpawnRingPulse(hazardGo.transform.position, new Color(1f, 0.85f, 0.2f, 0.95f), 0.30f, 1.55f, 0.22f);
                 CameraFollowTarget.Instance?.AddTrauma(0.22f);
             }
@@ -3339,7 +3339,7 @@ namespace MyProject
                 kickVelocityX = pushDirX * 4.2f;
                 kickLockRemaining = 0.14f;
                 FXManager.Instance?.SpawnRingPulse(transform.position, new Color(1f, 0.88f, 0.25f, 0.92f), 0.25f, 1.35f, 0.20f);
-                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, "CLANG!", new Color(1f, 0.92f, 0.45f, 1f), 1.20f);
+                FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.45f, Loc.Get("floating_clang"), new Color(1f, 0.92f, 0.45f, 1f), 1.20f);
                 AudioManager.Instance?.PlayShieldBreak();
                 Haptics.Light();
             }
@@ -3377,11 +3377,11 @@ namespace MyProject
 
             FXManager.Instance?.EmitShieldBreak(transform.position);
             FXManager.Instance?.EmitJumpDust(transform.position, Vector2.up);
-            FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.5f, "SAVED!", new Color(0.25f, 0.95f, 1f), 1.35f);
+            FXManager.Instance?.SpawnFloatingText(transform.position + Vector3.up * 0.5f, Loc.Get("floating_saved"), new Color(0.25f, 0.95f, 1f), 1.35f);
             CameraFollowTarget.Instance?.AddTrauma(0.32f);
             AudioManager.Instance?.PlayShieldBreak();
             Haptics.Medium();
-            UIManager.Instance?.ShowToast("SHIELD BLOCKED HIT!", new Color(0.30f, 0.96f, 1.0f, 1f));
+            UIManager.Instance?.ShowToast(Loc.Get("toast_shield_blocked"), new Color(0.30f, 0.96f, 1.0f, 1f));
             TriggerInvulnerability(1.1f);
             return true;
         }

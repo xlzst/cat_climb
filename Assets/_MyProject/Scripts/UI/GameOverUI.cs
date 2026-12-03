@@ -23,12 +23,16 @@ namespace MyProject.UI
         private Vector3 originalRestartScale = Vector3.one;
 
         private InputField recordNameInput;
+        private Text recordNamePlaceholder;
         private Button saveNameButton;
         private Text saveNameStatusText;
 
         private Coroutine countUpCoroutine;
         private Coroutine cardPopCoroutine;
         private Transform summaryCardTransform;
+        private int lastFinalMeters = 0;
+        private int lastBestMeters = 0;
+        private bool hasSavedNicknameThisShow = false;
 
         private void Awake()
         {
@@ -70,6 +74,10 @@ namespace MyProject.UI
 
         public void Show(int finalMeters, int bestMeters)
         {
+            lastFinalMeters = finalMeters;
+            lastBestMeters = bestMeters;
+            hasSavedNicknameThisShow = false;
+
             EnsureUIReferences();
             BindButtons();
             if (gameOverPanel != null)
@@ -93,27 +101,7 @@ namespace MyProject.UI
                 AudioManager.Instance?.PlayGameOver();
             }
 
-            if (celebrationBannerText != null)
-            {
-                if (isNewRecord)
-                {
-                    celebrationBannerText.gameObject.SetActive(true);
-                    celebrationBannerText.text = "NEW BEST RECORD!";
-                    celebrationBannerText.color = UIStyleKit.AccentGold;
-                }
-                else
-                {
-                    int diff = Mathf.Max(1, bestMeters - finalMeters);
-                    celebrationBannerText.gameObject.SetActive(true);
-                    celebrationBannerText.text = $"Only {diff}m from your best!";
-                    celebrationBannerText.color = UIStyleKit.CreamCardBg;
-                }
-            }
-
-            if (highScoreText != null)
-            {
-                highScoreText.text = $"BEST CLIMB: {bestMeters}m";
-            }
+            ApplyLocalizedTexts(finalMeters, bestMeters);
 
             if (recordNameInput != null)
             {
@@ -121,27 +109,6 @@ namespace MyProject.UI
                     ? SaveData.Current.playerName
                     : "YOU";
                 recordNameInput.text = defaultNick;
-            }
-            if (saveNameStatusText != null)
-            {
-                saveNameStatusText.text = "SAVE NAME";
-            }
-
-            // Run stats summary
-            if (GameManager.Instance != null)
-            {
-                var stats = GameManager.Instance.CurrentRunStats;
-                int claimableMissions = MissionUI.GetClaimableMissionCount();
-                if (fishEarnedText != null)
-                {
-                    fishEarnedText.text = claimableMissions > 0
-                        ? $"+{stats.sessionCoins} FISH   •   {claimableMissions} MISSION READY!"
-                        : $"+{stats.sessionCoins} FISH EARNED";
-                }
-                if (runStatsText != null)
-                {
-                    runStatsText.text = $"MAX COMBO: {stats.maxCombo}x   •   WALL KICKS: {stats.wallKicks}   •   MICE: {stats.miceDefeated}";
-                }
             }
 
             if (countUpCoroutine != null) StopCoroutine(countUpCoroutine);
@@ -151,6 +118,109 @@ namespace MyProject.UI
             if (summaryCardTransform != null && gameObject.activeInHierarchy)
             {
                 cardPopCoroutine = StartCoroutine(PopCardRoutine(summaryCardTransform));
+            }
+        }
+
+        public void RefreshLocalizedUI()
+        {
+            if (gameOverPanel == null) return;
+            EnsureUIReferences();
+            ApplyLocalizedTexts(lastFinalMeters, lastBestMeters);
+        }
+
+        private void ApplyLocalizedTexts(int finalMeters, int bestMeters)
+        {
+            bool isNewRecord = finalMeters > 0 && finalMeters >= bestMeters;
+
+            if (titleText != null)
+            {
+                titleText.text = Loc.Get("gameover_title");
+                UIStyleKit.StyleHeaderText(titleText, 118, UIStyleKit.AccentCoral, TextAnchor.MiddleCenter, addShadow: true);
+                titleText.resizeTextForBestFit = true;
+                titleText.resizeTextMinSize = 48;
+                titleText.resizeTextMaxSize = 118;
+            }
+
+            if (celebrationBannerText != null)
+            {
+                if (isNewRecord)
+                {
+                    celebrationBannerText.gameObject.SetActive(true);
+                    celebrationBannerText.text = Loc.Get("gameover_new_best");
+                    UIStyleKit.StyleHeaderText(celebrationBannerText, 28, UIStyleKit.AccentGold, TextAnchor.MiddleCenter, addShadow: true);
+                }
+                else
+                {
+                    int diff = Mathf.Max(1, bestMeters - finalMeters);
+                    celebrationBannerText.gameObject.SetActive(true);
+                    celebrationBannerText.text = Loc.Format("gameover_near_best", diff);
+                    UIStyleKit.StyleHeaderText(celebrationBannerText, 28, UIStyleKit.CreamCardBg, TextAnchor.MiddleCenter, addShadow: true);
+                }
+            }
+
+            if (highScoreText != null)
+            {
+                highScoreText.text = Loc.Format("gameover_best_climb", bestMeters);
+                UIStyleKit.StyleNumberText(highScoreText, 27, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+            }
+
+            if (finalScoreText != null)
+            {
+                UIStyleKit.StyleNumberText(finalScoreText, 76, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+            }
+
+            if (saveNameStatusText != null)
+            {
+                saveNameStatusText.text = hasSavedNicknameThisShow ? Loc.Get("saved") : Loc.Get("save_name");
+                UIStyleKit.StyleButtonText(saveNameStatusText, 21, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
+            }
+
+            if (recordNameInput != null && recordNameInput.textComponent != null)
+            {
+                UIStyleKit.StyleBodyText(recordNameInput.textComponent, 24, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+            }
+            if (recordNamePlaceholder != null)
+            {
+                recordNamePlaceholder.text = Loc.Get("gameover_nick_placeholder");
+                UIStyleKit.StyleBodyText(recordNamePlaceholder, 20, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Normal);
+            }
+
+            if (GameManager.Instance != null)
+            {
+                var stats = GameManager.Instance.CurrentRunStats;
+                int claimableMissions = MissionUI.GetClaimableMissionCount();
+                if (fishEarnedText != null)
+                {
+                    fishEarnedText.text = claimableMissions > 0
+                        ? Loc.Format("gameover_fish_and_mission", stats.sessionCoins, claimableMissions)
+                        : Loc.Format("gameover_fish_earned", stats.sessionCoins);
+                    UIStyleKit.StyleNumberText(fishEarnedText, 24, UIStyleKit.AccentGoldDark, TextAnchor.MiddleCenter);
+                }
+                if (runStatsText != null)
+                {
+                    runStatsText.text = Loc.Format("gameover_run_stats", stats.maxCombo, stats.wallKicks, stats.miceDefeated);
+                    UIStyleKit.StyleNumberText(runStatsText, 19, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter);
+                }
+            }
+
+            if (restartButton != null)
+            {
+                Text txt = restartButtonText != null ? restartButtonText : restartButton.GetComponentInChildren<Text>();
+                if (txt != null)
+                {
+                    txt.text = Loc.Get("gameover_try_again");
+                    UIStyleKit.StyleButtonText(txt, 34, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
+                }
+            }
+
+            if (homeButton != null)
+            {
+                Text txt = homeButton.GetComponentInChildren<Text>();
+                if (txt != null)
+                {
+                    txt.text = Loc.Get("gameover_main_menu");
+                    UIStyleKit.StyleButtonText(txt, 25, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                }
             }
         }
 
@@ -299,13 +369,14 @@ namespace MyProject.UI
             string runId = GameManager.Instance != null ? GameManager.Instance.CurrentRunId : "";
             SaveData.UpdateRunNickname(runId, entered);
 
+            hasSavedNicknameThisShow = true;
             if (saveNameStatusText != null)
             {
-                saveNameStatusText.text = "SAVED!";
+                saveNameStatusText.text = Loc.Get("saved");
             }
             if (showToast)
             {
-                UIManager.Instance?.ShowToast($"RECORD SAVED AS '{entered}'!", UIStyleKit.AccentGold);
+                UIManager.Instance?.ShowToast(Loc.Format("toast_record_saved", entered), UIStyleKit.AccentGold);
             }
         }
 
@@ -384,9 +455,13 @@ namespace MyProject.UI
                 rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.sizeDelta = new Vector2(1020f, 180f);
                 rt.anchoredPosition = Vector2.zero;
+                titleText.text = Loc.Get("gameover_title");
                 UIStyleKit.StyleHeaderText(titleText, 118, UIStyleKit.AccentCoral, TextAnchor.MiddleCenter, addShadow: true);
                 titleText.horizontalOverflow = HorizontalWrapMode.Overflow;
                 titleText.verticalOverflow = VerticalWrapMode.Overflow;
+                titleText.resizeTextForBestFit = true;
+                titleText.resizeTextMinSize = 48;
+                titleText.resizeTextMaxSize = 118;
             }
 
             // 3. Final Score Text ("124m") inside SummaryCard
@@ -538,7 +613,7 @@ namespace MyProject.UI
                 Text txt = restartButton.GetComponentInChildren<Text>();
                 if (txt != null)
                 {
-                    txt.text = "TRY AGAIN";
+                    txt.text = Loc.Get("gameover_try_again");
                     UIStyleKit.StyleButtonText(txt, 34, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
                 }
             }
@@ -582,7 +657,7 @@ namespace MyProject.UI
                 Text txt = homeButton.GetComponentInChildren<Text>();
                 if (txt != null)
                 {
-                    txt.text = "MAIN MENU";
+                    txt.text = Loc.Get("gameover_main_menu");
                     UIStyleKit.StyleButtonText(txt, 25, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                 }
             }
@@ -630,8 +705,9 @@ namespace MyProject.UI
                 phRt.offsetMin = new Vector2(16f, 4f);
                 phRt.offsetMax = new Vector2(-16f, -4f);
                 Text phTxt = phChild.GetComponent<Text>();
-                phTxt.text = "Enter nickname for this record...";
+                phTxt.text = Loc.Get("gameover_nick_placeholder");
                 UIStyleKit.StyleBodyText(phTxt, 20, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Normal);
+                recordNamePlaceholder = phTxt;
 
                 recordNameInput = inputGo.GetComponent<InputField>();
                 recordNameInput.textComponent = inTxt;
@@ -659,7 +735,7 @@ namespace MyProject.UI
                 lblRt.offsetMin = Vector2.zero;
                 lblRt.offsetMax = Vector2.zero;
                 saveNameStatusText = lblGo.GetComponent<Text>();
-                saveNameStatusText.text = "SAVE NAME";
+                saveNameStatusText.text = Loc.Get("save_name");
                 UIStyleKit.StyleButtonText(saveNameStatusText, 21, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
             }
             else
@@ -669,6 +745,7 @@ namespace MyProject.UI
                     rowTr.SetParent(hostTr, false);
                 }
                 recordNameInput = rowTr.Find("RecordNameInput")?.GetComponent<InputField>();
+                recordNamePlaceholder = rowTr.Find("RecordNameInput/Placeholder")?.GetComponent<Text>();
                 saveNameButton = rowTr.Find("SaveRecordNameBtn")?.GetComponent<Button>();
                 saveNameStatusText = rowTr.Find("SaveRecordNameBtn/Label")?.GetComponent<Text>();
             }

@@ -84,6 +84,16 @@ namespace MyProject.Editor
                 Fail("PixelifySans.ttf failed to load from Resources");
             }
 
+            Font koreanFont = Resources.Load<Font>("NeoDunggeunmo");
+            if (koreanFont != null)
+            {
+                Pass("NeoDunggeunmo Korean pixel font loads from Resources cleanly");
+            }
+            else
+            {
+                Fail("NeoDunggeunmo.ttf failed to load from Resources");
+            }
+
             // 2. Validate Audio assets exist
             string[] requiredAudio =
             {

@@ -388,7 +388,7 @@ namespace MyProject
             CameraFollowTarget.Instance?.AddTrauma(0.20f);
             FXManager.Instance?.SpawnFloatingText(
                 transform.position + Vector3.up * 0.40f,
-                $"CROW SLASH! +{coins}",
+                Loc.Format("floating_crow_slash", coins),
                 new Color(1f, 0.85f, 0.22f, 1f),
                 1.35f);
             FXManager.Instance?.EmitEnemyDefeat(transform.position);

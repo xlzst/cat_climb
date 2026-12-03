@@ -101,11 +101,40 @@ namespace MyProject
             // Active control mode (0 = VirtualJoystick, 1 = TouchDrag, 2 = Tilt)
             public int controlScheme = 0;
 
+            // Selected UI language ("en", "ko", or "" for first-launch system auto-detect)
+            public string languageCode = "";
+
             // Permanent Fish Coin Upgrades (Lv.0 = Base, Lv.1..5 = Upgraded)
             public int magnetUpgradeLevel = 0;
             public int shieldUpgradeLevel = 0;
             public int goldenFishUpgradeLevel = 0;
             public int feverUpgradeLevel = 0;
+        }
+
+        public const string LANGUAGE_PREF_KEY = "CatClimb_Language";
+
+        public static string GetLanguageCode()
+        {
+            EnsureLoaded();
+            if (data != null && !string.IsNullOrWhiteSpace(data.languageCode))
+            {
+                return data.languageCode.Trim().ToLowerInvariant();
+            }
+            string pref = PlayerPrefs.GetString(LANGUAGE_PREF_KEY, "");
+            return string.IsNullOrWhiteSpace(pref) ? "" : pref.Trim().ToLowerInvariant();
+        }
+
+        public static void SetLanguageCode(string code)
+        {
+            EnsureLoaded();
+            string normalized = string.IsNullOrWhiteSpace(code) ? "" : code.Trim().ToLowerInvariant();
+            if (data != null)
+            {
+                data.languageCode = normalized;
+            }
+            PlayerPrefs.SetString(LANGUAGE_PREF_KEY, normalized);
+            MarkDirty();
+            Flush();
         }
 
         public static ControlScheme GetControlScheme()
@@ -775,7 +804,8 @@ namespace MyProject
             {
                 return $"{Mathf.RoundToInt(val * 100f)}%";
             }
-            return $"{val.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}s";
+            string num = val.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            return Loc.Format("unit_sec_str_fmt", num);
         }
 
         public static string FormatDelta(UpgradeType type)
@@ -785,7 +815,8 @@ namespace MyProject
             {
                 return $"+{Mathf.RoundToInt(def.stepPerLevel * 100f)}%";
             }
-            return $"+{def.stepPerLevel.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}s";
+            string num = def.stepPerLevel.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            return Loc.Format("unit_sec_delta_fmt", num);
         }
 
         public static float GetMagnetDuration(float baseDuration = BASE_MAGNET_DURATION)

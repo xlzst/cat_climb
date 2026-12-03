@@ -112,7 +112,7 @@ namespace MyProject.UI
             {
                 editNameRt.sizeDelta = new Vector2(204f, 68f);
             }
-            UIStyleKit.ConfigureSubscreenHeader(rankingPanel.transform, backButton, titleText, "TOP CLIMBERS", editNameRt, statusSubheaderText);
+            UIStyleKit.ConfigureSubscreenHeader(rankingPanel.transform, backButton, titleText, Loc.Get("ranking_title"), editNameRt, statusSubheaderText);
 
             // 2. Connected 2-Tab Wood Ranking Cabinet & Vertical ScrollRect
             EnsureRankingCabinetAndTabs();
@@ -260,8 +260,8 @@ namespace MyProject.UI
             tabsRt.anchoredPosition = new Vector2(0f, -6f);
             tabsRt.sizeDelta = new Vector2(0f, 74f);
 
-            tabOfflineBtn = CreateOrGetFolderTab(tabsBarTr, "Tab_Offline", "MY RECORDS", UIStyleKit.GetTrophyIcon(), 0, () => SelectTab(RankingTab.OfflinePersonal));
-            tabOnlineBtn = CreateOrGetFolderTab(tabsBarTr, "Tab_Online", "GLOBAL ONLINE", UIStyleKit.GetSparkleIcon(), 1, () => SelectTab(RankingTab.OnlineGlobal));
+            tabOfflineBtn = CreateOrGetFolderTab(tabsBarTr, "Tab_Offline", Loc.Get("ranking_tab_offline"), UIStyleKit.GetTrophyIcon(), 0, () => SelectTab(RankingTab.OfflinePersonal));
+            tabOnlineBtn = CreateOrGetFolderTab(tabsBarTr, "Tab_Online", Loc.Get("ranking_tab_online"), UIStyleKit.GetSparkleIcon(), 1, () => SelectTab(RankingTab.OnlineGlobal));
 
             // Warm Cream Context Banner inside top of RankingCabinet
             if (userRankText != null)
@@ -633,7 +633,7 @@ namespace MyProject.UI
                 tRt.offsetMin = Vector2.zero;
                 tRt.offsetMax = Vector2.zero;
                 onlineAuthTitleText = titleGo.GetComponent<Text>();
-                onlineAuthTitleText.text = "GOOGLE SIGN-IN REQUIRED";
+                onlineAuthTitleText.text = Loc.Get("ranking_auth_title_req");
 
                 GameObject subGo = new GameObject("AuthSubtitle", typeof(RectTransform), typeof(Text));
                 subGo.transform.SetParent(gateTr, false);
@@ -643,9 +643,9 @@ namespace MyProject.UI
                 sRt.offsetMin = Vector2.zero;
                 sRt.offsetMax = Vector2.zero;
                 onlineAuthSubText = subGo.GetComponent<Text>();
-                onlineAuthSubText.text = "Online Ranking is empty because you are not signed in.\nSign in with your Google Account to upload your record and view global rankings.";
+                onlineAuthSubText.text = Loc.Get("ranking_auth_sub_guest");
 
-                googleSignInBtn = CreateOrGetActionBtn(gateTr, "GoogleSignInBtn", "G  SIGN IN WITH GOOGLE", Vector2.zero, OnGoogleSignInClicked);
+                googleSignInBtn = CreateOrGetActionBtn(gateTr, "GoogleSignInBtn", Loc.Get("ranking_google_btn"), Vector2.zero, OnGoogleSignInClicked);
                 RectTransform gRt = googleSignInBtn.GetComponent<RectTransform>();
                 gRt.anchorMin = new Vector2(0.5f, 0.18f);
                 gRt.anchorMax = new Vector2(0.5f, 0.18f);
@@ -698,7 +698,7 @@ namespace MyProject.UI
             }
             else
             {
-                UIManager.Instance?.ShowToast("GOOGLE SIGN-IN NOT CONNECTED YET", UIStyleKit.AccentGold);
+                UIManager.Instance?.ShowToast(Loc.Get("ranking_toast_signin_unconnected"), UIStyleKit.AccentGold);
             }
         }
 
@@ -776,7 +776,7 @@ namespace MyProject.UI
                 tRt.anchorMax = new Vector2(0.5f, 0.80f);
                 tRt.sizeDelta = new Vector2(680f, 54f);
                 Text tTxt = titleGo.GetComponent<Text>();
-                tTxt.text = "SET CLIMBER NICKNAME";
+                tTxt.text = Loc.Get("ranking_modal_title");
                 UIStyleKit.StyleHeaderText(tTxt, 28, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
 
                 // Input Slot
@@ -807,7 +807,7 @@ namespace MyProject.UI
                 phRt.offsetMin = new Vector2(18f, 6f);
                 phRt.offsetMax = new Vector2(-18f, -6f);
                 Text phTxt = placeholderChild.GetComponent<Text>();
-                phTxt.text = "Enter nickname (max 14 chars)...";
+                phTxt.text = Loc.Get("ranking_modal_placeholder");
                 UIStyleKit.StyleBodyText(phTxt, 22, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Normal);
 
                 nameInputField = inputGo.GetComponent<InputField>();
@@ -816,11 +816,11 @@ namespace MyProject.UI
                 nameInputField.characterLimit = 14;
 
                 // Cancel & Save Buttons
-                Button cancelBtn = CreateOrGetActionBtn(boxGo.transform, "CancelBtn", "CANCEL", new Vector2(-165f, -108f), CloseNameEditModal);
+                Button cancelBtn = CreateOrGetActionBtn(boxGo.transform, "CancelBtn", Loc.Get("cancel"), new Vector2(-165f, -108f), CloseNameEditModal);
                 cancelBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(260f, 68f);
                 UIStyleKit.StyleButton(cancelBtn, UIStyleKit.WoodFrameBase);
 
-                Button saveBtn = CreateOrGetActionBtn(boxGo.transform, "SaveBtn", "SAVE NAME", new Vector2(165f, -108f), ConfirmNameEdit);
+                Button saveBtn = CreateOrGetActionBtn(boxGo.transform, "SaveBtn", Loc.Get("save_name"), new Vector2(165f, -108f), ConfirmNameEdit);
                 saveBtn.GetComponent<RectTransform>().sizeDelta = new Vector2(260f, 68f);
                 UIStyleKit.StyleButton(saveBtn, UIStyleKit.AccentMint);
 
@@ -985,7 +985,7 @@ namespace MyProject.UI
                 isOnlineSyncing = false;
                 if (statusSubheaderText != null && activeTab == RankingTab.OnlineGlobal)
                 {
-                    statusSubheaderText.text = "SYNC COMPLETE";
+                    statusSubheaderText.text = Loc.Get("ranking_sync_done");
                 }
 
                 if (req.result == UnityWebRequest.Result.Success && !string.IsNullOrEmpty(req.downloadHandler.text))
@@ -1074,11 +1074,12 @@ namespace MyProject.UI
                 if (i < 5) sumTop5 += rec.meters;
 
                 string recNick = !string.IsNullOrWhiteSpace(rec.playerName) ? rec.playerName : currentNick;
-                string breedName = GetBreedDisplayName(rec.skinId);
+                string breedName = Loc.GetSkinName(rec.skinId, GetBreedDisplayName(rec.skinId));
                 string title = $"{recNick}   •   {breedName}";
+                string dateDisplay = rec.dateStr == "ALL-TIME BEST" ? Loc.Get("ranking_all_time_best") : rec.dateStr;
                 string sub = (i == 0)
-                    ? $"BEST RECORD  •  {rec.dateStr}  •  {rec.fishCollected} FISH  •  x{rec.maxCombo}"
-                    : $"{rec.dateStr}  •  {rec.fishCollected} FISH  •  MAX x{rec.maxCombo}";
+                    ? Loc.Format("ranking_best_tag", dateDisplay, rec.fishCollected, rec.maxCombo)
+                    : Loc.Format("ranking_entry_sub", dateDisplay, rec.fishCollected, rec.maxCombo);
 
                 entries.Add(new RankingEntry(title, rec.meters, i == 0, rec.skinId, sub));
             }
@@ -1100,6 +1101,62 @@ namespace MyProject.UI
             return "Orange Tabby";
         }
 
+        public void RefreshLocalizedUI()
+        {
+            if (rankingPanel == null) return;
+
+            if (titleText != null)
+            {
+                titleText.text = Loc.Get("ranking_title");
+                UIStyleKit.StyleHeaderText(titleText, 36, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, addShadow: true);
+            }
+            if (tabOfflineBtn != null)
+            {
+                Text lbl = tabOfflineBtn.transform.Find("Label")?.GetComponent<Text>();
+                if (lbl != null) lbl.text = Loc.Get("ranking_tab_offline");
+            }
+            if (tabOnlineBtn != null)
+            {
+                Text lbl = tabOnlineBtn.transform.Find("Label")?.GetComponent<Text>();
+                if (lbl != null) lbl.text = Loc.Get("ranking_tab_online");
+            }
+            if (nameModalGo != null)
+            {
+                Text mTitle = nameModalGo.transform.Find("DialogBox/ModalTitle")?.GetComponent<Text>();
+                if (mTitle != null)
+                {
+                    mTitle.text = Loc.Get("ranking_modal_title");
+                    UIStyleKit.StyleHeaderText(mTitle, 28, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
+                }
+                if (nameInputField != null)
+                {
+                    if (nameInputField.textComponent != null)
+                    {
+                        UIStyleKit.StyleBodyText(nameInputField.textComponent, 28, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
+                    }
+                    Text ph = nameInputField.placeholder as Text;
+                    if (ph != null)
+                    {
+                        ph.text = Loc.Get("ranking_modal_placeholder");
+                        UIStyleKit.StyleBodyText(ph, 22, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Normal);
+                    }
+                }
+                Text cancelTxt = nameModalGo.transform.Find("DialogBox/CancelBtn/Label")?.GetComponent<Text>();
+                if (cancelTxt != null)
+                {
+                    cancelTxt.text = Loc.Get("cancel");
+                    UIStyleKit.StyleButtonText(cancelTxt, 24, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                }
+                Text saveTxt = nameModalGo.transform.Find("DialogBox/SaveBtn/Label")?.GetComponent<Text>();
+                if (saveTxt != null)
+                {
+                    saveTxt.text = Loc.Get("save_name");
+                    UIStyleKit.StyleButtonText(saveTxt, 24, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                }
+            }
+            RefreshUI();
+        }
+
         public void RefreshUI()
         {
             EnsurePixelRankingLayout();
@@ -1115,13 +1172,14 @@ namespace MyProject.UI
 
                 if (statusSubheaderText != null)
                 {
-                    statusSubheaderText.text = "OFFLINE PERSONAL LOG  •  TOP 12 RUNS";
-                    statusSubheaderText.color = UIStyleKit.TextOnDark;
+                    statusSubheaderText.text = Loc.Get("ranking_sub_offline");
+                    UIStyleKit.StyleNumberText(statusSubheaderText, 18, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
                 }
 
                 if (userRankText != null)
                 {
-                    userRankText.text = $"PERSONAL BEST: {bestMeters}m   •   TOTAL RUNS: {totalRuns}   •   TOP-5 AVG: {top5Avg}m";
+                    userRankText.text = Loc.Format("ranking_summary_offline", bestMeters, totalRuns, top5Avg);
+                    UIStyleKit.StyleNumberText(userRankText, 21, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
                 }
             }
             else
@@ -1134,37 +1192,47 @@ namespace MyProject.UI
                     onlineAuthGateGo.SetActive(displayList.Count == 0);
                     if (onlineAuthTitleText != null)
                     {
-                        onlineAuthTitleText.text = isSignedIn ? "NO ONLINE RECORDS YET" : "GOOGLE SIGN-IN REQUIRED";
+                        onlineAuthTitleText.text = isSignedIn ? Loc.Get("ranking_auth_title_empty") : Loc.Get("ranking_auth_title_req");
+                        UIStyleKit.StyleHeaderText(onlineAuthTitleText, 28, UIStyleKit.AccentCoral, TextAnchor.MiddleCenter, addShadow: false);
                     }
                     if (onlineAuthSubText != null)
                     {
                         onlineAuthSubText.text = isSignedIn
-                            ? "Signed in with Google, but no global records have been uploaded yet."
-                            : "Online Ranking is empty because you are not signed in.\nSign in with your Google Account to upload your record and view global rankings.";
+                            ? Loc.Get("ranking_auth_sub_signed")
+                            : Loc.Get("ranking_auth_sub_guest");
+                        UIStyleKit.StyleBodyText(onlineAuthSubText, 21, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
                     }
                     if (googleSignInBtn != null)
                     {
                         googleSignInBtn.gameObject.SetActive(!isSignedIn);
+                        Text gLbl = googleSignInBtn.GetComponentInChildren<Text>(true);
+                        if (gLbl != null)
+                        {
+                            gLbl.text = Loc.Get("ranking_google_btn");
+                            UIStyleKit.StyleButtonText(gLbl, 24, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                        }
                     }
                 }
 
                 if (statusSubheaderText != null)
                 {
                     statusSubheaderText.text = isOnlineSyncing
-                        ? "SYNCING GLOBAL LEADERBOARD..."
-                        : (isSignedIn ? "GOOGLE ACCOUNT CONNECTED  •  ONLINE" : "NOT SIGNED IN  •  OFFLINE");
-                    statusSubheaderText.color = isSignedIn ? UIStyleKit.AccentMint : UIStyleKit.CreamSecondaryBg;
+                        ? Loc.Get("ranking_syncing")
+                        : (isSignedIn ? Loc.Get("ranking_online_connected") : Loc.Get("ranking_online_offline"));
+                    Color statusCol = isSignedIn ? UIStyleKit.AccentMint : UIStyleKit.CreamSecondaryBg;
+                    UIStyleKit.StyleNumberText(statusSubheaderText, 18, statusCol, TextAnchor.MiddleCenter, onDarkBg: true);
                 }
 
                 if (userRankText != null)
                 {
+                    UIStyleKit.StyleNumberText(userRankText, 21, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
                     if (!isSignedIn)
                     {
-                        userRankText.text = "SIGN IN WITH GOOGLE TO VIEW & COMPETE IN ONLINE RANKINGS";
+                        userRankText.text = Loc.Get("ranking_summary_guest");
                     }
                     else if (displayList.Count == 0 || userIndex < 0)
                     {
-                        userRankText.text = "NO ONLINE RECORDS FOUND YET";
+                        userRankText.text = Loc.Get("ranking_summary_empty");
                     }
                     else if (userIndex > 0)
                     {
@@ -1172,12 +1240,12 @@ namespace MyProject.UI
                         int userScore = displayList[userIndex].score;
                         RankingEntry nextRival = displayList[userIndex - 1];
                         int metersToPass = Mathf.Max(1, (nextRival.score - userScore) + 1);
-                        userRankText.text = $"GLOBAL RANK: #{userRank}/{displayList.Count}   •   NEXT RIVAL: {nextRival.playerName} (+{metersToPass}m to pass!)";
+                        userRankText.text = Loc.Format("ranking_summary_rival", userRank, displayList.Count, nextRival.playerName, metersToPass);
                     }
                     else
                     {
                         int userScore = displayList[userIndex].score;
-                        userRankText.text = $"GLOBAL RANK: #1/{displayList.Count}   •   YOU RULE THE ROOFTOPS ({userScore}m)!";
+                        userRankText.text = Loc.Format("ranking_summary_first", displayList.Count, userScore);
                     }
                 }
             }
@@ -1247,12 +1315,12 @@ namespace MyProject.UI
                     }
                     if (i < nameTexts.Count && nameTexts[i] != null)
                     {
-                        nameTexts[i].text = "--- EMPTY SLOT ---";
+                        nameTexts[i].text = Loc.Get("ranking_empty_slot");
                         UIStyleKit.StyleBodyText(nameTexts[i], 23, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
                     }
                     if (i < subTexts.Count && subTexts[i] != null)
                     {
-                        subTexts[i].text = "NO RECORD YET";
+                        subTexts[i].text = Loc.Get("ranking_no_record");
                         UIStyleKit.StyleBodyText(subTexts[i], 17, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Normal);
                     }
                     if (i < scoreTexts.Count && scoreTexts[i] != null)

@@ -39,6 +39,25 @@ namespace MyProject.UI
             EnsureSettingsUI();
             EnsureCountdownUI();
             EnsureButtonPressFeedback();
+            Loc.OnLanguageChanged += HandleLanguageChanged;
+        }
+
+        private void HandleLanguageChanged(GameLanguage lang)
+        {
+            UIStyleKit.RefreshFontsInHierarchy(transform);
+
+            if (mainMenuUI != null) mainMenuUI.RefreshLocalizedUI();
+            if (gameplayHUDUI != null) gameplayHUDUI.RefreshLocalizedUI();
+            if (pauseUI != null) pauseUI.RefreshLocalizedUI();
+            if (gameOverUI != null) gameOverUI.RefreshLocalizedUI();
+            if (reviveUI != null) reviveUI.RefreshLocalizedUI();
+            if (shopUI != null) shopUI.RefreshLocalizedUI();
+            if (missionUI != null) missionUI.RefreshLocalizedUI();
+            if (rankingUI != null) rankingUI.RefreshLocalizedUI();
+            DailyRewardUI.Instance?.RefreshLocalizedUI();
+            TutorialUI.Instance?.RefreshLocalizedUI();
+            SettingsUI.Instance?.RefreshLocalizedUI();
+            BestHeightMarker.Instance?.RefreshLocalizedLabel();
         }
 
         private void EnsureVirtualJoystickUI()
@@ -154,7 +173,7 @@ namespace MyProject.UI
                 reviveCardRect.pivot = new Vector2(0.5f, 0.5f);
                 reviveCardRect.sizeDelta = new Vector2(760, 680);
 
-                GameObject reviveTitleGo = CreateUIText(reviveCardGo.transform, "ReviveTitle", "SECOND CHANCE?", 48, FontStyle.Bold, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                GameObject reviveTitleGo = CreateUIText(reviveCardGo.transform, "ReviveTitle", Loc.Get("revive_title"), 48, FontStyle.Bold, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
                 RectTransform reviveTitleRect = reviveTitleGo.GetComponent<RectTransform>();
                 reviveTitleRect.anchorMin = new Vector2(0.5f, 0.84f);
                 reviveTitleRect.anchorMax = new Vector2(0.5f, 0.84f);
@@ -166,7 +185,7 @@ namespace MyProject.UI
                 cdRect.anchorMax = new Vector2(0.5f, 0.65f);
                 cdRect.sizeDelta = new Vector2(200, 90);
 
-                GameObject coinReviveBtnGo = CreateUIButton(reviveCardGo.transform, "CoinReviveButton", "REVIVE (20 FISH)", 27, UIStyleKit.AccentMint, UIStyleKit.TextOnDark);
+                GameObject coinReviveBtnGo = CreateUIButton(reviveCardGo.transform, "CoinReviveButton", Loc.Format("revive_coin_btn", 20), 27, UIStyleKit.AccentMint, UIStyleKit.TextOnDark);
                 RectTransform coinReviveBtnRect = coinReviveBtnGo.GetComponent<RectTransform>();
                 coinReviveBtnRect.anchorMin = new Vector2(0.5f, 0.46f);
                 coinReviveBtnRect.anchorMax = new Vector2(0.5f, 0.46f);
@@ -174,14 +193,14 @@ namespace MyProject.UI
                 UnityEngine.UI.Button coinReviveBtn = coinReviveBtnGo.GetComponent<UnityEngine.UI.Button>();
                 UnityEngine.UI.Text coinReviveBtnTxt = coinReviveBtnGo.GetComponentInChildren<UnityEngine.UI.Text>();
 
-                GameObject adReviveBtnGo = CreateUIButton(reviveCardGo.transform, "AdReviveButton", "WATCH AD REVIVE", 25, UIStyleKit.AccentGold, UIStyleKit.TextDarkBrown);
+                GameObject adReviveBtnGo = CreateUIButton(reviveCardGo.transform, "AdReviveButton", Loc.Get("revive_ad_btn"), 25, UIStyleKit.AccentGold, UIStyleKit.TextDarkBrown);
                 RectTransform adReviveBtnRect = adReviveBtnGo.GetComponent<RectTransform>();
                 adReviveBtnRect.anchorMin = new Vector2(0.5f, 0.30f);
                 adReviveBtnRect.anchorMax = new Vector2(0.5f, 0.30f);
                 adReviveBtnRect.sizeDelta = new Vector2(520, 80);
                 UnityEngine.UI.Button adReviveBtn = adReviveBtnGo.GetComponent<UnityEngine.UI.Button>();
 
-                GameObject skipBtnGo = CreateUIButton(reviveCardGo.transform, "SkipButton", "NO THANKS", 24, UIStyleKit.WoodFrameBase, UIStyleKit.TextOnDark);
+                GameObject skipBtnGo = CreateUIButton(reviveCardGo.transform, "SkipButton", Loc.Get("revive_skip"), 24, UIStyleKit.WoodFrameBase, UIStyleKit.TextOnDark);
                 RectTransform skipBtnRect = skipBtnGo.GetComponent<RectTransform>();
                 skipBtnRect.anchorMin = new Vector2(0.5f, 0.14f);
                 skipBtnRect.anchorMax = new Vector2(0.5f, 0.14f);
@@ -317,6 +336,7 @@ namespace MyProject.UI
 
         private void OnDestroy()
         {
+            Loc.OnLanguageChanged -= HandleLanguageChanged;
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.OnGameStateChanged -= HandleGameStateChanged;

@@ -96,7 +96,7 @@ namespace MyProject
 
             // 2. Visual Effects & Floating World Text
             Vector3 worldPos = transform.position;
-            FXManager.Instance?.SpawnFloatingText(worldPos + Vector3.up * 0.42f, "BOING!", new Color(0.35f, 1f, 0.45f), 1.35f);
+            FXManager.Instance?.SpawnFloatingText(worldPos + Vector3.up * 0.42f, Loc.Get("floating_boing"), new Color(0.35f, 1f, 0.45f), 1.35f);
             FXManager.Instance?.EmitJumpDust(worldPos, Vector2.up);
             FXManager.Instance?.EmitCoinSparkle(worldPos);
 

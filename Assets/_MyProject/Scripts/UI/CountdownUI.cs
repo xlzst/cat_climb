@@ -85,6 +85,10 @@ namespace MyProject.UI
         public void StartCountdown(Action onComplete)
         {
             EnsureUIHierarchy();
+            if (countdownText != null)
+            {
+                UIStyleKit.StyleHeaderText(countdownText, 120, UIStyleKit.AccentGold, TextAnchor.MiddleCenter, addShadow: true);
+            }
             onCountdownComplete = onComplete;
 
             if (countdownCoroutine != null)
@@ -117,7 +121,7 @@ namespace MyProject.UI
 
         private IEnumerator CountdownRoutine()
         {
-            string[] beats = new string[] { "3", "2", "1", "GO!" };
+            string[] beats = new string[] { "3", "2", "1", Loc.Get("countdown_go") };
             Color[] colors = new Color[]
             {
                 UIStyleKit.AccentGold,

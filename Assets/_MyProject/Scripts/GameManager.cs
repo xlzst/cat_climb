@@ -413,13 +413,13 @@ namespace MyProject
                             int meters = currentMilestone * 25;
                             string milestoneText = meters switch
                             {
-                                25 => "25m REACHED!",
-                                50 => "50m SKY HIGH!",
-                                75 => "75m CLOUD SURFER!",
-                                100 => "100m STRATOSPHERE!",
-                                150 => "150m MESOSPHERE!",
-                                200 => "200m SPACE CAT!",
-                                _ => $"{meters}m CLIMBED!"
+                                25 => Loc.Get("milestone_25"),
+                                50 => Loc.Get("milestone_50"),
+                                75 => Loc.Get("milestone_75"),
+                                100 => Loc.Get("milestone_100"),
+                                150 => Loc.Get("milestone_150"),
+                                200 => Loc.Get("milestone_200"),
+                                _ => Loc.Format("milestone_other", meters)
                             };
                             UIManager.Instance?.ShowToast(milestoneText, new Color(1f, 0.88f, 0.25f, 1f));
                             CameraFollowTarget.Instance?.AddTrauma(0.18f);

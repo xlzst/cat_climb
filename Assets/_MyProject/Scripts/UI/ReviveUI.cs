@@ -71,7 +71,11 @@ namespace MyProject.UI
                 Text titleTxt = cardTr.Find("ReviveTitle")?.GetComponent<Text>();
                 if (titleTxt != null)
                 {
+                    titleTxt.text = Loc.Get("revive_title");
                     UIStyleKit.StyleHeaderText(titleTxt, 48, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
+                    titleTxt.resizeTextForBestFit = true;
+                    titleTxt.resizeTextMinSize = 28;
+                    titleTxt.resizeTextMaxSize = 48;
                 }
             }
 
@@ -92,7 +96,11 @@ namespace MyProject.UI
                     Color.white);
                 if (coinReviveButtonText != null)
                 {
+                    coinReviveButtonText.text = Loc.Format("revive_coin_btn", reviveCoinCost);
                     UIStyleKit.StyleButtonText(coinReviveButtonText, 27, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                    coinReviveButtonText.resizeTextForBestFit = true;
+                    coinReviveButtonText.resizeTextMinSize = 18;
+                    coinReviveButtonText.resizeTextMaxSize = 27;
                 }
             }
 
@@ -109,7 +117,11 @@ namespace MyProject.UI
                 Text adTxt = adReviveButton.GetComponentInChildren<Text>();
                 if (adTxt != null)
                 {
+                    adTxt.text = Loc.Get("revive_ad_btn");
                     UIStyleKit.StyleButtonText(adTxt, 25, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
+                    adTxt.resizeTextForBestFit = true;
+                    adTxt.resizeTextMinSize = 18;
+                    adTxt.resizeTextMaxSize = 25;
                 }
             }
 
@@ -119,9 +131,15 @@ namespace MyProject.UI
                 Text skipTxt = skipButton.GetComponentInChildren<Text>();
                 if (skipTxt != null)
                 {
+                    skipTxt.text = Loc.Get("revive_skip");
                     UIStyleKit.StyleButtonText(skipTxt, 24, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                 }
             }
+        }
+
+        public void RefreshLocalizedUI()
+        {
+            EnsurePixelReviveStyle();
         }
 
         public void Init(GameObject panel, Text cdText, Button coinBtn, Text coinBtnTxt, Button adBtn, Button skipBtn)
@@ -150,7 +168,7 @@ namespace MyProject.UI
             int currentCoins = GameManager.Instance != null ? GameManager.Instance.TotalCoins : 0;
             if (coinReviveButtonText != null)
             {
-                coinReviveButtonText.text = $"REVIVE ({reviveCoinCost} FISH)";
+                coinReviveButtonText.text = Loc.Format("revive_coin_btn", reviveCoinCost);
             }
             if (coinReviveButton != null)
             {

@@ -544,7 +544,7 @@ namespace MyProject.UI
 
             RectTransform pillRt = coinPillTr.GetComponent<RectTransform>();
             pillRt.sizeDelta = new Vector2(236f, 68f);
-            string headerTitle = activeCategory == CosmeticCategory.Upgrades ? "POWER UPGRADES" : "CAT WARDROBE";
+            string headerTitle = activeCategory == CosmeticCategory.Upgrades ? Loc.Get("shop_title_power") : Loc.Get("shop_title_wardrobe");
             UIStyleKit.ConfigureSubscreenHeader(shopPanel.transform, backButton, titleText, headerTitle, pillRt);
         }
 
@@ -694,7 +694,7 @@ namespace MyProject.UI
                 ltRt.offsetMin = Vector2.zero;
                 ltRt.offsetMax = Vector2.zero;
                 Text ltTxt = lockTitleGo.GetComponent<Text>();
-                ltTxt.text = "LOCKED";
+                ltTxt.text = Loc.Get("shop_locked");
                 UIStyleKit.StyleHeaderText(ltTxt, 24, UIStyleKit.AccentGold, TextAnchor.MiddleCenter, addShadow: false);
 
                 GameObject lockReqGo = new GameObject("LockedReqText", typeof(RectTransform), typeof(Text));
@@ -889,12 +889,12 @@ namespace MyProject.UI
 
             Font font = UIStyleKit.GetReadableFont();
             bool bindListeners = (tabSkinsBtn == null);
-            tabSkinsBtn = CreateTabButton(existingTabs, font, "TabSkins", "BREEDS", UIStyleKit.GetWardrobeIcon(), 0, UIStyleKit.TabSkyBlue);
-            tabHatsBtn = CreateTabButton(existingTabs, font, "TabHats", "HATS", UIStyleKit.GetHatIcon(), 1, UIStyleKit.TabHoneyGold);
-            tabTrailsBtn = CreateTabButton(existingTabs, font, "TabTrails", "TRAILS", UIStyleKit.GetSparkleIcon(), 2, UIStyleKit.TabPeriwinkle);
-            tabSkyBtn = CreateTabButton(existingTabs, font, "TabSky", "SKY", BiomeManager.GetOrCreateSkyPreviewSprite("day"), 3, UIStyleKit.TabCerulean);
+            tabSkinsBtn = CreateTabButton(existingTabs, font, "TabSkins", Loc.Get("shop_tab_skins"), UIStyleKit.GetWardrobeIcon(), 0, UIStyleKit.TabSkyBlue);
+            tabHatsBtn = CreateTabButton(existingTabs, font, "TabHats", Loc.Get("shop_tab_hats"), UIStyleKit.GetHatIcon(), 1, UIStyleKit.TabHoneyGold);
+            tabTrailsBtn = CreateTabButton(existingTabs, font, "TabTrails", Loc.Get("shop_tab_trails"), UIStyleKit.GetSparkleIcon(), 2, UIStyleKit.TabPeriwinkle);
+            tabSkyBtn = CreateTabButton(existingTabs, font, "TabSky", Loc.Get("shop_tab_sky"), BiomeManager.GetOrCreateSkyPreviewSprite("day"), 3, UIStyleKit.TabCerulean);
             bool bindUpgradesListener = (tabUpgradesBtn == null);
-            tabUpgradesBtn = CreateTabButton(existingTabs, font, "TabUpgrades", "POWER", UIStyleKit.GetUpgradeIcon(), 4, UIStyleKit.TabMintGreen);
+            tabUpgradesBtn = CreateTabButton(existingTabs, font, "TabUpgrades", Loc.Get("shop_tab_power"), UIStyleKit.GetUpgradeIcon(), 4, UIStyleKit.TabMintGreen);
 
             if (bindListeners)
             {
@@ -1795,6 +1795,127 @@ namespace MyProject.UI
                 || savedUnlock;
         }
 
+        private static string GetLocalizedCategoryName(CosmeticCategory category)
+        {
+            return category switch
+            {
+                CosmeticCategory.Skins => Loc.Get("shop_cat_skins"),
+                CosmeticCategory.Hats => Loc.Get("shop_cat_hats"),
+                CosmeticCategory.Trails => Loc.Get("shop_cat_trails"),
+                CosmeticCategory.Sky => Loc.Get("shop_cat_sky"),
+                _ => Loc.Get("shop_tab_power")
+            };
+        }
+
+        private static string GetLocalizedItemName(CosmeticCategory category, CatSkinItem item)
+        {
+            if (item == null) return "";
+            return category switch
+            {
+                CosmeticCategory.Skins => Loc.GetSkinName(item.id, item.skinName),
+                CosmeticCategory.Hats => Loc.GetHatName(item.id, item.skinName),
+                CosmeticCategory.Trails => Loc.GetTrailName(item.id, item.skinName),
+                CosmeticCategory.Sky => Loc.GetSkyName(item.id, item.skinName),
+                _ => item.skinName
+            };
+        }
+
+        private static string GetLocalizedItemDesc(CosmeticCategory category, CatSkinItem item)
+        {
+            if (item == null) return "";
+            return category switch
+            {
+                CosmeticCategory.Skins => Loc.GetSkinDesc(item.id, item.description),
+                CosmeticCategory.Hats => Loc.GetHatDesc(item.id, item.description),
+                CosmeticCategory.Trails => Loc.GetTrailDesc(item.id, item.description),
+                CosmeticCategory.Sky => Loc.GetSkyDesc(item.id, item.description),
+                _ => item.description
+            };
+        }
+
+        public void RefreshLocalizedUI()
+        {
+            if (shopPanel == null) return;
+
+            if (titleText != null)
+            {
+                UIStyleKit.StyleHeaderText(titleText, 36, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, addShadow: true);
+            }
+            if (headerCoinPillText != null)
+            {
+                UIStyleKit.StyleNumberText(headerCoinPillText, 28, UIStyleKit.TextOnDark, TextAnchor.MiddleLeft, onDarkBg: true);
+            }
+
+            UpdateTabLabel(tabSkinsBtn, Loc.Get("shop_tab_skins"));
+            UpdateTabLabel(tabHatsBtn, Loc.Get("shop_tab_hats"));
+            UpdateTabLabel(tabTrailsBtn, Loc.Get("shop_tab_trails"));
+            UpdateTabLabel(tabSkyBtn, Loc.Get("shop_tab_sky"));
+            UpdateTabLabel(tabUpgradesBtn, Loc.Get("shop_tab_power"));
+
+            if (stageLockedOverlayGo != null)
+            {
+                Text lockTitle = stageLockedOverlayGo.transform.Find("LockedTitle")?.GetComponent<Text>();
+                if (lockTitle != null)
+                {
+                    lockTitle.text = Loc.Get("shop_locked");
+                    UIStyleKit.StyleHeaderText(lockTitle, 24, UIStyleKit.AccentGold, TextAnchor.MiddleCenter, addShadow: false);
+                }
+            }
+            if (stageLockedReqText != null)
+            {
+                UIStyleKit.StyleNumberText(stageLockedReqText, 17, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: false);
+            }
+            if (stageCategoryTagText != null)
+            {
+                UIStyleKit.StyleBodyText(stageCategoryTagText, 18, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+            }
+            if (stageItemTitleText != null)
+            {
+                UIStyleKit.StyleBodyText(stageItemTitleText, 32, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+            }
+            if (stageItemDescText != null)
+            {
+                UIStyleKit.StyleBodyText(stageItemDescText, 20, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Normal);
+            }
+            if (loadoutSummaryText != null)
+            {
+                UIStyleKit.StyleBodyText(loadoutSummaryText, 17, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+            }
+            if (stageUpgradeLevelText != null)
+            {
+                UIStyleKit.StyleNumberText(stageUpgradeLevelText, 19, stageUpgradeLevelText.color, TextAnchor.MiddleCenter);
+            }
+
+            for (int i = 0; i < cardViews.Count; i++)
+            {
+                CardView cv = cardViews[i];
+                if (cv == null) continue;
+                if (cv.nameText != null) UIStyleKit.StyleBodyText(cv.nameText, 20, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
+                if (cv.statusText != null) UIStyleKit.StyleNumberText(cv.statusText, 16, cv.statusText.color, TextAnchor.MiddleCenter);
+            }
+
+            for (int i = 0; i < upgradeRowViews.Count; i++)
+            {
+                UpgradeRowView rv = upgradeRowViews[i];
+                if (rv == null) continue;
+                if (rv.titleText != null) UIStyleKit.StyleBodyText(rv.titleText, 32, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+                if (rv.levelText != null) UIStyleKit.StyleNumberText(rv.levelText, 27, rv.levelText.color, TextAnchor.MiddleRight);
+                if (rv.statText != null) UIStyleKit.StyleNumberText(rv.statText, 27, rv.statText.color, TextAnchor.MiddleLeft);
+            }
+
+            RefreshUI();
+        }
+
+        private static void UpdateTabLabel(Button tabBtn, string label)
+        {
+            if (tabBtn == null) return;
+            Text lbl = tabBtn.transform.Find("Label")?.GetComponent<Text>();
+            if (lbl != null)
+            {
+                lbl.text = label;
+            }
+        }
+
         public void RefreshUI()
         {
             EnsureCosmeticTabsAndCards();
@@ -1804,12 +1925,12 @@ namespace MyProject.UI
 
             if (highScoreText != null)
             {
-                highScoreText.text = $"BEST: {currentHighScore}m   •   FISH COINS: {totalCoins}";
+                highScoreText.text = Loc.Format("shop_header_stats", currentHighScore, totalCoins);
             }
 
             if (coinsText != null)
             {
-                coinsText.text = $"FISH COINS: {totalCoins}";
+                coinsText.text = Loc.Format("shop_coins_line", totalCoins);
             }
 
             if (headerCoinPillText != null)
@@ -1877,8 +1998,8 @@ namespace MyProject.UI
                 cv.root.SetActive(true);
                 CatSkinItem item = items[i];
 
-                if (cv.nameText != null) cv.nameText.text = item.skinName;
-                if (cv.descText != null) cv.descText.text = item.description;
+                if (cv.nameText != null) cv.nameText.text = GetLocalizedItemName(activeCategory, item);
+                if (cv.descText != null) cv.descText.text = GetLocalizedItemDesc(activeCategory, item);
 
                 bool isUnlocked = IsItemUnlocked(activeCategory, item, currentHighScore);
                 bool isEquipped = equippedId == item.id;
@@ -1972,22 +2093,22 @@ namespace MyProject.UI
                 {
                     if (isEquipped)
                     {
-                        cv.statusText.text = "EQUIPPED";
+                        cv.statusText.text = Loc.Get("shop_equipped");
                         cv.statusText.color = UIStyleKit.AccentMintDark;
                     }
                     else if (isUnlocked)
                     {
-                        cv.statusText.text = "OWNED";
+                        cv.statusText.text = Loc.Get("shop_owned");
                         cv.statusText.color = UIStyleKit.TextDarkBrown;
                     }
                     else if (totalCoins >= item.coinPrice)
                     {
-                        cv.statusText.text = $"{item.coinPrice} FISH • {item.unlockScore}m";
+                        cv.statusText.text = Loc.Format("shop_card_price_score", item.coinPrice, item.unlockScore);
                         cv.statusText.color = UIStyleKit.AccentGoldDark;
                     }
                     else
                     {
-                        cv.statusText.text = $"{item.coinPrice} FISH • {item.unlockScore}m";
+                        cv.statusText.text = Loc.Format("shop_card_price_score", item.coinPrice, item.unlockScore);
                         cv.statusText.color = UIStyleKit.TextMutedBrown;
                     }
                 }
@@ -2031,12 +2152,12 @@ namespace MyProject.UI
                 if (stageLockedReqText != null)
                 {
                     stageLockedReqText.text = focusedItem.unlockScore > 0
-                        ? $"{focusedItem.coinPrice} FISH  OR  {focusedItem.unlockScore}m"
-                        : $"{focusedItem.coinPrice} FISH";
+                        ? Loc.Format("shop_stage_price_score", focusedItem.coinPrice, focusedItem.unlockScore)
+                        : Loc.Format("shop_stage_price_only", focusedItem.coinPrice);
                 }
                 if (loadoutSummaryText != null)
                 {
-                    loadoutSummaryText.text = "UNLOCK THIS ITEM TO PREVIEW & EQUIP";
+                    loadoutSummaryText.text = Loc.Get("shop_unlock_preview_hint");
                 }
             }
             else
@@ -2109,30 +2230,30 @@ namespace MyProject.UI
 
                 if (loadoutSummaryText != null)
                 {
-                    string skinTitle = AvailableSkins.Find(s => s.id == showSkin)?.skinName ?? "Orange Tabby";
-                    string hatTitle = AvailableHats.Find(h => h.id == showHat)?.skinName ?? "No Hat";
-                    string trailTitle = AvailableTrails.Find(t => t.id == showTrail)?.skinName ?? "No Trail";
-                    string skyTitle = AvailableSkies.Find(k => k.id == showSky)?.skinName ?? "Night Mode";
-                    loadoutSummaryText.text = $"STAGE: {skinTitle}  •  {hatTitle}  •  {trailTitle}  •  {skyTitle}";
+                    string skinTitle = Loc.GetSkinName(showSkin, AvailableSkins.Find(s => s.id == showSkin)?.skinName ?? "Orange Tabby");
+                    string hatTitle = Loc.GetHatName(showHat, AvailableHats.Find(h => h.id == showHat)?.skinName ?? "No Hat");
+                    string trailTitle = Loc.GetTrailName(showTrail, AvailableTrails.Find(t => t.id == showTrail)?.skinName ?? "No Trail");
+                    string skyTitle = Loc.GetSkyName(showSky, AvailableSkies.Find(k => k.id == showSky)?.skinName ?? "Night Mode");
+                    loadoutSummaryText.text = Loc.Format("shop_stage_loadout", skinTitle, hatTitle, trailTitle, skyTitle);
                 }
             }
 
             if (stageCategoryTagText != null)
             {
                 string statusBadge = isEquipped
-                    ? "EQUIPPED"
-                    : (isUnlocked ? "UNLOCKED" : "LOCKED");
-                stageCategoryTagText.text = $"{activeCategory.ToString().ToUpperInvariant()}  •  {statusBadge}  •  BEST: {currentHighScore}m";
+                    ? Loc.Get("shop_equipped")
+                    : (isUnlocked ? Loc.Get("shop_unlocked") : Loc.Get("shop_locked"));
+                stageCategoryTagText.text = Loc.Format("shop_stage_tag", GetLocalizedCategoryName(activeCategory), statusBadge, currentHighScore);
             }
 
             if (stageItemTitleText != null)
             {
-                stageItemTitleText.text = focusedItem.skinName.ToUpperInvariant();
+                stageItemTitleText.text = GetLocalizedItemName(activeCategory, focusedItem).ToUpperInvariant();
             }
 
             if (stageItemDescText != null)
             {
-                stageItemDescText.text = focusedItem.description;
+                stageItemDescText.text = GetLocalizedItemDesc(activeCategory, focusedItem);
             }
 
             if (primaryActionButton != null && primaryActionText != null)
@@ -2143,28 +2264,28 @@ namespace MyProject.UI
                     ColorBlock cb = primaryActionButton.colors;
                     cb.disabledColor = Color.white;
                     primaryActionButton.colors = cb;
-                    primaryActionText.text = "EQUIPPED";
+                    primaryActionText.text = Loc.Get("shop_equipped");
                     UIStyleKit.StyleButtonText(primaryActionText, 34, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
                     primaryActionButton.interactable = false;
                 }
                 else if (isUnlocked)
                 {
                     UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.AccentMint);
-                    primaryActionText.text = "EQUIP";
+                    primaryActionText.text = Loc.Get("shop_equip");
                     UIStyleKit.StyleButtonText(primaryActionText, 34, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
                     primaryActionButton.interactable = true;
                 }
                 else if (totalCoins >= focusedItem.coinPrice)
                 {
                     UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.AccentGold);
-                    primaryActionText.text = $"BUY & EQUIP  •  {focusedItem.coinPrice} FISH";
+                    primaryActionText.text = Loc.Format("shop_buy_equip", focusedItem.coinPrice);
                     UIStyleKit.StyleButtonText(primaryActionText, 28, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
                     primaryActionButton.interactable = true;
                 }
                 else
                 {
                     UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.BtnDisabled);
-                    primaryActionText.text = $"UNLOCK AT {focusedItem.unlockScore}m OR {focusedItem.coinPrice} FISH";
+                    primaryActionText.text = Loc.Format("shop_unlock_at", focusedItem.unlockScore, focusedItem.coinPrice);
                     UIStyleKit.StyleButtonText(primaryActionText, 22, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                     primaryActionButton.interactable = false;
                 }
@@ -2262,20 +2383,21 @@ namespace MyProject.UI
 
                 if (rv.titleText != null)
                 {
-                    rv.titleText.text = def.displayName;
+                    rv.titleText.text = Loc.GetUpgradeName(def.type);
                 }
 
                 if (rv.levelText != null)
                 {
-                    rv.levelText.text = isMaxed ? "MAX" : $"LV. {lvl}/{PermanentUpgrades.MAX_LEVEL}";
+                    rv.levelText.text = isMaxed ? Loc.Get("upg_max") : Loc.Format("upg_lv_progress", lvl, PermanentUpgrades.MAX_LEVEL);
                     rv.levelText.color = isMaxed ? UIStyleKit.AccentGoldDark : UIStyleKit.TextMutedBrown;
                 }
 
                 if (rv.statText != null)
                 {
+                    string statLabel = Loc.GetUpgradeStatLabel(def.type);
                     rv.statText.text = isMaxed
-                        ? $"{def.statLabel}: {curVal} (MAX)"
-                        : $"{curVal} -> {nextVal} ({deltaStr})";
+                        ? Loc.Format("upg_stat_max", statLabel, curVal)
+                        : Loc.Format("upg_stat_step", curVal, nextVal, deltaStr);
                     rv.statText.color = isMaxed ? UIStyleKit.AccentMintDark : UIStyleKit.TextDarkBrown;
                 }
 
@@ -2319,7 +2441,7 @@ namespace MyProject.UI
                             RectTransform crt = rv.buyBtnCostText.rectTransform;
                             crt.anchorMin = new Vector2(0.08f, 0.12f);
                             crt.anchorMax = new Vector2(0.92f, 0.46f);
-                            rv.buyBtnCostText.text = "MAXED";
+                            rv.buyBtnCostText.text = Loc.Get("upg_maxed");
                             UIStyleKit.StyleNumberText(rv.buyBtnCostText, 29, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
                             rv.buyBtnCostText.resizeTextForBestFit = true;
                             rv.buyBtnCostText.resizeTextMinSize = 18;
@@ -2335,7 +2457,7 @@ namespace MyProject.UI
                         if (rv.buyBtnFishIcon != null) rv.buyBtnFishIcon.gameObject.SetActive(true);
                         if (rv.buyBtnTopText != null)
                         {
-                            rv.buyBtnTopText.text = "UPGRADE";
+                            rv.buyBtnTopText.text = Loc.Get("upg_btn_upgrade");
                             UIStyleKit.StyleButtonText(rv.buyBtnTopText, 27, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                             rv.buyBtnTopText.resizeTextForBestFit = true;
                             rv.buyBtnTopText.resizeTextMinSize = 18;
@@ -2365,7 +2487,7 @@ namespace MyProject.UI
                         if (rv.buyBtnFishIcon != null) rv.buyBtnFishIcon.gameObject.SetActive(true);
                         if (rv.buyBtnTopText != null)
                         {
-                            rv.buyBtnTopText.text = "NEED";
+                            rv.buyBtnTopText.text = Loc.Get("upg_btn_need");
                             UIStyleKit.StyleButtonText(rv.buyBtnTopText, 27, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                             rv.buyBtnTopText.resizeTextForBestFit = true;
                             rv.buyBtnTopText.resizeTextMinSize = 18;
@@ -2411,27 +2533,27 @@ namespace MyProject.UI
             if (stageUpgradeLevelText != null)
             {
                 stageUpgradeLevelText.text = focusedMaxed
-                    ? $"MAX LV. {PermanentUpgrades.MAX_LEVEL}"
-                    : $"LV. {focusedLevel} / {PermanentUpgrades.MAX_LEVEL}";
+                    ? Loc.Format("upg_max_lv", PermanentUpgrades.MAX_LEVEL)
+                    : Loc.Format("upg_lv_spaced", focusedLevel, PermanentUpgrades.MAX_LEVEL);
                 stageUpgradeLevelText.color = focusedMaxed ? UIStyleKit.AccentGoldDark : UIStyleKit.TextDarkBrown;
             }
             if (stageCategoryTagText != null)
             {
-                stageCategoryTagText.text = $"POWER UPGRADE  -  LV. {focusedLevel}/{PermanentUpgrades.MAX_LEVEL}";
+                stageCategoryTagText.text = Loc.Format("upg_stage_tag", focusedLevel, PermanentUpgrades.MAX_LEVEL);
             }
             if (stageItemTitleText != null)
             {
-                stageItemTitleText.text = focusedDef.displayName;
+                stageItemTitleText.text = Loc.GetUpgradeName(focusedDef.type);
             }
             if (stageItemDescText != null)
             {
-                stageItemDescText.text = focusedDef.description;
+                stageItemDescText.text = Loc.GetUpgradeDesc(focusedDef.type);
             }
             if (loadoutSummaryText != null)
             {
                 loadoutSummaryText.text = focusedMaxed
-                    ? $"{focusedDef.statLabel}: {focusedCur} (MAXED OUT)"
-                    : $"NEXT: {focusedCur} -> {focusedNext} ({focusedDelta})";
+                    ? Loc.Format("upg_loadout_max", Loc.GetUpgradeStatLabel(focusedDef.type), focusedCur)
+                    : Loc.Format("upg_loadout_next", focusedCur, focusedNext, focusedDelta);
             }
 
             if (primaryActionButton != null && primaryActionText != null)
@@ -2442,21 +2564,21 @@ namespace MyProject.UI
                     ColorBlock cb = primaryActionButton.colors;
                     cb.disabledColor = Color.white;
                     primaryActionButton.colors = cb;
-                    primaryActionText.text = "MAX LEVEL REACHED";
+                    primaryActionText.text = Loc.Get("upg_cta_max");
                     UIStyleKit.StyleButtonText(primaryActionText, 30, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
                     primaryActionButton.interactable = false;
                 }
                 else if (totalCoins >= focusedCost)
                 {
                     UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.AccentMint);
-                    primaryActionText.text = $"UPGRADE TO LV. {focusedLevel + 1} - {focusedCost} FISH";
+                    primaryActionText.text = Loc.Format("upg_cta_buy", focusedLevel + 1, focusedCost);
                     UIStyleKit.StyleButtonText(primaryActionText, 28, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                     primaryActionButton.interactable = true;
                 }
                 else
                 {
                     UIStyleKit.StyleButton(primaryActionButton, UIStyleKit.BtnDisabled);
-                    primaryActionText.text = $"NEED {focusedCost} FISH FOR LV. {focusedLevel + 1}";
+                    primaryActionText.text = Loc.Format("upg_cta_need", focusedCost, focusedLevel + 1);
                     UIStyleKit.StyleButtonText(primaryActionText, 24, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                     primaryActionButton.interactable = false;
                 }
@@ -2484,7 +2606,7 @@ namespace MyProject.UI
                 int newLevel = PermanentUpgrades.GetLevel(def.type);
                 AudioManager.Instance?.PlayPurchase();
                 Haptics.DoublePulse();
-                UIManager.Instance?.ShowToast($"{def.shortName} LV.{newLevel}!", UIStyleKit.AccentGold);
+                UIManager.Instance?.ShowToast(Loc.Format("upg_toast_lvlup", Loc.GetUpgradeShortName(def.type), newLevel), UIStyleKit.AccentGold);
                 RefreshUI();
                 TriggerStageCatBounce();
             }

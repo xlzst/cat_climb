@@ -18,10 +18,13 @@ namespace MyProject.UI
         private GameObject panelGo;
         private RectTransform modalCardRect;
         private Coroutine cardPopCoroutine;
+        private Text titleText;
         private Text subtitleText;
         private Button claimButton;
         private Text claimButtonText;
         private readonly Image[] dayCardBgs = new Image[7];
+        private readonly Text[] dayLabels = new Text[7];
+        private readonly Text[] rewardLabels = new Text[7];
         private readonly Text[] dayStatusTexts = new Text[7];
 
         private int currentRewardDayIndex = 0; // 0..6 (Day 1..7)
@@ -156,20 +159,48 @@ namespace MyProject.UI
             cardPopCoroutine = null;
         }
 
+        public void RefreshLocalizedUI()
+        {
+            if (panelGo == null) return;
+            EvaluateStreakState();
+            RefreshVisuals();
+        }
+
         private void RefreshVisuals()
         {
             int displayDay = currentRewardDayIndex + 1;
             int rewardAmount = DayRewards[currentRewardDayIndex];
 
+            if (titleText != null)
+            {
+                titleText.text = Loc.Get("daily_title");
+                UIStyleKit.StyleHeaderText(titleText, 48, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
+                titleText.resizeTextForBestFit = true;
+                titleText.resizeTextMinSize = 28;
+                titleText.resizeTextMaxSize = 48;
+            }
+
             if (subtitleText != null)
             {
                 subtitleText.text = canClaimToday
-                    ? $"DAY {displayDay} STREAK BONUS READY!"
-                    : $"COME BACK TOMORROW FOR DAY {(displayDay % 7) + 1}!";
+                    ? Loc.Format("daily_sub_ready", displayDay)
+                    : Loc.Format("daily_sub_tomorrow", (displayDay % 7) + 1);
+                UIStyleKit.StyleBodyText(subtitleText, 23, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
             }
 
             for (int i = 0; i < 7; i++)
             {
+                if (dayLabels[i] != null)
+                {
+                    dayLabels[i].text = Loc.Format("daily_day_num", i + 1);
+                    UIStyleKit.StyleBodyText(dayLabels[i], 24, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+                }
+                if (rewardLabels[i] != null)
+                {
+                    rewardLabels[i].text = Loc.Format("daily_reward_fish", DayRewards[i]);
+                    UIStyleKit.StyleBodyText(rewardLabels[i], 26, UIStyleKit.AccentGoldDark, TextAnchor.MiddleLeft, FontStyle.Bold);
+                }
+
                 if (dayCardBgs[i] == null || dayStatusTexts[i] == null) continue;
                 dayCardBgs[i].transform.localScale = Vector3.one;
 
@@ -177,22 +208,22 @@ namespace MyProject.UI
                 {
                     // Already claimed
                     UIStyleKit.StyleInsetSlot(dayCardBgs[i], new Color(0.88f, 0.96f, 0.90f, 1f));
-                    dayStatusTexts[i].text = "CLAIMED";
-                    dayStatusTexts[i].color = UIStyleKit.AccentMintDark;
+                    dayStatusTexts[i].text = Loc.Get("daily_claimed");
+                    UIStyleKit.StyleBodyText(dayStatusTexts[i], 21, UIStyleKit.AccentMintDark, TextAnchor.MiddleRight, FontStyle.Bold);
                 }
                 else if (i == currentRewardDayIndex && canClaimToday)
                 {
                     // Today's active reward
                     UIStyleKit.StyleCreamCard(dayCardBgs[i], goldHighlight: true);
-                    dayStatusTexts[i].text = "TODAY!";
-                    dayStatusTexts[i].color = UIStyleKit.AccentCoral;
+                    dayStatusTexts[i].text = Loc.Get("daily_today");
+                    UIStyleKit.StyleBodyText(dayStatusTexts[i], 21, UIStyleKit.AccentCoral, TextAnchor.MiddleRight, FontStyle.Bold);
                 }
                 else
                 {
                     // Future day
                     UIStyleKit.StyleInsetSlot(dayCardBgs[i], UIStyleKit.CreamSecondaryBg);
-                    dayStatusTexts[i].text = i == 6 ? "MEGA BONUS" : "LOCKED";
-                    dayStatusTexts[i].color = UIStyleKit.TextMutedBrown;
+                    dayStatusTexts[i].text = i == 6 ? Loc.Get("daily_mega") : Loc.Get("daily_locked");
+                    UIStyleKit.StyleBodyText(dayStatusTexts[i], 21, UIStyleKit.TextMutedBrown, TextAnchor.MiddleRight, FontStyle.Bold);
                 }
             }
 
@@ -204,8 +235,8 @@ namespace MyProject.UI
             if (claimButtonText != null)
             {
                 claimButtonText.text = canClaimToday
-                    ? $"CLAIM +{rewardAmount} FISH!"
-                    : "AWESOME!";
+                    ? Loc.Format("daily_claim_cta", rewardAmount)
+                    : Loc.Get("daily_awesome");
                 UIStyleKit.StyleButtonText(
                     claimButtonText,
                     32,
@@ -290,15 +321,15 @@ namespace MyProject.UI
             UIStyleKit.StyleCreamCard(cardImg, goldHighlight: true);
 
             // Title
-            Text titleTxt = CreateText(cardGo.transform, "Title", "DAILY LOGIN BONUS", 48, FontStyle.Bold, UIStyleKit.TextDarkBrown);
-            UIStyleKit.StyleHeaderText(titleTxt, 48, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
-            RectTransform titleRt = titleTxt.GetComponent<RectTransform>();
+            titleText = CreateText(cardGo.transform, "Title", Loc.Get("daily_title"), 48, FontStyle.Bold, UIStyleKit.TextDarkBrown);
+            UIStyleKit.StyleHeaderText(titleText, 48, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
+            RectTransform titleRt = titleText.GetComponent<RectTransform>();
             titleRt.anchorMin = new Vector2(0.5f, 0.91f);
             titleRt.anchorMax = new Vector2(0.5f, 0.91f);
             titleRt.sizeDelta = new Vector2(800f, 70f);
 
             // Subtitle
-            subtitleText = CreateText(cardGo.transform, "Subtitle", "DAY 1 STREAK BONUS READY!", 23, FontStyle.Bold, UIStyleKit.TextMutedBrown);
+            subtitleText = CreateText(cardGo.transform, "Subtitle", Loc.Format("daily_sub_ready", 1), 23, FontStyle.Bold, UIStyleKit.TextMutedBrown);
             RectTransform subRt = subtitleText.GetComponent<RectTransform>();
             subRt.anchorMin = new Vector2(0.5f, 0.84f);
             subRt.anchorMax = new Vector2(0.5f, 0.84f);
@@ -320,8 +351,8 @@ namespace MyProject.UI
                 dayCardBgs[i] = rowGo.GetComponent<Image>();
                 UIStyleKit.StyleInsetSlot(dayCardBgs[i], UIStyleKit.CreamSecondaryBg);
 
-                Text dayLabel = CreateText(rowGo.transform, "DayLabel", $"DAY {i + 1}", 24, FontStyle.Bold, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft);
-                RectTransform dlRt = dayLabel.GetComponent<RectTransform>();
+                dayLabels[i] = CreateText(rowGo.transform, "DayLabel", Loc.Format("daily_day_num", i + 1), 24, FontStyle.Bold, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft);
+                RectTransform dlRt = dayLabels[i].GetComponent<RectTransform>();
                 dlRt.anchorMin = new Vector2(0.06f, 0.5f);
                 dlRt.anchorMax = new Vector2(0.06f, 0.5f);
                 dlRt.pivot = new Vector2(0f, 0.5f);
@@ -335,14 +366,14 @@ namespace MyProject.UI
                     new Vector2(32f, 32f),
                     Color.white);
 
-                Text rewardLabel = CreateText(rowGo.transform, "RewardLabel", $"+{DayRewards[i]} FISH", 26, FontStyle.Bold, UIStyleKit.AccentGoldDark, TextAnchor.MiddleLeft);
-                RectTransform rlRt = rewardLabel.GetComponent<RectTransform>();
+                rewardLabels[i] = CreateText(rowGo.transform, "RewardLabel", Loc.Format("daily_reward_fish", DayRewards[i]), 26, FontStyle.Bold, UIStyleKit.AccentGoldDark, TextAnchor.MiddleLeft);
+                RectTransform rlRt = rewardLabels[i].GetComponent<RectTransform>();
                 rlRt.anchorMin = new Vector2(0.42f, 0.5f);
                 rlRt.anchorMax = new Vector2(0.42f, 0.5f);
                 rlRt.pivot = new Vector2(0f, 0.5f);
                 rlRt.sizeDelta = new Vector2(240f, 50f);
 
-                dayStatusTexts[i] = CreateText(rowGo.transform, "StatusLabel", "LOCKED", 21, FontStyle.Bold, UIStyleKit.TextMutedBrown, TextAnchor.MiddleRight);
+                dayStatusTexts[i] = CreateText(rowGo.transform, "StatusLabel", Loc.Get("daily_locked"), 21, FontStyle.Bold, UIStyleKit.TextMutedBrown, TextAnchor.MiddleRight);
                 RectTransform stRt = dayStatusTexts[i].GetComponent<RectTransform>();
                 stRt.anchorMin = new Vector2(0.94f, 0.5f);
                 stRt.anchorMax = new Vector2(0.94f, 0.5f);
@@ -363,7 +394,7 @@ namespace MyProject.UI
             UIStyleKit.StyleButton(claimButton, UIStyleKit.AccentMint);
             claimButton.onClick.AddListener(OnClaimClicked);
 
-            claimButtonText = CreateText(btnGo.transform, "ClaimBtnText", "CLAIM +25 FISH!", 32, FontStyle.Bold, UIStyleKit.TextOnDark);
+            claimButtonText = CreateText(btnGo.transform, "ClaimBtnText", Loc.Format("daily_claim_cta", 25), 32, FontStyle.Bold, UIStyleKit.TextOnDark);
             UIStyleKit.StyleButtonText(claimButtonText, 32, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
             RectTransform cbtRt = claimButtonText.GetComponent<RectTransform>();
             cbtRt.anchorMin = Vector2.zero;

@@ -36,6 +36,8 @@ namespace MyProject.UI
         private Coroutine coinPopCoroutine;
         private Coroutine scorePopCoroutine;
         private int lastDisplayedCoins = 0;
+        private int lastDisplayedBestMeters = 0;
+        private int lastDisplayedCombo = 0;
         private int lastPulsedMilestone = 0;
         private int lastDisplayedMagnetTenths = -1;
         private int lastDisplayedShieldTenths = -1;
@@ -248,7 +250,7 @@ namespace MyProject.UI
                 GameObject coinTextGo = new GameObject("CoinText", typeof(RectTransform), typeof(Text));
                 coinTextGo.transform.SetParent(coinCard.transform, false);
                 coinText = coinTextGo.GetComponent<Text>();
-                coinText.text = "FISH: 0";
+                coinText.text = Loc.Format("hud_fish_count", 0);
                 coinText.raycastTarget = false;
             }
 
@@ -292,6 +294,9 @@ namespace MyProject.UI
                     textRect.sizeDelta = new Vector2(202f, 54f);
                 }
                 UIStyleKit.StyleNumberText(coinText, 30, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft);
+                coinText.resizeTextForBestFit = true;
+                coinText.resizeTextMinSize = 15;
+                coinText.resizeTextMaxSize = 30;
             }
         }
 
@@ -332,8 +337,11 @@ namespace MyProject.UI
                 textRect.sizeDelta = Vector2.zero;
 
                 magnetBadgeText = textGo.GetComponent<Text>();
-                magnetBadgeText.text = "MAGNET: 8.0s";
+                magnetBadgeText.text = Loc.Format("hud_timer_fmt", Loc.Get("hud_magnet_name"), 8.0f);
                 UIStyleKit.StyleNumberText(magnetBadgeText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
+                magnetBadgeText.resizeTextForBestFit = true;
+                magnetBadgeText.resizeTextMinSize = 14;
+                magnetBadgeText.resizeTextMaxSize = 21;
                 magnetBadgeText.raycastTarget = false;
 
                 magnetBadge = badgeGo;
@@ -357,7 +365,13 @@ namespace MyProject.UI
                     img.type = Image.Type.Sliced;
                     img.color = Color.white;
                 }
-                if (magnetBadgeText != null) UIStyleKit.StyleNumberText(magnetBadgeText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
+                if (magnetBadgeText != null)
+                {
+                    UIStyleKit.StyleNumberText(magnetBadgeText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
+                    magnetBadgeText.resizeTextForBestFit = true;
+                    magnetBadgeText.resizeTextMinSize = 14;
+                    magnetBadgeText.resizeTextMaxSize = 21;
+                }
             }
         }
 
@@ -398,8 +412,11 @@ namespace MyProject.UI
                 textRect.sizeDelta = Vector2.zero;
 
                 shieldBadgeText = textGo.GetComponent<Text>();
-                shieldBadgeText.text = "SHIELD: 8.0s";
+                shieldBadgeText.text = Loc.Format("hud_timer_fmt", Loc.Get("hud_shield_name"), 8.0f);
                 UIStyleKit.StyleNumberText(shieldBadgeText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
+                shieldBadgeText.resizeTextForBestFit = true;
+                shieldBadgeText.resizeTextMinSize = 14;
+                shieldBadgeText.resizeTextMaxSize = 21;
                 shieldBadgeText.raycastTarget = false;
 
                 shieldBadge = badgeGo;
@@ -423,7 +440,13 @@ namespace MyProject.UI
                     img.type = Image.Type.Sliced;
                     img.color = Color.white;
                 }
-                if (shieldBadgeText != null) UIStyleKit.StyleNumberText(shieldBadgeText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
+                if (shieldBadgeText != null)
+                {
+                    UIStyleKit.StyleNumberText(shieldBadgeText, 21, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
+                    shieldBadgeText.resizeTextForBestFit = true;
+                    shieldBadgeText.resizeTextMinSize = 14;
+                    shieldBadgeText.resizeTextMaxSize = 21;
+                }
             }
         }
 
@@ -612,7 +635,7 @@ namespace MyProject.UI
                 UpdateTimedPowerupBadge(
                     magnetBadge,
                     magnetBadgeText,
-                    "MAGNET",
+                    Loc.Get("hud_magnet_name"),
                     player.MagnetRemainingTime,
                     player.IsMagnetPausedByFever,
                     ref lastDisplayedMagnetTenths);
@@ -630,7 +653,7 @@ namespace MyProject.UI
                 UpdateTimedPowerupBadge(
                     shieldBadge,
                     shieldBadgeText,
-                    "SHIELD",
+                    Loc.Get("hud_shield_name"),
                     player.ShieldRemainingTime,
                     player.IsShieldPausedByFever,
                     ref lastDisplayedShieldTenths);
@@ -700,6 +723,9 @@ namespace MyProject.UI
                 biomeGimmickBadgeText = textGo.GetComponent<Text>();
                 biomeGimmickBadgeText.text = "";
                 UIStyleKit.StyleNumberText(biomeGimmickBadgeText, 21, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                biomeGimmickBadgeText.resizeTextForBestFit = true;
+                biomeGimmickBadgeText.resizeTextMinSize = 14;
+                biomeGimmickBadgeText.resizeTextMaxSize = 21;
                 biomeGimmickBadgeText.raycastTarget = false;
 
                 biomeGimmickBadge.SetActive(false);
@@ -740,19 +766,19 @@ namespace MyProject.UI
                 {
                     case 1:
                         bgCol = UIStyleKit.TabSkyBlue;
-                        label = "UPDRAFT SOON";
+                        label = Loc.Get("hud_updraft_soon");
                         txtCol = UIStyleKit.TextDarkBrown;
                         onDark = false;
                         break;
                     case 2:
                         bgCol = UIStyleKit.TabCerulean;
-                        label = "UPDRAFT! +LIFT";
+                        label = Loc.Get("hud_updraft_lift");
                         txtCol = UIStyleKit.TextDarkBrown;
                         onDark = false;
                         break;
                     default:
                         bgCol = UIStyleKit.TabPeriwinkle;
-                        label = "LOW GRAVITY";
+                        label = Loc.Get("hud_low_gravity");
                         txtCol = UIStyleKit.TextOnDark;
                         onDark = true;
                         break;
@@ -769,6 +795,9 @@ namespace MyProject.UI
                 {
                     biomeGimmickBadgeText.text = label;
                     UIStyleKit.StyleNumberText(biomeGimmickBadgeText, 21, txtCol, TextAnchor.MiddleCenter, onDarkBg: onDark);
+                    biomeGimmickBadgeText.resizeTextForBestFit = true;
+                    biomeGimmickBadgeText.resizeTextMinSize = 14;
+                    biomeGimmickBadgeText.resizeTextMaxSize = 21;
                 }
             }
 
@@ -804,7 +833,7 @@ namespace MyProject.UI
                 if (badgeText != null && lastTenths != -2)
                 {
                     lastTenths = -2;
-                    badgeText.text = $"{prefix}: PAUSED";
+                    badgeText.text = Loc.Format("hud_paused_suffix", prefix);
                 }
                 if (badge.transform.localScale != Vector3.one) badge.transform.localScale = Vector3.one;
                 if (badgeText != null) badgeText.color = UIStyleKit.TextOnDark;
@@ -815,7 +844,7 @@ namespace MyProject.UI
             if (badgeText != null && currentTenths != lastTenths)
             {
                 lastTenths = currentTenths;
-                badgeText.text = $"{prefix}: {(currentTenths * 0.1f):F1}s";
+                badgeText.text = Loc.Format("hud_timer_fmt", prefix, currentTenths * 0.1f);
             }
 
             if (remainingTime < 2.0f)
@@ -864,6 +893,7 @@ namespace MyProject.UI
             }
 
             lastPulsedMilestone = 0;
+            lastDisplayedCombo = 0;
             lastDisplayedCoins = GameManager.Instance != null ? GameManager.Instance.SessionCoins : 0;
 
             EnsurePixelHUDLayout();
@@ -879,7 +909,7 @@ namespace MyProject.UI
             if (feverCardBgImg != null) UIStyleKit.StyleCreamCard(feverCardBgImg, goldHighlight: false);
             if (feverTitleText != null)
             {
-                feverTitleText.text = "FEVER  0%";
+                feverTitleText.text = Loc.Format("hud_fever_pct", 0);
                 feverTitleText.color = UIStyleKit.TextDarkBrown;
             }
             if (feverTimerText != null) feverTimerText.text = "";
@@ -894,6 +924,42 @@ namespace MyProject.UI
             UpdateScore(currentScore);
             UpdateHighScore(highScore);
             UpdateCoins(lastDisplayedCoins);
+        }
+
+        public void RefreshLocalizedUI()
+        {
+            EnsurePixelHUDLayout();
+            EnsureCoinCard();
+            EnsureMagnetBadge();
+            EnsureShieldBadge();
+            EnsureComboBadge();
+            EnsureBiomeGimmickBadge();
+            EnsureFeverGauge();
+
+            if (toastBannerText != null)
+            {
+                UIStyleKit.StyleHeaderText(toastBannerText, 24, toastBannerText.color, TextAnchor.MiddleCenter, addShadow: false);
+            }
+            if (feverTitleText != null)
+            {
+                UIStyleKit.StyleNumberText(feverTitleText, 20, feverTitleText.color, TextAnchor.MiddleLeft);
+            }
+            if (feverTimerText != null)
+            {
+                UIStyleKit.StyleNumberText(feverTimerText, 20, feverTimerText.color, TextAnchor.MiddleRight);
+            }
+
+            lastDisplayedMagnetTenths = -1;
+            lastDisplayedShieldTenths = -1;
+            lastDisplayedFeverPercent = -1;
+            lastDisplayedFeverTenths = -1;
+            lastDisplayedBiomeGimmickState = 0;
+
+            UpdateHighScore(lastDisplayedBestMeters);
+            UpdateCoins(lastDisplayedCoins);
+            UpdateComboBadge(lastDisplayedCombo);
+            UpdateMagnetHUD();
+            UpdateFeverHUD();
         }
 
         public void Hide()
@@ -929,9 +995,10 @@ namespace MyProject.UI
 
         public void UpdateHighScore(int bestMeters)
         {
+            lastDisplayedBestMeters = bestMeters;
             if (highScoreText != null)
             {
-                highScoreText.text = $"BEST: {bestMeters}m";
+                highScoreText.text = Loc.Format("best_meters_colon", bestMeters);
             }
         }
 
@@ -944,7 +1011,7 @@ namespace MyProject.UI
 
             if (coinText != null)
             {
-                coinText.text = $"FISH: {coins}";
+                coinText.text = Loc.Format("hud_fish_count", coins);
             }
 
             if (coins > lastDisplayedCoins && isActiveAndEnabled && coinCardRect != null &&
@@ -1013,8 +1080,11 @@ namespace MyProject.UI
                 textRect.sizeDelta = Vector2.zero;
 
                 comboBadgeText = textGo.GetComponent<Text>();
-                comboBadgeText.text = "2x COMBO";
+                comboBadgeText.text = Loc.Format("hud_combo", 2);
                 UIStyleKit.StyleNumberText(comboBadgeText, 22, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                comboBadgeText.resizeTextForBestFit = true;
+                comboBadgeText.resizeTextMinSize = 14;
+                comboBadgeText.resizeTextMaxSize = 22;
                 comboBadgeText.raycastTarget = false;
 
                 comboBadgeGo.SetActive(false);
@@ -1037,12 +1107,19 @@ namespace MyProject.UI
                     img.type = Image.Type.Sliced;
                     img.color = Color.white;
                 }
-                if (comboBadgeText != null) UIStyleKit.StyleNumberText(comboBadgeText, 22, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                if (comboBadgeText != null)
+                {
+                    UIStyleKit.StyleNumberText(comboBadgeText, 22, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                    comboBadgeText.resizeTextForBestFit = true;
+                    comboBadgeText.resizeTextMinSize = 14;
+                    comboBadgeText.resizeTextMaxSize = 22;
+                }
             }
         }
 
         public void UpdateComboBadge(int combo)
         {
+            lastDisplayedCombo = combo;
             if (comboBadgeGo == null) EnsureComboBadge();
             if (comboBadgeGo == null) return;
 
@@ -1073,10 +1150,10 @@ namespace MyProject.UI
 
             string label = combo switch
             {
-                <= 3 => $"{combo}x COMBO",
-                <= 7 => $"{combo}x STREAK!",
-                <= 11 => $"{combo}x ON FIRE!",
-                _ => $"{combo}x UNSTOPPABLE!"
+                <= 3 => Loc.Format("hud_combo", combo),
+                <= 7 => Loc.Format("hud_streak", combo),
+                <= 11 => Loc.Format("hud_on_fire", combo),
+                _ => Loc.Format("hud_unstoppable", combo)
             };
 
             if (comboBadgeText != null)
@@ -1244,7 +1321,7 @@ namespace MyProject.UI
             {
                 if (string.IsNullOrEmpty(feverTitleText.text))
                 {
-                    feverTitleText.text = "FEVER  0%";
+                    feverTitleText.text = Loc.Format("hud_fever_pct", 0);
                 }
                 UIStyleKit.StyleNumberText(feverTitleText, 20, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft);
                 feverTitleText.resizeTextForBestFit = true;
@@ -1403,9 +1480,10 @@ namespace MyProject.UI
 
                 if (feverTitleText != null)
                 {
-                    if (feverTitleText.text != "CATNIP RUSH! 2x")
+                    string feverLabel = Loc.Get("hud_catnip_rush");
+                    if (feverTitleText.text != feverLabel)
                     {
-                        feverTitleText.text = "CATNIP RUSH! 2x";
+                        feverTitleText.text = feverLabel;
                     }
                     feverTitleText.color = UIStyleKit.AccentCoral;
                 }
@@ -1414,7 +1492,7 @@ namespace MyProject.UI
                 if (feverTimerText != null && tenths != lastDisplayedFeverTenths)
                 {
                     lastDisplayedFeverTenths = tenths;
-                    feverTimerText.text = $"{(tenths * 0.1f):F1}s";
+                    feverTimerText.text = Loc.Format("unit_sec_fmt", tenths * 0.1f);
                     feverTimerText.color = (player.FeverRemainingTime < 1.5f) ? UIStyleKit.AccentCoral : UIStyleKit.AccentGoldDark;
                 }
 
@@ -1444,7 +1522,7 @@ namespace MyProject.UI
 
                     if (feverTitleText != null)
                     {
-                        feverTitleText.text = almostReady ? $"FEVER  {pct}%!" : $"FEVER  {pct}%";
+                        feverTitleText.text = Loc.Format(almostReady ? "hud_fever_pct_ready" : "hud_fever_pct", pct);
                         feverTitleText.color = almostReady ? UIStyleKit.AccentCoral : UIStyleKit.TextDarkBrown;
                     }
                     if (feverTimerText != null && !string.IsNullOrEmpty(feverTimerText.text))

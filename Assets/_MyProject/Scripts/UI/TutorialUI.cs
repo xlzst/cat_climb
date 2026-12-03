@@ -139,6 +139,19 @@ namespace MyProject.UI
             }
         }
 
+        public void RefreshLocalizedUI()
+        {
+            if (stepTitleText != null)
+            {
+                UIStyleKit.StyleHeaderText(stepTitleText, 27, stepTitleText.color, TextAnchor.MiddleCenter, addShadow: false);
+            }
+            if (stepDescText != null)
+            {
+                UIStyleKit.StyleBodyText(stepDescText, 19, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
+            }
+            RefreshCurrentStepText();
+        }
+
         public void RefreshCurrentStepText()
         {
             if (isTutorialActive && currentStep >= 1 && currentStep <= 4)
@@ -156,61 +169,65 @@ namespace MyProject.UI
             if (canvasGroup != null) canvasGroup.alpha = 1f;
 
             ControlScheme scheme = SaveData.GetControlScheme();
+            Color titleColor = UIStyleKit.TextDarkBrown;
 
             switch (step)
             {
                 case 1:
                     if (scheme == ControlScheme.VirtualJoystick)
                     {
-                        stepTitleText.text = "ONE-HAND JOYSTICK";
-                        stepDescText.text = "Drag the center stick left or right to move";
+                        stepTitleText.text = Loc.Get("tut_1_joy_title");
+                        stepDescText.text = Loc.Get("tut_1_joy_desc");
                     }
                     else if (scheme == ControlScheme.Tilt)
                     {
-                        stepTitleText.text = "TILT TO STEER";
-                        stepDescText.text = "Tilt your phone left or right to guide your cat";
+                        stepTitleText.text = Loc.Get("tut_1_tilt_title");
+                        stepDescText.text = Loc.Get("tut_1_tilt_desc");
                     }
                     else
                     {
-                        stepTitleText.text = "DRAG TO STEER";
-                        stepDescText.text = "Hold and drag horizontally to guide your cat";
+                        stepTitleText.text = Loc.Get("tut_1_drag_title");
+                        stepDescText.text = Loc.Get("tut_1_drag_desc");
                     }
-                    stepTitleText.color = UIStyleKit.AccentMintDark;
+                    titleColor = UIStyleKit.AccentMintDark;
                     break;
                 case 2:
                     if (scheme == ControlScheme.VirtualJoystick)
                     {
-                        stepTitleText.text = "HOLD TO CLIMB WALL";
-                        stepDescText.text = "Keep holding the stick on a wall to climb up";
+                        stepTitleText.text = Loc.Get("tut_2_joy_title");
+                        stepDescText.text = Loc.Get("tut_2_joy_desc");
                     }
                     else
                     {
-                        stepTitleText.text = "TOUCH WALL TO CLIMB";
-                        stepDescText.text = "Hold against either wall to scamper upward";
+                        stepTitleText.text = Loc.Get("tut_2_other_title");
+                        stepDescText.text = Loc.Get("tut_2_other_desc");
                     }
-                    stepTitleText.color = UIStyleKit.TextDarkBrown;
+                    titleColor = UIStyleKit.TextDarkBrown;
                     break;
                 case 3:
                     if (scheme == ControlScheme.VirtualJoystick)
                     {
-                        stepTitleText.text = "TAP TO JUMP & ATTACK!";
-                        stepDescText.text = "Tap the stick to Jump, Wall-Kick, or Attack in midair!";
+                        stepTitleText.text = Loc.Get("tut_3_joy_title");
+                        stepDescText.text = Loc.Get("tut_3_joy_desc");
                     }
                     else
                     {
-                        stepTitleText.text = "TAP TO WALL-KICK!";
-                        stepDescText.text = "Tap or release on a wall to leap across!";
+                        stepTitleText.text = Loc.Get("tut_3_other_title");
+                        stepDescText.text = Loc.Get("tut_3_other_desc");
                     }
-                    stepTitleText.color = UIStyleKit.AccentGoldDark;
+                    titleColor = UIStyleKit.AccentGoldDark;
                     break;
                 case 4:
-                    stepTitleText.text = "CLIMB HIGH & AVOID SPIKES!";
-                    stepDescText.text = "You're all set! Reach for the stars!";
-                    stepTitleText.color = UIStyleKit.AccentCoral;
+                    stepTitleText.text = Loc.Get("tut_4_title");
+                    stepDescText.text = Loc.Get("tut_4_desc");
+                    titleColor = UIStyleKit.AccentCoral;
                     Haptics.DoublePulse();
                     AudioManager.Instance?.PlayStreak();
                     break;
             }
+
+            UIStyleKit.StyleHeaderText(stepTitleText, 27, titleColor, TextAnchor.MiddleCenter, addShadow: false);
+            UIStyleKit.StyleBodyText(stepDescText, 19, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
         }
 
         private IEnumerator CompleteTutorialRoutine()

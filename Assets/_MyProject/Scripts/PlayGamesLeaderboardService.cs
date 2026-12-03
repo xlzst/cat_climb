@@ -100,7 +100,7 @@ namespace MyProject
             object platform = GetOrActivatePlatform();
             if (platform == null)
             {
-                UIManager.Instance?.ShowToast("IMPORT GPGS v2 SDK IN STEP 2 TO ENABLE PLAY GAMES LOGIN", UIStyleKit.AccentCyan);
+                UIManager.Instance?.ShowToast(Loc.Get("gpgs_import_needed"), UIStyleKit.AccentCyan);
                 Debug.Log("[PlayGames] Sign-In requested, waiting for Google Play Games Services v2 plugin import (Step 2).");
                 return;
             }
@@ -110,7 +110,7 @@ namespace MyProject
 
             if (authMethod == null)
             {
-                UIManager.Instance?.ShowToast("GPGS v2 AUTH METHOD NOT FOUND", UIStyleKit.AccentGold);
+                UIManager.Instance?.ShowToast(Loc.Get("gpgs_auth_missing"), UIStyleKit.AccentGold);
                 return;
             }
 
@@ -159,7 +159,7 @@ namespace MyProject
 
                 SaveData.MarkDirty();
                 SaveData.Flush();
-                UIManager.Instance?.ShowToast("SIGNED IN WITH GOOGLE PLAY GAMES!", UIStyleKit.BtnGreen);
+                UIManager.Instance?.ShowToast(Loc.Get("gpgs_signed_in"), UIStyleKit.BtnGreen);
 
                 if (SaveData.Current.bestMeters > 0)
                 {
@@ -174,7 +174,7 @@ namespace MyProject
                 SaveData.Current.isGoogleSignedIn = false;
                 SaveData.MarkDirty();
                 SaveData.Flush();
-                UIManager.Instance?.ShowToast("GOOGLE PLAY SIGN-IN CANCELLED", UIStyleKit.TextSecondary);
+                UIManager.Instance?.ShowToast(Loc.Get("gpgs_cancelled"), UIStyleKit.TextSecondary);
             }
         }
 

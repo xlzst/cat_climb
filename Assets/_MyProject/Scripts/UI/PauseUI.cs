@@ -66,6 +66,7 @@ namespace MyProject.UI
                     titleRt.anchorMin = new Vector2(0.5f, 0.84f);
                     titleRt.anchorMax = new Vector2(0.5f, 0.84f);
                 }
+                titleText.text = Loc.Get("pause_title");
                 UIStyleKit.StyleHeaderText(titleText, 52, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
             }
 
@@ -81,6 +82,7 @@ namespace MyProject.UI
                 Text subTxt = pauseSubTr.GetComponent<Text>();
                 if (subTxt != null)
                 {
+                    subTxt.text = Loc.Get("pause_sub");
                     UIStyleKit.StyleBodyText(subTxt, 24, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
                 }
             }
@@ -98,7 +100,7 @@ namespace MyProject.UI
                 Text contTxt = continueButton.GetComponentInChildren<Text>();
                 if (contTxt != null)
                 {
-                    contTxt.text = "CONTINUE";
+                    contTxt.text = Loc.Get("pause_continue");
                     UIStyleKit.StyleButtonText(contTxt, 32, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
                 }
                 UIStyleKit.EnsureIconChild(
@@ -123,7 +125,7 @@ namespace MyProject.UI
                 Text homeTxt = homeButton.GetComponentInChildren<Text>();
                 if (homeTxt != null)
                 {
-                    homeTxt.text = "MAIN MENU";
+                    homeTxt.text = Loc.Get("pause_main_menu");
                     UIStyleKit.StyleButtonText(homeTxt, 26, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                 }
             }
@@ -157,7 +159,7 @@ namespace MyProject.UI
                     lblRt.sizeDelta = Vector2.zero;
 
                     Text txt = lblGo.GetComponent<Text>();
-                    txt.text = "SETTINGS";
+                    txt.text = Loc.Get("pause_settings");
                 }
             }
 
@@ -167,6 +169,7 @@ namespace MyProject.UI
                 Text setTxt = settingsButton.GetComponentInChildren<Text>();
                 if (setTxt != null)
                 {
+                    setTxt.text = Loc.Get("pause_settings");
                     UIStyleKit.StyleButtonText(setTxt, 28, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
                 }
                 UIStyleKit.EnsureIconChild(
@@ -179,6 +182,11 @@ namespace MyProject.UI
                 settingsButton.onClick.RemoveListener(OnSettingsClicked);
                 settingsButton.onClick.AddListener(OnSettingsClicked);
             }
+        }
+
+        public void RefreshLocalizedUI()
+        {
+            EnsureSettingsButton();
         }
 
         public void Show()

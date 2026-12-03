@@ -95,7 +95,7 @@ namespace MyProject
             {
                 if (labelTextMesh != null)
                 {
-                    labelTextMesh.text = $"BEST: {Mathf.RoundToInt(markerAltitudeMeters)}m";
+                    ApplyLocalizedLabel();
                     labelTextMesh.color = new Color(1f, 0.9f, 0.35f, 1f);
                 }
                 if (lineRenderer != null)
@@ -103,6 +103,30 @@ namespace MyProject
                     lineRenderer.color = new Color(1f, 0.85f, 0.2f, 0.85f);
                 }
             }
+        }
+
+        public void RefreshLocalizedLabel()
+        {
+            if (labelTextMesh != null)
+            {
+                ApplyLocalizedLabel();
+            }
+        }
+
+        private void ApplyLocalizedLabel()
+        {
+            if (labelTextMesh == null) return;
+            Font activeFont = UIStyleKit.GetDisplayFont();
+            if (activeFont != null && labelTextMesh.font != activeFont)
+            {
+                labelTextMesh.font = activeFont;
+                MeshRenderer mr = labelTextMesh.GetComponent<MeshRenderer>();
+                if (mr != null && activeFont.material != null)
+                {
+                    mr.sharedMaterial = activeFont.material;
+                }
+            }
+            labelTextMesh.text = Loc.Format("best_meters_colon", Mathf.RoundToInt(markerAltitudeMeters));
         }
 
         private void BuildVisuals()
@@ -125,7 +149,6 @@ namespace MyProject
             labelGo.transform.localPosition = new Vector3(0f, 0.28f, 0f);
 
             labelTextMesh = labelGo.AddComponent<TextMesh>();
-            labelTextMesh.text = $"BEST: {Mathf.RoundToInt(markerAltitudeMeters)}m";
             labelTextMesh.fontSize = 24;
             labelTextMesh.characterSize = 0.08f;
             labelTextMesh.color = new Color(1f, 0.9f, 0.35f, 1f);
@@ -138,6 +161,7 @@ namespace MyProject
             {
                 mr.sortingOrder = 4;
             }
+            ApplyLocalizedLabel();
         }
 
         private Texture2D CreateDashedLineTexture(int width, int height)
@@ -174,7 +198,7 @@ namespace MyProject
 
         private void TriggerCelebration()
         {
-            UIManager.Instance?.ShowToast("NEW BEST RECORD!", new Color(1f, 0.88f, 0.2f, 1f));
+            UIManager.Instance?.ShowToast(Loc.Get("new_best_record"), new Color(1f, 0.88f, 0.2f, 1f));
             AudioManager.Instance?.PlayNewRecord();
             FXManager.Instance?.EmitRecordCelebration(transform.position, 4.2f);
             CameraFollowTarget.Instance?.AddTrauma(0.25f);

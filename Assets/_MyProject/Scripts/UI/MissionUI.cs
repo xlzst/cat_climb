@@ -256,7 +256,7 @@ namespace MyProject.UI
 
             RectTransform pillRt = coinPillTr.GetComponent<RectTransform>();
             pillRt.sizeDelta = new Vector2(236f, 68f);
-            UIStyleKit.ConfigureSubscreenHeader(missionPanel.transform, backButton, titleText, "DAILY MISSIONS", pillRt);
+            UIStyleKit.ConfigureSubscreenHeader(missionPanel.transform, backButton, titleText, Loc.Get("mission_title"), pillRt);
 
             // 2. Warm Cream Summary Banner Pill directly beneath header
             if (summaryText != null)
@@ -660,7 +660,7 @@ namespace MyProject.UI
                 lblRt.offsetMax = Vector2.zero;
 
                 Text lblTxt = lblGo.GetComponent<Text>();
-                lblTxt.text = "CLAIMED";
+                lblTxt.text = Loc.Get("mission_claimed");
                 UIStyleKit.StyleBodyText(lblTxt, 19, UIStyleKit.AccentMintDark, TextAnchor.MiddleCenter, FontStyle.Bold);
                 lblTxt.resizeTextForBestFit = true;
                 lblTxt.resizeTextMinSize = 12;
@@ -706,6 +706,31 @@ namespace MyProject.UI
             }
         }
 
+        public void RefreshLocalizedUI()
+        {
+            if (missionPanel == null) return;
+            if (titleText != null)
+            {
+                titleText.text = Loc.Get("mission_title");
+                UIStyleKit.StyleHeaderText(titleText, 36, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, addShadow: true);
+            }
+            if (summaryText != null)
+            {
+                UIStyleKit.StyleNumberText(summaryText, 22, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+            }
+            if (headerCoinPillText != null)
+            {
+                UIStyleKit.StyleNumberText(headerCoinPillText, 28, UIStyleKit.TextOnDark, TextAnchor.MiddleLeft, onDarkBg: true);
+            }
+            for (int i = 0; i < cardTitleTexts.Count; i++)
+            {
+                if (cardTitleTexts[i] != null) UIStyleKit.StyleBodyText(cardTitleTexts[i], 26, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+                if (i < cardDescTexts.Count && cardDescTexts[i] != null) UIStyleKit.StyleBodyText(cardDescTexts[i], 19, UIStyleKit.TextMutedBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+                if (i < progressTexts.Count && progressTexts[i] != null) UIStyleKit.StyleNumberText(progressTexts[i], 20, UIStyleKit.TextOnDark, TextAnchor.MiddleCenter, onDarkBg: true);
+            }
+            RefreshUI();
+        }
+
         public void RefreshUI()
         {
             EnsureDailyMissionsGenerated();
@@ -728,11 +753,12 @@ namespace MyProject.UI
 
                 if (i < cardTitleTexts.Count && cardTitleTexts[i] != null)
                 {
-                    cardTitleTexts[i].text = mission.title;
+                    cardTitleTexts[i].text = Loc.GetMissionTitle(mission.id, mission.title);
                 }
                 if (i < cardDescTexts.Count && cardDescTexts[i] != null)
                 {
-                    cardDescTexts[i].text = $"{mission.description}  •  Reward: +{mission.rewardCoins} Fish";
+                    string locDesc = Loc.GetMissionDesc(mission.id, mission.description);
+                    cardDescTexts[i].text = Loc.Format("mission_desc_reward", locDesc, mission.rewardCoins);
                 }
 
                 int displayProgress = Mathf.Min(currentProgress, mission.targetValue);
@@ -799,7 +825,16 @@ namespace MyProject.UI
                 if (isClaimed)
                 {
                     if (btn != null) btn.gameObject.SetActive(false);
-                    if (badgeGo != null) badgeGo.SetActive(true);
+                    if (badgeGo != null)
+                    {
+                        badgeGo.SetActive(true);
+                        Text badgeTxt = badgeGo.transform.Find("ClaimedText")?.GetComponent<Text>();
+                        if (badgeTxt != null)
+                        {
+                            badgeTxt.text = Loc.Get("mission_claimed");
+                            UIStyleKit.StyleBodyText(badgeTxt, 19, UIStyleKit.AccentMintDark, TextAnchor.MiddleCenter, FontStyle.Bold);
+                        }
+                    }
                 }
                 else if (isCompleted)
                 {
@@ -815,7 +850,7 @@ namespace MyProject.UI
                     }
                     if (btnTxt != null)
                     {
-                        btnTxt.text = $"CLAIM\n+{mission.rewardCoins}";
+                        btnTxt.text = Loc.Format("mission_claim_btn", mission.rewardCoins);
                         UIStyleKit.StyleButtonText(btnTxt, 19, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
                     }
                 }
@@ -843,7 +878,7 @@ namespace MyProject.UI
                     }
                     if (btnTxt != null)
                     {
-                        btnTxt.text = $"+{mission.rewardCoins} FISH";
+                        btnTxt.text = Loc.Format("mission_reward_chip", mission.rewardCoins);
                         UIStyleKit.StyleNumberText(btnTxt, 18, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter);
                     }
                 }
@@ -877,7 +912,7 @@ namespace MyProject.UI
             int hours = Mathf.Max(0, (int)remaining.TotalHours);
             int mins = Mathf.Max(0, remaining.Minutes);
 
-            summaryText.text = $"COMPLETED: {completedCount}/{missions.Count}   •   RESETS IN {hours:D2}h {mins:D2}m";
+            summaryText.text = Loc.Format("mission_summary", completedCount, missions.Count, hours, mins);
         }
 
         private void ClaimMissionBySlot(int slotIndex)

@@ -1,4 +1,5 @@
 using UnityEngine;
+using MyProject.UI;
 
 namespace MyProject
 {
@@ -39,6 +40,22 @@ namespace MyProject
                 if (meshRenderer != null)
                 {
                     meshRenderer.sortingOrder = 30; // Above game world objects, below UI Canvas
+                }
+            }
+
+            SyncFontMaterial();
+        }
+
+        private void SyncFontMaterial()
+        {
+            if (textMesh == null) return;
+            Font activeFont = UIStyleKit.GetDisplayFont();
+            if (activeFont != null && textMesh.font != activeFont)
+            {
+                textMesh.font = activeFont;
+                if (meshRenderer != null && activeFont.material != null)
+                {
+                    meshRenderer.sharedMaterial = activeFont.material;
                 }
             }
         }

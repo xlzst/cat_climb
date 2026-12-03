@@ -214,6 +214,9 @@ namespace MyProject.UI
     {
         private static Font cachedPixelFont;
         private static Font cachedReadableFont;
+        private static Font cachedKoreanFont;
+
+        public const string ALWAYS_KOREAN_FONT_TAG = "LangKoLabel";
 
         private static Sprite cachedWoodFrameSprite;
         private static Sprite cachedWoodPlankBackdropSprite;
@@ -325,7 +328,34 @@ namespace MyProject.UI
         // =====================================================================
 
         /// <summary>
+        /// Loads and caches the bundled NeoDunggeunmo Korean pixel font for crisp Hangul rendering.
+        /// </summary>
+        public static Font GetKoreanFont()
+        {
+            if (cachedKoreanFont != null)
+            {
+                return cachedKoreanFont;
+            }
+
+            cachedKoreanFont = Resources.Load<Font>("NeoDunggeunmo");
+#if UNITY_EDITOR
+            if (cachedKoreanFont == null)
+            {
+                cachedKoreanFont = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/_MyProject/Resources/NeoDunggeunmo.ttf");
+            }
+#endif
+            if (cachedKoreanFont == null)
+            {
+                cachedKoreanFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")
+                    ?? Font.CreateDynamicFontFromOSFont("Arial", 24);
+            }
+
+            return cachedKoreanFont;
+        }
+
+        /// <summary>
         /// Loads and caches the bundled PixelifySans display font for headers and expressive titles.
+        /// Returns the Korean pixel font automatically when Korean language mode is active.
         /// </summary>
         public static Font GetFont()
         {
@@ -334,6 +364,11 @@ namespace MyProject.UI
 
         public static Font GetDisplayFont()
         {
+            if (Loc.IsKorean)
+            {
+                return GetKoreanFont();
+            }
+
             if (cachedPixelFont != null)
             {
                 return cachedPixelFont;
@@ -358,9 +393,15 @@ namespace MyProject.UI
         /// <summary>
         /// Clean high-legibility font for small numbers (181m, 88, prices), subtitles, and card descriptions
         /// so digits like 8, 9, 0, 6 never blur together on mobile viewports.
+        /// Returns the Korean pixel font automatically when Korean language mode is active.
         /// </summary>
         public static Font GetReadableFont()
         {
+            if (Loc.IsKorean)
+            {
+                return GetKoreanFont();
+            }
+
             if (cachedReadableFont != null)
             {
                 return cachedReadableFont;
@@ -1561,7 +1602,19 @@ namespace MyProject.UI
         {
             if (txt == null) return;
 
-            Font f = txt.font != null ? txt.font : GetDisplayFont();
+            Font f;
+            if (txt.gameObject.name == ALWAYS_KOREAN_FONT_TAG || Loc.IsKorean)
+            {
+                f = GetKoreanFont();
+            }
+            else if (txt.font == null || (cachedKoreanFont != null && txt.font == cachedKoreanFont))
+            {
+                f = GetDisplayFont();
+            }
+            else
+            {
+                f = txt.font;
+            }
             if (f != null)
             {
                 txt.font = f;
@@ -1906,15 +1959,34 @@ namespace MyProject.UI
 
         public static void ApplyFontAndOutlinesInHierarchy(Transform root)
         {
+            RefreshFontsInHierarchy(root);
+        }
+
+        public static void RefreshFontsInHierarchy(Transform root)
+        {
             if (root == null) return;
             Text[] texts = root.GetComponentsInChildren<Text>(true);
+            Font koFont = GetKoreanFont();
             for (int i = 0; i < texts.Length; i++)
             {
                 Text t = texts[i];
                 if (t == null) continue;
-                if (t.font == null)
+                if (t.gameObject.name == ALWAYS_KOREAN_FONT_TAG)
                 {
-                    t.font = GetReadableFont();
+                    t.font = koFont;
+                    continue;
+                }
+
+                if (Loc.IsKorean)
+                {
+                    t.font = koFont;
+                }
+                else if (t.font == null || (cachedKoreanFont != null && t.font == cachedKoreanFont))
+                {
+                    bool useDisplay = t.fontSize >= 42 ||
+                        t.gameObject.name.Contains("Title") ||
+                        t.gameObject.name.Contains("Header");
+                    t.font = useDisplay ? GetDisplayFont() : GetReadableFont();
                 }
             }
         }
