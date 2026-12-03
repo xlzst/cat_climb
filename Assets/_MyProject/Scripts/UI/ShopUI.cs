@@ -29,6 +29,8 @@ namespace MyProject.UI
     {
         [Header("UI Panel References")]
         [SerializeField] private GameObject shopPanel;
+
+        public bool IsOpen => shopPanel != null && shopPanel.activeSelf;
         [SerializeField] private Text titleText;
         [SerializeField] private Text highScoreText;
         [SerializeField] private Text coinsText;

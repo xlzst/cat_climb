@@ -36,6 +36,9 @@ namespace MyProject.UI
 
         [Header("UI Panel References")]
         [SerializeField] private GameObject rankingPanel;
+
+        public bool IsOpen => rankingPanel != null && rankingPanel.activeSelf;
+        public bool IsNameModalOpen => nameModalGo != null && nameModalGo.activeSelf;
         [SerializeField] private Text titleText;
         [SerializeField] private Text userRankText;
         [SerializeField] private Button backButton;
@@ -851,6 +854,11 @@ namespace MyProject.UI
             }
         }
 
+        public void CloseNameModal()
+        {
+            CloseNameEditModal();
+        }
+
         private void CloseNameEditModal()
         {
             AudioManager.Instance?.PlayClick();
@@ -1194,6 +1202,7 @@ namespace MyProject.UI
                     {
                         onlineAuthTitleText.text = isSignedIn ? Loc.Get("ranking_auth_title_empty") : Loc.Get("ranking_auth_title_req");
                         UIStyleKit.StyleHeaderText(onlineAuthTitleText, 28, UIStyleKit.AccentCoral, TextAnchor.MiddleCenter, addShadow: false);
+                        ApplyBestFit(onlineAuthTitleText, 18, 28);
                     }
                     if (onlineAuthSubText != null)
                     {
@@ -1201,6 +1210,7 @@ namespace MyProject.UI
                             ? Loc.Get("ranking_auth_sub_signed")
                             : Loc.Get("ranking_auth_sub_guest");
                         UIStyleKit.StyleBodyText(onlineAuthSubText, 21, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
+                        ApplyBestFit(onlineAuthSubText, 15, 21);
                     }
                     if (googleSignInBtn != null)
                     {
@@ -1210,6 +1220,7 @@ namespace MyProject.UI
                         {
                             gLbl.text = Loc.Get("ranking_google_btn");
                             UIStyleKit.StyleButtonText(gLbl, 24, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                            ApplyBestFit(gLbl, 15, 24);
                         }
                     }
                 }
@@ -1268,6 +1279,18 @@ namespace MyProject.UI
                 rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, isActive ? 74f : 64f);
             }
             UIStyleKit.StyleTabButton(btn, isActive, activeColor);
+            Text tabLbl = btn.GetComponentInChildren<Text>(true);
+            ApplyBestFit(tabLbl, 14, 22);
+        }
+
+        private static void ApplyBestFit(Text txt, int minSize, int maxSize)
+        {
+            if (txt == null) return;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Truncate;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = minSize;
+            txt.resizeTextMaxSize = maxSize;
         }
 
         private void PopulateScrollableCards(List<RankingEntry> displayList)

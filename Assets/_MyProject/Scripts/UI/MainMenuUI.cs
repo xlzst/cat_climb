@@ -620,6 +620,11 @@ namespace MyProject.UI
             {
                 lbl.text = label;
                 UIStyleKit.StyleButtonText(lbl, 23, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+                lbl.verticalOverflow = VerticalWrapMode.Truncate;
+                lbl.resizeTextForBestFit = true;
+                lbl.resizeTextMinSize = 15;
+                lbl.resizeTextMaxSize = 23;
             }
         }
 
@@ -835,6 +840,11 @@ namespace MyProject.UI
             {
                 titleTxt.text = title;
                 UIStyleKit.StyleBodyText(titleTxt, 19, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                titleTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                titleTxt.verticalOverflow = VerticalWrapMode.Truncate;
+                titleTxt.resizeTextForBestFit = true;
+                titleTxt.resizeTextMinSize = 13;
+                titleTxt.resizeTextMaxSize = 19;
             }
 
             if (fishIcon != null)
@@ -851,6 +861,11 @@ namespace MyProject.UI
                     sRt.anchorMax = new Vector2(0.92f, 0.30f);
                     subTxt.text = Loc.Get("booster_ready");
                     UIStyleKit.StyleNumberText(subTxt, 20, UIStyleKit.AccentMintDark, TextAnchor.MiddleCenter);
+                    subTxt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                    subTxt.verticalOverflow = VerticalWrapMode.Truncate;
+                    subTxt.resizeTextForBestFit = true;
+                    subTxt.resizeTextMinSize = 13;
+                    subTxt.resizeTextMaxSize = 20;
                 }
                 else
                 {

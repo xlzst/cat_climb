@@ -32,6 +32,8 @@ namespace MyProject.UI
     {
         [Header("UI Panel References")]
         [SerializeField] private GameObject missionPanel;
+
+        public bool IsOpen => missionPanel != null && missionPanel.activeSelf;
         [SerializeField] private Text titleText;
         [SerializeField] private Text summaryText;
         [SerializeField] private Button backButton;

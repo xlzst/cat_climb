@@ -215,8 +215,10 @@ namespace MyProject.UI
         private static Font cachedPixelFont;
         private static Font cachedReadableFont;
         private static Font cachedKoreanFont;
+        private static Font cachedCjkFont;
 
         public const string ALWAYS_KOREAN_FONT_TAG = "LangKoLabel";
+        public const string LANG_VALUE_FONT_TAG = "LangValueLabel";
 
         private static Sprite cachedWoodFrameSprite;
         private static Sprite cachedWoodPlankBackdropSprite;
@@ -252,6 +254,7 @@ namespace MyProject.UI
         private static Sprite cachedGoldenFishIcon;
         private static Sprite cachedFeverIcon;
         private static Sprite cachedUpgradeIcon;
+        private static Sprite cachedShareIcon;
         private static Sprite cachedTitleLogoSprite;
 
         private static readonly Dictionary<string, Sprite> cachedTrailIcons = new Dictionary<string, Sprite>();
@@ -324,7 +327,7 @@ namespace MyProject.UI
         public static readonly Color BtnDisabled = new Color(0.66f, 0.57f, 0.48f, 0.94f);
 
         // =====================================================================
-        // Dual Font System (Expressive Pixel Display + High-Legibility Body/Digits)
+        // Multi-Script Font System (Latin Pixel, Readable Digits, Korean, CJK)
         // =====================================================================
 
         /// <summary>
@@ -354,21 +357,36 @@ namespace MyProject.UI
         }
 
         /// <summary>
-        /// Loads and caches the bundled PixelifySans display font for headers and expressive titles.
-        /// Returns the Korean pixel font automatically when Korean language mode is active.
+        /// Loads and caches the bundled Cubic 11 CJK pixel font for crisp Japanese and Traditional Chinese rendering.
         /// </summary>
-        public static Font GetFont()
+        public static Font GetCjkFont()
         {
-            return GetDisplayFont();
-        }
-
-        public static Font GetDisplayFont()
-        {
-            if (Loc.IsKorean)
+            if (cachedCjkFont != null)
             {
-                return GetKoreanFont();
+                return cachedCjkFont;
             }
 
+            cachedCjkFont = Resources.Load<Font>("Cubic11");
+#if UNITY_EDITOR
+            if (cachedCjkFont == null)
+            {
+                cachedCjkFont = UnityEditor.AssetDatabase.LoadAssetAtPath<Font>("Assets/_MyProject/Resources/Cubic11.ttf");
+            }
+#endif
+            if (cachedCjkFont == null)
+            {
+                cachedCjkFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")
+                    ?? Font.CreateDynamicFontFromOSFont("Arial", 24);
+            }
+
+            return cachedCjkFont;
+        }
+
+        /// <summary>
+        /// Loads and caches the bundled PixelifySans pixel font used for Latin languages (EN/ES/PT).
+        /// </summary>
+        public static Font GetEnglishDisplayFont()
+        {
             if (cachedPixelFont != null)
             {
                 return cachedPixelFont;
@@ -391,17 +409,10 @@ namespace MyProject.UI
         }
 
         /// <summary>
-        /// Clean high-legibility font for small numbers (181m, 88, prices), subtitles, and card descriptions
-        /// so digits like 8, 9, 0, 6 never blur together on mobile viewports.
-        /// Returns the Korean pixel font automatically when Korean language mode is active.
+        /// Loads and caches the clean high-legibility font used for small Latin numbers and body copy.
         /// </summary>
-        public static Font GetReadableFont()
+        public static Font GetEnglishReadableFont()
         {
-            if (Loc.IsKorean)
-            {
-                return GetKoreanFont();
-            }
-
             if (cachedReadableFont != null)
             {
                 return cachedReadableFont;
@@ -414,10 +425,57 @@ namespace MyProject.UI
             }
             if (cachedReadableFont == null)
             {
-                cachedReadableFont = GetDisplayFont();
+                cachedReadableFont = GetEnglishDisplayFont();
             }
 
             return cachedReadableFont;
+        }
+
+        /// <summary>
+        /// Returns the appropriate display or readable font for any supported language.
+        /// </summary>
+        public static Font GetFontForLanguage(GameLanguage lang, bool display = true)
+        {
+            switch (lang)
+            {
+                case GameLanguage.Korean:
+                    return GetKoreanFont();
+                case GameLanguage.Japanese:
+                case GameLanguage.TraditionalChinese:
+                    return GetCjkFont();
+                default:
+                    return display ? GetEnglishDisplayFont() : GetEnglishReadableFont();
+            }
+        }
+
+        /// <summary>
+        /// Loads and caches the active display font for headers and expressive titles.
+        /// Routes automatically between Latin Pixel, Korean, and CJK pixel fonts.
+        /// </summary>
+        public static Font GetFont()
+        {
+            return GetDisplayFont();
+        }
+
+        public static Font GetDisplayFont()
+        {
+            return GetFontForLanguage(Loc.CurrentLanguage, display: true);
+        }
+
+        /// <summary>
+        /// Clean high-legibility font for small numbers (181m, 88, prices), subtitles, and card descriptions
+        /// so digits like 8, 9, 0, 6 never blur together on mobile viewports.
+        /// Routes automatically for Korean and CJK languages.
+        /// </summary>
+        public static Font GetReadableFont()
+        {
+            return GetFontForLanguage(Loc.CurrentLanguage, display: false);
+        }
+
+        private static bool IsNonLatinOverrideFont(Font f)
+        {
+            return (cachedKoreanFont != null && f == cachedKoreanFont) ||
+                   (cachedCjkFont != null && f == cachedCjkFont);
         }
 
         // =====================================================================
@@ -1603,11 +1661,23 @@ namespace MyProject.UI
             if (txt == null) return;
 
             Font f;
-            if (txt.gameObject.name == ALWAYS_KOREAN_FONT_TAG || Loc.IsKorean)
+            if (txt.gameObject.name == ALWAYS_KOREAN_FONT_TAG)
             {
                 f = GetKoreanFont();
             }
-            else if (txt.font == null || (cachedKoreanFont != null && txt.font == cachedKoreanFont))
+            else if (txt.gameObject.name == LANG_VALUE_FONT_TAG)
+            {
+                f = GetFontForLanguage(Loc.CurrentLanguage, display: false);
+            }
+            else if (Loc.IsKorean)
+            {
+                f = GetKoreanFont();
+            }
+            else if (Loc.UsesCjkFont)
+            {
+                f = GetCjkFont();
+            }
+            else if (txt.font == null || IsNonLatinOverrideFont(txt.font))
             {
                 f = GetDisplayFont();
             }
@@ -1966,22 +2036,30 @@ namespace MyProject.UI
         {
             if (root == null) return;
             Text[] texts = root.GetComponentsInChildren<Text>(true);
-            Font koFont = GetKoreanFont();
             for (int i = 0; i < texts.Length; i++)
             {
                 Text t = texts[i];
                 if (t == null) continue;
                 if (t.gameObject.name == ALWAYS_KOREAN_FONT_TAG)
                 {
-                    t.font = koFont;
+                    t.font = GetKoreanFont();
+                    continue;
+                }
+                if (t.gameObject.name == LANG_VALUE_FONT_TAG)
+                {
+                    t.font = GetFontForLanguage(Loc.CurrentLanguage, display: false);
                     continue;
                 }
 
                 if (Loc.IsKorean)
                 {
-                    t.font = koFont;
+                    t.font = GetKoreanFont();
                 }
-                else if (t.font == null || (cachedKoreanFont != null && t.font == cachedKoreanFont))
+                else if (Loc.UsesCjkFont)
+                {
+                    t.font = GetCjkFont();
+                }
+                else if (t.font == null || IsNonLatinOverrideFont(t.font))
                 {
                     bool useDisplay = t.fontSize >= 42 ||
                         t.gameObject.name.Contains("Title") ||
@@ -2903,6 +2981,35 @@ namespace MyProject.UI
 
             cachedTrailIcons[key] = sp;
             return sp;
+        }
+
+        /// <summary>
+        /// Crisp 16x16 cozy pixel icon showing an upward share arrow rising from a tray.
+        /// </summary>
+        public static Sprite GetShareIcon()
+        {
+            if (cachedShareIcon != null) return cachedShareIcon;
+            string[] pattern =
+            {
+                ".......OO.......",
+                "......OWWO......",
+                ".....OWYYWO.....",
+                "....OWYYYYWO....",
+                "...OOOOWWOOOO...",
+                "......OWYO......",
+                "......OWYO......",
+                "..OOOOOWYOOOOO..",
+                ".OWWWOOYYOOWWWO.",
+                ".OYYO.OOOO.OYYO.",
+                ".OYYO......OYYO.",
+                ".OYYO......OYYO.",
+                ".OYYOOOOOOOOYYO.",
+                ".OYYYYYYYYYYYYO.",
+                "..OOOOOOOOOOOO..",
+                "................"
+            };
+            cachedShareIcon = BuildIconFromAscii(pattern, new Color(1f, 0.98f, 0.88f, 1f), TextOnDark);
+            return cachedShareIcon;
         }
 
         private static Sprite BuildIconFromAscii(string[] rows, Color highlightCol, Color mainCol)

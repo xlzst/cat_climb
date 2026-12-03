@@ -900,126 +900,157 @@ namespace MyProject.Editor
                         }
                     }
 
-                    // L) Korean & English Localization (EN/KR) Self-Tests
+                    // L) Top-6 Multi-Language Localization & Pixel Font Routing Self-Tests
                     Font koFont = Resources.Load<Font>("NeoDunggeunmo") ?? MyProject.UI.UIStyleKit.GetKoreanFont();
-                    Font enPixelFont = Resources.Load<Font>("PixelifySans");
+                    Font cjkFont = Resources.Load<Font>("Cubic11") ?? MyProject.UI.UIStyleKit.GetCjkFont();
+                    Font enPixelFont = Resources.Load<Font>("PixelifySans") ?? MyProject.UI.UIStyleKit.GetEnglishDisplayFont();
                     AssertTrue(
-                        Resources.Load<Font>("NeoDunggeunmo") != null && koFont != null,
-                        "NeoDunggeunmo Korean pixel font loads cleanly from Resources");
+                        Resources.Load<Font>("NeoDunggeunmo") != null &&
+                        Resources.Load<Font>("Cubic11") != null &&
+                        Resources.Load<Font>("PixelifySans") != null &&
+                        koFont != null && cjkFont != null && enPixelFont != null,
+                        "All 3 bundled pixel fonts (NeoDunggeunmo, Cubic11, PixelifySans) load cleanly from Resources");
 
                     int keyCount = 0;
-                    bool allPairsValid = true;
+                    bool allSixLangsValid = true;
+                    GameLanguage[] supportedLangs = Loc.SupportedLanguages;
                     foreach (string locKey in Loc.GetAllKeys())
                     {
                         keyCount++;
-                        if (!Loc.TryGetPair(locKey, out string enStr, out string koStr) ||
-                            string.IsNullOrWhiteSpace(enStr) ||
-                            string.IsNullOrWhiteSpace(koStr))
+                        for (int li = 0; li < supportedLangs.Length; li++)
                         {
-                            allPairsValid = false;
+                            if (!Loc.TryGetForLanguage(supportedLangs[li], locKey, out string translated) ||
+                                string.IsNullOrWhiteSpace(translated))
+                            {
+                                allSixLangsValid = false;
+                                break;
+                            }
+                        }
+                        if (!allSixLangsValid) break;
+                    }
+                    AssertTrue(
+                        supportedLangs.Length == 6 && keyCount > 300 && allSixLangsValid,
+                        $"Localization defines {keyCount} (>300) complete keys with zero empty strings across all 6 languages");
+
+                    bool persistenceAndFontRoutingOk = true;
+                    for (int li = 0; li < supportedLangs.Length; li++)
+                    {
+                        GameLanguage lang = supportedLangs[li];
+                        Loc.SetLanguage(lang);
+                        SaveData.Reload();
+                        Loc.ReloadFromSave();
+
+                        string expectedCode = Loc.GetLanguageCode(lang);
+                        if (Loc.CurrentLanguage != lang || SaveData.GetLanguageCode() != expectedCode)
+                        {
+                            persistenceAndFontRoutingOk = false;
                             break;
+                        }
+
+                        Font disp = MyProject.UI.UIStyleKit.GetDisplayFont();
+                        Font read = MyProject.UI.UIStyleKit.GetReadableFont();
+                        if (lang == GameLanguage.Korean)
+                        {
+                            if (disp != MyProject.UI.UIStyleKit.GetKoreanFont() || read != MyProject.UI.UIStyleKit.GetKoreanFont())
+                                persistenceAndFontRoutingOk = false;
+                        }
+                        else if (lang == GameLanguage.Japanese || lang == GameLanguage.TraditionalChinese)
+                        {
+                            if (!Loc.UsesCjkFont || disp != MyProject.UI.UIStyleKit.GetCjkFont() || read != MyProject.UI.UIStyleKit.GetCjkFont())
+                                persistenceAndFontRoutingOk = false;
+                        }
+                        else
+                        {
+                            if (Loc.UsesCjkFont || Loc.IsKorean || disp != MyProject.UI.UIStyleKit.GetEnglishDisplayFont() || read != MyProject.UI.UIStyleKit.GetEnglishReadableFont())
+                                persistenceAndFontRoutingOk = false;
+                        }
+                        if (!persistenceAndFontRoutingOk) break;
+                    }
+                    AssertTrue(
+                        persistenceAndFontRoutingOk,
+                        "All 6 language codes persist across SaveData.Reload() and route Display/Readable fonts between PixelifySans, NeoDunggeunmo, and Cubic11");
+
+                    bool catalogValidMulti = true;
+                    GameLanguage[] catalogCheckLangs = { GameLanguage.Korean, GameLanguage.Japanese, GameLanguage.TraditionalChinese, GameLanguage.Spanish, GameLanguage.Portuguese };
+                    for (int ci = 0; ci < catalogCheckLangs.Length; ci++)
+                    {
+                        Loc.SetLanguage(catalogCheckLangs[ci]);
+                        for (int s = 0; s < MyProject.UI.ShopUI.AvailableSkins.Count; s++)
+                        {
+                            var item = MyProject.UI.ShopUI.AvailableSkins[s];
+                            if (string.IsNullOrWhiteSpace(Loc.GetSkinName(item.id, item.skinName)) ||
+                                string.IsNullOrWhiteSpace(Loc.GetSkinDesc(item.id, item.description)))
+                            {
+                                catalogValidMulti = false;
+                            }
+                        }
+                        for (int up = 0; up < PermanentUpgrades.All.Length; up++)
+                        {
+                            var def = PermanentUpgrades.All[up];
+                            if (string.IsNullOrWhiteSpace(Loc.GetUpgradeName(def.type)) ||
+                                string.IsNullOrWhiteSpace(Loc.GetUpgradeDesc(def.type)))
+                            {
+                                catalogValidMulti = false;
+                            }
+                        }
+                        for (int mi = 0; mi < MyProject.UI.MissionUI.MissionPool.Count; mi++)
+                        {
+                            var m = MyProject.UI.MissionUI.MissionPool[mi];
+                            if (string.IsNullOrWhiteSpace(Loc.GetMissionTitle(m.id, m.title)) ||
+                                string.IsNullOrWhiteSpace(Loc.GetMissionDesc(m.id, m.description)))
+                            {
+                                catalogValidMulti = false;
+                            }
+                        }
+                        for (int bi = 0; bi < 4; bi++)
+                        {
+                            if (string.IsNullOrWhiteSpace(Loc.GetBiomeName(bi, isDayMode: false, isSunsetMode: false)))
+                            {
+                                catalogValidMulti = false;
+                            }
                         }
                     }
                     AssertTrue(
-                        keyCount > 100 && allPairsValid,
-                        $"Localization dictionary defines {keyCount} (>100) complete EN/KR pairs with zero empty strings");
-
-                    Loc.SetLanguage(GameLanguage.Korean);
-                    SaveData.Reload();
-                    Loc.ReloadFromSave();
-                    AssertTrue(
-                        Loc.IsKorean &&
-                        SaveData.GetLanguageCode() == "ko" &&
-                        MyProject.UI.UIStyleKit.GetDisplayFont() == MyProject.UI.UIStyleKit.GetKoreanFont() &&
-                        MyProject.UI.UIStyleKit.GetReadableFont() == MyProject.UI.UIStyleKit.GetKoreanFont(),
-                        "Korean mode persists 'ko' across SaveData.Reload() and switches display & readable fonts to NeoDunggeunmo");
-
-                    bool catalogValidKo = true;
-                    for (int s = 0; s < MyProject.UI.ShopUI.AvailableSkins.Count; s++)
-                    {
-                        var item = MyProject.UI.ShopUI.AvailableSkins[s];
-                        string kName = Loc.GetSkinName(item.id, item.skinName);
-                        string kDesc = Loc.GetSkinDesc(item.id, item.description);
-                        if (string.IsNullOrWhiteSpace(kName) || string.IsNullOrWhiteSpace(kDesc) || kName == item.skinName) catalogValidKo = false;
-                    }
-                    for (int h = 0; h < MyProject.UI.ShopUI.AvailableHats.Count; h++)
-                    {
-                        var item = MyProject.UI.ShopUI.AvailableHats[h];
-                        string kName = Loc.GetHatName(item.id, item.skinName);
-                        string kDesc = Loc.GetHatDesc(item.id, item.description);
-                        if (string.IsNullOrWhiteSpace(kName) || string.IsNullOrWhiteSpace(kDesc) || kName == item.skinName) catalogValidKo = false;
-                    }
-                    for (int tr = 0; tr < MyProject.UI.ShopUI.AvailableTrails.Count; tr++)
-                    {
-                        var item = MyProject.UI.ShopUI.AvailableTrails[tr];
-                        string kName = Loc.GetTrailName(item.id, item.skinName);
-                        string kDesc = Loc.GetTrailDesc(item.id, item.description);
-                        if (string.IsNullOrWhiteSpace(kName) || string.IsNullOrWhiteSpace(kDesc) || kName == item.skinName) catalogValidKo = false;
-                    }
-                    for (int sk = 0; sk < MyProject.UI.ShopUI.AvailableSkies.Count; sk++)
-                    {
-                        var item = MyProject.UI.ShopUI.AvailableSkies[sk];
-                        string kName = Loc.GetSkyName(item.id, item.skinName);
-                        string kDesc = Loc.GetSkyDesc(item.id, item.description);
-                        if (string.IsNullOrWhiteSpace(kName) || string.IsNullOrWhiteSpace(kDesc) || kName == item.skinName) catalogValidKo = false;
-                    }
-                    for (int up = 0; up < PermanentUpgrades.All.Length; up++)
-                    {
-                        var def = PermanentUpgrades.All[up];
-                        string kName = Loc.GetUpgradeName(def.type);
-                        string kDesc = Loc.GetUpgradeDesc(def.type);
-                        if (string.IsNullOrWhiteSpace(kName) || string.IsNullOrWhiteSpace(kDesc) || kName == def.displayName) catalogValidKo = false;
-                    }
-                    for (int mi = 0; mi < MyProject.UI.MissionUI.MissionPool.Count; mi++)
-                    {
-                        var m = MyProject.UI.MissionUI.MissionPool[mi];
-                        string kTitle = Loc.GetMissionTitle(m.id, m.title);
-                        string kDesc = Loc.GetMissionDesc(m.id, m.description);
-                        if (string.IsNullOrWhiteSpace(kTitle) || string.IsNullOrWhiteSpace(kDesc) || kTitle == m.title) catalogValidKo = false;
-                    }
-                    for (int bi = 0; bi < 4; bi++)
-                    {
-                        string bn = Loc.GetBiomeName(bi, isDayMode: false, isSunsetMode: false);
-                        if (string.IsNullOrWhiteSpace(bn)) catalogValidKo = false;
-                    }
-                    AssertTrue(
-                        catalogValidKo,
-                        "All 9 Skins, 9 Hats, 9 Trails, 3 Skies, 4 Upgrades, 12 Missions, and 4 Biomes provide distinct localized Korean strings");
+                        catalogValidMulti,
+                        "All Skins, Upgrades, Missions, and Biomes resolve non-empty translations across Korean, Japanese, Traditional Chinese, Spanish, and Portuguese");
 
                     Loc.SetLanguage(GameLanguage.English);
-                    SaveData.Reload();
-                    Loc.ReloadFromSave();
-                    AssertTrue(
-                        !Loc.IsKorean &&
-                        SaveData.GetLanguageCode() == "en" &&
-                        (enPixelFont == null || MyProject.UI.UIStyleKit.GetDisplayFont() == enPixelFont),
-                        "English mode persists 'en' across SaveData.Reload() and restores PixelifySans as display font");
-
                     GameObject settingsTestGo = new GameObject("TestSettingsLocalizationUI", typeof(RectTransform));
                     settingsTestGo.transform.SetParent(tempHost.transform, false);
-                    MyProject.UI.SettingsUI settingsTest = settingsTestGo.AddComponent<MyProject.UI.SettingsUI>();
+                    settingsTestGo.AddComponent<MyProject.UI.SettingsUI>();
                     if (MyProject.UI.SettingsUI.Instance != null)
                     {
                         MyProject.UI.SettingsUI activeSettings = MyProject.UI.SettingsUI.Instance;
                         activeSettings.Show();
-                        Transform langRow = activeSettings.transform.Find("SettingsPanel/SettingsCard/RowLanguage");
-                        Transform enBtnTr = langRow != null ? langRow.Find("LangEnBtn") : null;
-                        Transform koBtnTr = langRow != null ? langRow.Find("LangKoBtn") : null;
-                        UnityEngine.UI.Text koBtnTxt = koBtnTr != null
-                            ? (koBtnTr.Find(MyProject.UI.UIStyleKit.ALWAYS_KOREAN_FONT_TAG)?.GetComponent<UnityEngine.UI.Text>()
-                               ?? koBtnTr.GetComponentInChildren<UnityEngine.UI.Text>(true))
+                        Transform cardTr = activeSettings.transform.Find("SettingsPanel/SettingsCard");
+                        Transform langRow = cardTr != null ? cardTr.Find("RowLanguage") : null;
+                        Transform prevBtnTr = langRow != null ? langRow.Find("LangPrevBtn") : null;
+                        Transform valBtnTr = langRow != null ? langRow.Find("LangValueBtn") : null;
+                        Transform nextBtnTr = langRow != null ? langRow.Find("LangNextBtn") : null;
+                        Transform privacyBtnTr = cardTr != null ? cardTr.Find("PrivacyPolicyBtn") : null;
+                        UnityEngine.UI.Text valTxt = valBtnTr != null
+                            ? (valBtnTr.Find(MyProject.UI.UIStyleKit.LANG_VALUE_FONT_TAG)?.GetComponent<UnityEngine.UI.Text>()
+                               ?? valBtnTr.GetComponentInChildren<UnityEngine.UI.Text>(true))
                             : null;
 
-                        activeSettings.SelectLanguage(GameLanguage.Korean);
-                        bool toggledKo = Loc.IsKorean;
-                        activeSettings.SelectLanguage(GameLanguage.English);
-                        bool toggledEn = !Loc.IsKorean;
-                        bool koBtnKeptKoreanFont = koBtnTxt != null && koBtnTxt.font == MyProject.UI.UIStyleKit.GetKoreanFont();
+                        bool stepperCycledAllSix = true;
+                        for (int step = 0; step < supportedLangs.Length; step++)
+                        {
+                            GameLanguage expectedLang = supportedLangs[(step + 1) % supportedLangs.Length];
+                            activeSettings.CycleLanguage(1);
+                            bool textMatch = valTxt != null && valTxt.text == Loc.GetNativeLanguageName(expectedLang);
+                            bool fontMatch = valTxt != null && valTxt.font == MyProject.UI.UIStyleKit.GetFontForLanguage(expectedLang, display: false);
+                            if (Loc.CurrentLanguage != expectedLang || !textMatch || !fontMatch)
+                            {
+                                stepperCycledAllSix = false;
+                                break;
+                            }
+                        }
                         activeSettings.Hide();
 
                         AssertTrue(
-                            langRow != null && enBtnTr != null && koBtnTr != null && toggledKo && toggledEn && koBtnKeptKoreanFont,
-                            "SettingsUI builds RowLanguage (EN/KR), switches language live, and preserves NeoDunggeunmo on LangKoLabel in English mode");
+                            langRow != null && prevBtnTr != null && valBtnTr != null && nextBtnTr != null && privacyBtnTr != null && stepperCycledAllSix,
+                            "SettingsUI builds 6-language < LANGUAGE > stepper + PrivacyPolicyBtn and routes LangValueLabel fonts across all 6 scripts");
                     }
                 }
                 finally

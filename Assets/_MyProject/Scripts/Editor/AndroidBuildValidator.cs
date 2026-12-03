@@ -94,6 +94,16 @@ namespace MyProject.Editor
                 Fail("NeoDunggeunmo.ttf failed to load from Resources");
             }
 
+            Font cjkFont = Resources.Load<Font>("Cubic11");
+            if (cjkFont != null)
+            {
+                Pass("Cubic11 Japanese/Traditional Chinese pixel font loads from Resources cleanly");
+            }
+            else
+            {
+                Fail("Cubic11.ttf failed to load from Resources");
+            }
+
             // 2. Validate Audio assets exist
             string[] requiredAudio =
             {

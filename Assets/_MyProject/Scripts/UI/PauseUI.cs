@@ -8,6 +8,8 @@ namespace MyProject.UI
         [Header("UI References")]
         [SerializeField] private GameObject pausePanel;
         [SerializeField] private Text titleText;
+
+        public bool IsOpen => pausePanel != null && pausePanel.activeSelf;
         [SerializeField] private Button continueButton;
         [SerializeField] private Button settingsButton;
         [SerializeField] private Button homeButton;
@@ -68,6 +70,7 @@ namespace MyProject.UI
                 }
                 titleText.text = Loc.Get("pause_title");
                 UIStyleKit.StyleHeaderText(titleText, 52, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
+                ApplyBestFit(titleText, 28, 52);
             }
 
             Transform pauseSubTr = parentTransform.Find("PauseSub");
@@ -84,6 +87,7 @@ namespace MyProject.UI
                 {
                     subTxt.text = Loc.Get("pause_sub");
                     UIStyleKit.StyleBodyText(subTxt, 24, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
+                    ApplyBestFit(subTxt, 16, 24);
                 }
             }
 
@@ -102,6 +106,7 @@ namespace MyProject.UI
                 {
                     contTxt.text = Loc.Get("pause_continue");
                     UIStyleKit.StyleButtonText(contTxt, 32, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
+                    ApplyBestFit(contTxt, 18, 32);
                 }
                 UIStyleKit.EnsureIconChild(
                     continueButton.transform,
@@ -127,6 +132,7 @@ namespace MyProject.UI
                 {
                     homeTxt.text = Loc.Get("pause_main_menu");
                     UIStyleKit.StyleButtonText(homeTxt, 26, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                    ApplyBestFit(homeTxt, 16, 26);
                 }
             }
 
@@ -171,6 +177,7 @@ namespace MyProject.UI
                 {
                     setTxt.text = Loc.Get("pause_settings");
                     UIStyleKit.StyleButtonText(setTxt, 28, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
+                    ApplyBestFit(setTxt, 18, 28);
                 }
                 UIStyleKit.EnsureIconChild(
                     settingsButton.transform,
@@ -182,6 +189,16 @@ namespace MyProject.UI
                 settingsButton.onClick.RemoveListener(OnSettingsClicked);
                 settingsButton.onClick.AddListener(OnSettingsClicked);
             }
+        }
+
+        private static void ApplyBestFit(Text txt, int minSize, int maxSize)
+        {
+            if (txt == null) return;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Truncate;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = minSize;
+            txt.resizeTextMaxSize = maxSize;
         }
 
         public void RefreshLocalizedUI()

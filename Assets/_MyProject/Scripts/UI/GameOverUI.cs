@@ -8,6 +8,8 @@ namespace MyProject.UI
     {
         [Header("UI References")]
         [SerializeField] private GameObject gameOverPanel;
+
+        public bool IsOpen => gameOverPanel != null && gameOverPanel.activeSelf;
         [SerializeField] private Text titleText;
         [SerializeField] private Text finalScoreText;
         [SerializeField] private Text highScoreText;
@@ -156,12 +158,14 @@ namespace MyProject.UI
                     celebrationBannerText.text = Loc.Format("gameover_near_best", diff);
                     UIStyleKit.StyleHeaderText(celebrationBannerText, 28, UIStyleKit.CreamCardBg, TextAnchor.MiddleCenter, addShadow: true);
                 }
+                ApplyBestFit(celebrationBannerText, 18, 28);
             }
 
             if (highScoreText != null)
             {
                 highScoreText.text = Loc.Format("gameover_best_climb", bestMeters);
                 UIStyleKit.StyleNumberText(highScoreText, 27, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter);
+                ApplyBestFit(highScoreText, 18, 27);
             }
 
             if (finalScoreText != null)
@@ -173,6 +177,7 @@ namespace MyProject.UI
             {
                 saveNameStatusText.text = hasSavedNicknameThisShow ? Loc.Get("saved") : Loc.Get("save_name");
                 UIStyleKit.StyleButtonText(saveNameStatusText, 21, UIStyleKit.TextDarkBrown, useDisplayFont: false, addOutline: false);
+                ApplyBestFit(saveNameStatusText, 14, 21);
             }
 
             if (recordNameInput != null && recordNameInput.textComponent != null)
@@ -195,11 +200,13 @@ namespace MyProject.UI
                         ? Loc.Format("gameover_fish_and_mission", stats.sessionCoins, claimableMissions)
                         : Loc.Format("gameover_fish_earned", stats.sessionCoins);
                     UIStyleKit.StyleNumberText(fishEarnedText, 24, UIStyleKit.AccentGoldDark, TextAnchor.MiddleCenter);
+                    ApplyBestFit(fishEarnedText, 16, 24);
                 }
                 if (runStatsText != null)
                 {
                     runStatsText.text = Loc.Format("gameover_run_stats", stats.maxCombo, stats.wallKicks, stats.miceDefeated);
                     UIStyleKit.StyleNumberText(runStatsText, 19, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter);
+                    ApplyBestFit(runStatsText, 13, 19);
                 }
             }
 
@@ -210,6 +217,7 @@ namespace MyProject.UI
                 {
                     txt.text = Loc.Get("gameover_try_again");
                     UIStyleKit.StyleButtonText(txt, 34, UIStyleKit.TextOnDark, useDisplayFont: true, addOutline: true);
+                    ApplyBestFit(txt, 20, 34);
                 }
             }
 
@@ -220,8 +228,19 @@ namespace MyProject.UI
                 {
                     txt.text = Loc.Get("gameover_main_menu");
                     UIStyleKit.StyleButtonText(txt, 25, UIStyleKit.TextOnDark, useDisplayFont: false, addOutline: true);
+                    ApplyBestFit(txt, 15, 25);
                 }
             }
+        }
+
+        private static void ApplyBestFit(Text txt, int minSize, int maxSize)
+        {
+            if (txt == null) return;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Truncate;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = minSize;
+            txt.resizeTextMaxSize = maxSize;
         }
 
         private IEnumerator PopCardRoutine(Transform target)
@@ -529,9 +548,10 @@ namespace MyProject.UI
                 rt.anchorMin = new Vector2(0.5f, 0.5f);
                 rt.anchorMax = new Vector2(0.5f, 0.5f);
                 rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(520f, 48f);
+                rt.sizeDelta = new Vector2(740f, 48f);
                 rt.anchoredPosition = new Vector2(0f, 76f);
                 UIStyleKit.StyleNumberText(fishEarnedText, 24, UIStyleKit.AccentGoldDark, TextAnchor.MiddleCenter);
+                ApplyBestFit(fishEarnedText, 16, 24);
             }
 
             // 5. High Score Text ("BEST CLIMB: 210m") inside SummaryCard

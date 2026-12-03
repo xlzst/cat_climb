@@ -8,12 +8,16 @@ namespace MyProject
     public enum GameLanguage
     {
         English = 0,
-        Korean = 1
+        Korean = 1,
+        Japanese = 2,
+        TraditionalChinese = 3,
+        Spanish = 4,
+        Portuguese = 5
     }
 
     /// <summary>
-    /// Central English / Korean localization table and runtime language manager.
-    /// Reads persisted choice from SaveData ("en" / "ko") and falls back to
+    /// Central 6-language localization table (EN, KR, JA, ZH-TW, ES, PT) and runtime language manager.
+    /// Reads persisted choice from SaveData ("en", "ko", "ja", "zh_tw", "es", "pt") and falls back to
     /// Application.systemLanguage on first launch.
     /// </summary>
     public static class Loc
@@ -30,6 +34,16 @@ namespace MyProject
             }
         }
 
+        public static readonly GameLanguage[] SupportedLanguages =
+        {
+            GameLanguage.English,
+            GameLanguage.Korean,
+            GameLanguage.Japanese,
+            GameLanguage.TraditionalChinese,
+            GameLanguage.Spanish,
+            GameLanguage.Portuguese
+        };
+
         public static event Action<GameLanguage> OnLanguageChanged;
 
         private static bool initialized = false;
@@ -45,6 +59,33 @@ namespace MyProject
         }
 
         public static bool IsKorean => CurrentLanguage == GameLanguage.Korean;
+        public static bool UsesCjkFont => CurrentLanguage == GameLanguage.Japanese || CurrentLanguage == GameLanguage.TraditionalChinese;
+
+        public static string GetLanguageCode(GameLanguage lang)
+        {
+            return lang switch
+            {
+                GameLanguage.Korean => "ko",
+                GameLanguage.Japanese => "ja",
+                GameLanguage.TraditionalChinese => "zh_tw",
+                GameLanguage.Spanish => "es",
+                GameLanguage.Portuguese => "pt",
+                _ => "en"
+            };
+        }
+
+        public static string GetNativeLanguageName(GameLanguage lang)
+        {
+            return lang switch
+            {
+                GameLanguage.Korean => "한국어",
+                GameLanguage.Japanese => "日本語",
+                GameLanguage.TraditionalChinese => "繁體中文",
+                GameLanguage.Spanish => "ESPAÑOL",
+                GameLanguage.Portuguese => "PORTUGUÊS",
+                _ => "ENGLISH"
+            };
+        }
 
         private static void EnsureInitialized()
         {
@@ -56,15 +97,38 @@ namespace MyProject
             {
                 currentLanguage = GameLanguage.Korean;
             }
+            else if (code == "ja" || code == "jp")
+            {
+                currentLanguage = GameLanguage.Japanese;
+            }
+            else if (code == "zh_tw" || code == "zh-tw" || code == "zh")
+            {
+                currentLanguage = GameLanguage.TraditionalChinese;
+            }
+            else if (code == "es")
+            {
+                currentLanguage = GameLanguage.Spanish;
+            }
+            else if (code == "pt" || code == "pt_br" || code == "pt-br")
+            {
+                currentLanguage = GameLanguage.Portuguese;
+            }
             else if (code == "en")
             {
                 currentLanguage = GameLanguage.English;
             }
             else
             {
-                currentLanguage = Application.systemLanguage == SystemLanguage.Korean
-                    ? GameLanguage.Korean
-                    : GameLanguage.English;
+                currentLanguage = Application.systemLanguage switch
+                {
+                    SystemLanguage.Korean => GameLanguage.Korean,
+                    SystemLanguage.Japanese => GameLanguage.Japanese,
+                    SystemLanguage.ChineseTraditional => GameLanguage.TraditionalChinese,
+                    SystemLanguage.Chinese => GameLanguage.TraditionalChinese,
+                    SystemLanguage.Spanish => GameLanguage.Spanish,
+                    SystemLanguage.Portuguese => GameLanguage.Portuguese,
+                    _ => GameLanguage.English
+                };
             }
         }
 
@@ -78,8 +142,28 @@ namespace MyProject
         {
             initialized = true;
             currentLanguage = lang;
-            SaveData.SetLanguageCode(lang == GameLanguage.Korean ? "ko" : "en");
+            SaveData.SetLanguageCode(GetLanguageCode(lang));
             OnLanguageChanged?.Invoke(currentLanguage);
+        }
+
+        private static string ResolveForLanguage(GameLanguage lang, string key, Entry entry)
+        {
+            switch (lang)
+            {
+                case GameLanguage.Korean:
+                    return entry.ko;
+                case GameLanguage.Japanese:
+                    return LocalizationTables.Japanese.TryGetValue(key, out string ja) ? ja : entry.en;
+                case GameLanguage.TraditionalChinese:
+                    return LocalizationTables.TraditionalChinese.TryGetValue(key, out string zhtw) ? zhtw : entry.en;
+                case GameLanguage.Spanish:
+                    return LocalizationTables.Spanish.TryGetValue(key, out string es) ? es : entry.en;
+                case GameLanguage.Portuguese:
+                    return LocalizationTables.Portuguese.TryGetValue(key, out string pt) ? pt : entry.en;
+                case GameLanguage.English:
+                default:
+                    return entry.en;
+            }
         }
 
         public static string Get(string key)
@@ -87,7 +171,7 @@ namespace MyProject
             if (string.IsNullOrEmpty(key)) return "";
             if (Entries.TryGetValue(key, out Entry e))
             {
-                return IsKorean ? e.ko : e.en;
+                return ResolveForLanguage(CurrentLanguage, key, e);
             }
             return key;
         }
@@ -96,7 +180,7 @@ namespace MyProject
         {
             if (!string.IsNullOrEmpty(key) && Entries.TryGetValue(key, out Entry e))
             {
-                return IsKorean ? e.ko : e.en;
+                return ResolveForLanguage(CurrentLanguage, key, e);
             }
             return fallback ?? "";
         }
@@ -130,6 +214,32 @@ namespace MyProject
             }
             en = null;
             ko = null;
+            return false;
+        }
+
+        public static bool TryGetForLanguage(GameLanguage lang, string key, out string value)
+        {
+            if (!string.IsNullOrEmpty(key) && Entries.TryGetValue(key, out Entry e))
+            {
+                switch (lang)
+                {
+                    case GameLanguage.English:
+                        value = e.en;
+                        return !string.IsNullOrEmpty(value);
+                    case GameLanguage.Korean:
+                        value = e.ko;
+                        return !string.IsNullOrEmpty(value);
+                    case GameLanguage.Japanese:
+                        return LocalizationTables.Japanese.TryGetValue(key, out value) && !string.IsNullOrEmpty(value);
+                    case GameLanguage.TraditionalChinese:
+                        return LocalizationTables.TraditionalChinese.TryGetValue(key, out value) && !string.IsNullOrEmpty(value);
+                    case GameLanguage.Spanish:
+                        return LocalizationTables.Spanish.TryGetValue(key, out value) && !string.IsNullOrEmpty(value);
+                    case GameLanguage.Portuguese:
+                        return LocalizationTables.Portuguese.TryGetValue(key, out value) && !string.IsNullOrEmpty(value);
+                }
+            }
+            value = null;
             return false;
         }
 
@@ -251,10 +361,15 @@ namespace MyProject
             // Common & Units
             { "lang_en", new Entry("ENGLISH", "ENGLISH") },
             { "lang_ko", new Entry("한국어", "한국어") },
+            { "lang_ja", new Entry("日本語", "日本語") },
+            { "lang_zh_tw", new Entry("繁體中文", "繁體中文") },
+            { "lang_es", new Entry("ESPAÑOL", "ESPAÑOL") },
+            { "lang_pt", new Entry("PORTUGUÊS", "PORTUGUÊS") },
             { "toggle_on", new Entry("ON", "켜짐") },
             { "toggle_off", new Entry("OFF", "꺼짐") },
             { "cancel", new Entry("CANCEL", "취소") },
             { "done", new Entry("DONE", "완료") },
+            { "close", new Entry("CLOSE", "닫기") },
             { "save_name", new Entry("SAVE NAME", "이름 저장") },
             { "saved", new Entry("SAVED!", "저장됨!") },
             { "countdown_go", new Entry("GO!", "출발!") },
@@ -263,7 +378,7 @@ namespace MyProject
             { "unit_sec_delta_fmt", new Entry("+{0}s", "+{0}초") },
             { "best_meters_colon", new Entry("BEST: {0}m", "최고: {0}m") },
 
-            // SettingsUI
+            // SettingsUI & Privacy
             { "settings_title", new Entry("SETTINGS", "설정") },
             { "settings_subtitle", new Entry("AUDIO, CONTROLS & PREFERENCES", "오디오, 조작 및 환경 설정") },
             { "settings_music", new Entry("BGM MUSIC", "배경음악") },
@@ -276,7 +391,15 @@ namespace MyProject
             { "ctrl_tilt", new Entry("TILT", "기울이기") },
             { "settings_replay_tutorial", new Entry("REPLAY TUTORIAL", "튜토리얼 다시 보기") },
             { "settings_tutorial_queued", new Entry("TUTORIAL QUEUED!", "다음 판 튜토리얼 예약됨!") },
+            { "settings_privacy", new Entry("PRIVACY POLICY", "개인정보 처리방침") },
+            { "toast_privacy_opened", new Entry("OPENING PRIVACY POLICY...", "개인정보 처리방침을 여는 중...") },
             { "settings_credits", new Entry("CAT CLIMB v1.0  •  STUDIO PAWPRINT", "CAT CLIMB v1.0  •  STUDIO PAWPRINT") },
+
+            // Exit Confirm Modal
+            { "exit_title", new Entry("EXIT GAME?", "게임을 종료할까요?") },
+            { "exit_desc", new Entry("Your progress and fish coins are safely saved.", "모든 기록과 생선 코인은 안전하게 저장되었습니다.") },
+            { "exit_stay", new Entry("STAY", "계속하기") },
+            { "exit_quit", new Entry("EXIT", "종료") },
 
             // MainMenuUI
             { "menu_tap_to_play", new Entry("TAP TO PLAY", "터치하여 시작") },
@@ -315,6 +438,13 @@ namespace MyProject
             { "gameover_nick_placeholder", new Entry("Enter nickname for this record...", "이 기록의 닉네임을 입력하세요...") },
             { "gameover_try_again", new Entry("TRY AGAIN", "다시 도전") },
             { "gameover_main_menu", new Entry("MAIN MENU", "메인 메뉴") },
+            { "gameover_share", new Entry("SHARE CARD", "기록 공유") },
+            { "share_card_new_best", new Entry("NEW BEST!", "최고 기록!") },
+            { "share_card_subtitle", new Entry("CAN YOU BEAT MY CLIMB?", "내 기록에 도전해 봐!") },
+            { "share_card_saved_toast", new Entry("SHARE CARD SAVED!", "공유 카드 저장 완료!") },
+            { "share_card_text", new Entry("I climbed {0}m in Cat Climb! Can you beat my score?", "캣 클라임에서 {0}m 등반 성공! 내 기록에 도전해 봐!") },
+            { "share_preview_title", new Entry("RECORD POSTER", "기록 공유 카드") },
+            { "share_now_btn", new Entry("SHARE NOW", "지금 공유") },
             { "toast_record_saved", new Entry("RECORD SAVED AS '{0}'!", "'{0}' 이름으로 기록 저장됨!") },
 
             // GameplayHUDUI

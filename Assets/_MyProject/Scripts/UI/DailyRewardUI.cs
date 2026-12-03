@@ -13,6 +13,8 @@ namespace MyProject.UI
     {
         public static DailyRewardUI Instance { get; private set; }
 
+        public bool IsOpen => panelGo != null && panelGo.activeSelf;
+
         public static readonly int[] DayRewards = { 25, 40, 60, 80, 100, 150, 250 };
 
         private GameObject panelGo;
@@ -175,9 +177,7 @@ namespace MyProject.UI
             {
                 titleText.text = Loc.Get("daily_title");
                 UIStyleKit.StyleHeaderText(titleText, 48, UIStyleKit.TextDarkBrown, TextAnchor.MiddleCenter, addShadow: false);
-                titleText.resizeTextForBestFit = true;
-                titleText.resizeTextMinSize = 28;
-                titleText.resizeTextMaxSize = 48;
+                ApplyBestFit(titleText, 26, 48);
             }
 
             if (subtitleText != null)
@@ -186,6 +186,7 @@ namespace MyProject.UI
                     ? Loc.Format("daily_sub_ready", displayDay)
                     : Loc.Format("daily_sub_tomorrow", (displayDay % 7) + 1);
                 UIStyleKit.StyleBodyText(subtitleText, 23, UIStyleKit.TextMutedBrown, TextAnchor.MiddleCenter, FontStyle.Bold);
+                ApplyBestFit(subtitleText, 15, 23);
             }
 
             for (int i = 0; i < 7; i++)
@@ -194,11 +195,13 @@ namespace MyProject.UI
                 {
                     dayLabels[i].text = Loc.Format("daily_day_num", i + 1);
                     UIStyleKit.StyleBodyText(dayLabels[i], 24, UIStyleKit.TextDarkBrown, TextAnchor.MiddleLeft, FontStyle.Bold);
+                    ApplyBestFit(dayLabels[i], 15, 24);
                 }
                 if (rewardLabels[i] != null)
                 {
                     rewardLabels[i].text = Loc.Format("daily_reward_fish", DayRewards[i]);
                     UIStyleKit.StyleBodyText(rewardLabels[i], 26, UIStyleKit.AccentGoldDark, TextAnchor.MiddleLeft, FontStyle.Bold);
+                    ApplyBestFit(rewardLabels[i], 16, 26);
                 }
 
                 if (dayCardBgs[i] == null || dayStatusTexts[i] == null) continue;
@@ -225,6 +228,7 @@ namespace MyProject.UI
                     dayStatusTexts[i].text = i == 6 ? Loc.Get("daily_mega") : Loc.Get("daily_locked");
                     UIStyleKit.StyleBodyText(dayStatusTexts[i], 21, UIStyleKit.TextMutedBrown, TextAnchor.MiddleRight, FontStyle.Bold);
                 }
+                ApplyBestFit(dayStatusTexts[i], 14, 21);
             }
 
             if (claimButton != null)
@@ -243,7 +247,18 @@ namespace MyProject.UI
                     canClaimToday ? UIStyleKit.TextOnDark : UIStyleKit.TextDarkBrown,
                     useDisplayFont: true,
                     addOutline: canClaimToday);
+                ApplyBestFit(claimButtonText, 18, 32);
             }
+        }
+
+        private static void ApplyBestFit(Text txt, int minSize, int maxSize)
+        {
+            if (txt == null) return;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Truncate;
+            txt.resizeTextForBestFit = true;
+            txt.resizeTextMinSize = minSize;
+            txt.resizeTextMaxSize = maxSize;
         }
 
         private void OnClaimClicked()
@@ -399,8 +414,8 @@ namespace MyProject.UI
             RectTransform cbtRt = claimButtonText.GetComponent<RectTransform>();
             cbtRt.anchorMin = Vector2.zero;
             cbtRt.anchorMax = Vector2.one;
-            cbtRt.offsetMin = Vector2.zero;
-            cbtRt.offsetMax = Vector2.zero;
+            cbtRt.offsetMin = new Vector2(18f, 4f);
+            cbtRt.offsetMax = new Vector2(-18f, -4f);
 
             panelGo.SetActive(false);
         }
